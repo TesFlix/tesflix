@@ -324,12 +324,28 @@ export async function showLibraries(sk, onboarding) {
       ${r.libraries.map(l => `<label class="lib-row"><span class="lib-ico">${icon(l.type)}</span>
         <span class="lib-name"><b>${esc(l.title)}</b><span>${l.type === 'show' ? 'TV shows' : l.type === 'music' ? 'Music' : 'Movies'}</span></span>
         <input type="checkbox" class="switch" value="${esc(l.key)}" ${onboarding || l.hidden ? '' : 'checked'}></label>`).join('')}
-      <button class="btn block" id="libs-save" type="submit" disabled>Pick at least one</button>
-      ${onboarding ? '' : '<a class="btn ghost block" href="#/settings/sources">Cancel</a>'}
+      ${onboarding ? '<button class="btn block" id="libs-save" type="submit" disabled>Pick at least one</button>' : ''}
     </form>
     <p class="libs-cap">${src.shared ? `${src.from ? `Shared by ${esc(src.from)}. ` : ''}Only libraries turned on show, under Shared with you. New ones start hidden.` : 'Only ticked libraries show. New ones start hidden.'}</p>
   </div>`;
   const boxes = [...view.querySelectorAll('#libs input[type=checkbox]')];
+  const shown = () => boxes.filter(b => b.checked).map(b => b.value);
+  // From Settings each switch is saved as it is turned (setting up, the button moves on). The last library can't be turned
+  // off: something has to show (a friend's shared server may show none).
+  if (!onboarding) {
+    let saving = Promise.resolve();
+    boxes.forEach(b => {
+      b.onchange = () => {
+        if (!shown().length && !src.shared) { b.checked = true; toast('Keep at least one library'); return; }
+        const want = shown();
+        saving = saving.then(async () => {
+          try { forgetHome(); await api(`/api/sources/${sk}/libraries`, { body: { shown: want } }); await reloadSession(); }
+          catch (err) { toast(err.message); }
+        });
+      };
+    });
+    return;
+  }
   const update = () => {
     const n = boxes.filter(b => b.checked).length;
     $('libs-save').disabled = !n && !src.shared; // (a friend's server may have none shown)
@@ -340,9 +356,9 @@ export async function showLibraries(sk, onboarding) {
   $('libs').onsubmit = async (e) => {
     e.preventDefault();
     try {
-      forgetHome(); await api(`/api/sources/${sk}/libraries`, { body: { shown: boxes.filter(b => b.checked).map(b => b.value) } });
+      forgetHome(); await api(`/api/sources/${sk}/libraries`, { body: { shown: shown() } });
       await reloadSession();
-      if (onboarding) { goTo('#/'); route(); } else goTo('#/settings/sources');
+      goTo('#/'); route();
     } catch (err) { toast(err.message); }
   };
 }
