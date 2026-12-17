@@ -431,6 +431,7 @@ export async function openPlayer(sk, id, here = false, opened = false) {
   });
   player.addEventListener('time', renderTime);
   player.addEventListener('time', warmNext);
+  player.addEventListener('time', autoTick);
   player.addEventListener('info', () => { renderTime(); renderLive(); });
   player.addEventListener('ended', async () => {
     report('stopped');
@@ -679,7 +680,7 @@ function renderLive() {
 // at once; a tap anywhere else stops the count. After four hours with nobody touching the screen the card waits for a
 // tap. Anything waiting in Up Next plays first.
 // (Before 2026-12-07 the card came up at the credits, counted ten seconds and cut the rest of the episode.)
-const wantNextEp = () => !!(current && current.nextEp && (current.nextEp.yt ? !!ytPick() : prefs().autoNext) && !current.nextDismissed && !carQueue.length);
+const wantNextEp = () => !!(current && current.nextEp && (current.nextEp.yt ? !!ytPick() && !!current.ytAuto : prefs().autoNext) && !current.nextDismissed && !carQueue.length);
 function goNextEp() {
   const ep = current && current.nextEp;
   hideNextCard();
@@ -689,25 +690,49 @@ function goNextEp() {
 
 // ---- YouTube's Autoplay ---------------------------------------------------------------
 // A YouTube video on its own (not one of a playlist, not live): the video YouTube itself would play after it
-// (lib/youtube.js nextAfter) is shown in the "Up next" pill, and offered on the Up Next card once this one has ended.
-// Autoplay, each person's own switch in the player's tools (on until they turn it off), counts it in as an episode's
-// is; off, the card waits for a tap. Up Next and a playlist come first. No "Still watching?": it goes on until the
-// switch is turned off. What this tab has played lately is never offered again, so two videos don't take turns.
+// (lib/youtube.js nextAfter). Autoplay, each person's own switch in the player's tools (on until they turn it off), goes
+// on to it: the Up Next card comes up in the last ten seconds, its "Play in" counting to the video's end, and the next
+// one starts then. Off, nothing is offered (the steering wheel's and a phone's Next still go to it). A Short goes on to
+// a Short, straight away and without the card, as YouTube's Shorts do (lib/youtube.js pickShort). Up Next and a playlist
+// come first. No "Still watching?": it goes on until the switch is turned off. What this tab has played lately is never
+// offered again, so two videos don't take turns.
 let autoKnown = null; // (the person's switch, as last heard: shown at once on the next video, then asked again)
-const SEEN = 'tc-ytseen';
-const seenNow = () => { try { const a = JSON.parse(sessionStorage.getItem(SEEN) || '[]'); return Array.isArray(a) ? a : []; } catch { return []; } };
+const SEEN = 'tc-ytseen', SHORTS = 'tc-ytshorts';
+const listOf = (k) => { try { const a = JSON.parse(sessionStorage.getItem(k) || '[]'); return Array.isArray(a) ? a : []; } catch { return []; } };
+const seenNow = () => listOf(SEEN);
+// A Short: opened from a Shorts card, gone on to from one, or a picture taller than wide of three minutes at most.
+const isShort = (id) => listOf(SHORTS).includes(id);
+function markShort(id) { try { sessionStorage.setItem(SHORTS, JSON.stringify([...listOf(SHORTS).filter(x => x !== id), id].slice(-60))); } catch {} }
+document.addEventListener('click', (e) => { const a = e.target.closest && e.target.closest('a.card.short[href^="#/play/youtube/"]'); if (a) markShort(decodeURIComponent(a.getAttribute('href').split('/').pop())); }, true);
 function askPick(id) {
   const c = current, seen = [...seenNow().filter(x => x !== id), id].slice(-30);
   try { sessionStorage.setItem(SEEN, JSON.stringify(seen)); } catch {}
   if (autoKnown != null) c.ytAuto = autoKnown;
+  c.short = isShort(id);
   renderAuto();
-  api(`/api/yt/next/${enc(id)}?skip=${seen.map(enc).join(',')}`).then(r => {
+  api(`/api/yt/next/${enc(id)}?skip=${seen.map(enc).join(',')}${c.short ? '&short=1' : ''}`).then(r => {
     autoKnown = r.on !== false;
     if (current !== c) return;
     c.ytAuto = autoKnown;
     c.nextEp = r.next && r.next.id ? { ...r.next, yt: true } : null;
+    if (c.nextEp && c.nextEp.short) markShort(c.nextEp.id);
     renderNext(); publishState();
   }).catch(() => {});
+}
+// Each moment of a YouTube video on its own: is it a Short after all (its picture, once drawn), and is it time for the card?
+function autoTick() {
+  const c = current;
+  if (!c || !player || c.sk !== 'youtube' || c.live) return;
+  const d = player.duration, wh = /^(\d+)×(\d+)$/.exec((player.stats && player.stats.size) || ''); // (this video's own picture, as its decoder was set up)
+  if (!c.short && !c.shaped && wh) {
+    c.shaped = true;
+    if (Number(wh[2]) > Number(wh[1]) * 1.2 && d > 0 && d <= 180 && !inList()) { markShort(String(c.id)); askPick(String(c.id)); }
+  }
+  const v = ytPick(), left = d - player.currentTime;
+  const due = !!(v && !v.short && !c.short && c.ytAuto && !c.nextDismissed && !carQueue.length && d > 0 && left <= NEXT_IN + 0.25 && player.state !== 'ended');
+  if (!due) { if (nextCard && nextCard.yt && player.state !== 'ended') hideNextCard(); return; }
+  if (!nextCard) { showNextCard(); nextCard.yt = true; nextCard.left = left; }
+  if (nextCard.yt && $('un-play')) $('un-play').textContent = `Play in ${Math.min(NEXT_IN, Math.max(1, Math.ceil(left)))}`;
 }
 /** The video YouTube would play next, while one plays on its own. */
 export const ytPick = () => (current && current.sk === 'youtube' && current.nextEp && current.nextEp.yt && !current.live && !inList() ? current.nextEp : null);
@@ -733,10 +758,7 @@ function setAuto(on) {
   api('/api/yt/autoplay', { body: { on } }).catch(() => {});
   toast(on ? 'Autoplay is on' : 'Autoplay is off');
   renderAuto();
-  if (!nextCard) return;
-  clearInterval(nextCard.timer); nextCard.timer = 0;
-  if (on && player && player.state === 'ended') { nextCard.left = null; countNext(); } // (the card waiting: it counts now)
-  else if ($('un-play')) $('un-play').textContent = 'Play now';
+  if (!on && nextCard && nextCard.yt) hideNextCard(); // (on: the card comes with the last ten seconds, autoTick)
 }
 let nextCard = null; // {timer, left}: `left` is null until the episode has ended, then the seconds still to count
 const NEXT_IN = 10; // seconds counted once an episode has ended, before the next one starts
@@ -764,9 +786,9 @@ function showNextCard() {
 // episode starts. A tap anywhere but "Play now" stops the count and the card waits.
 function countNext() {
   if (!current || !current.nextEp) return;
+  if (current.nextEp.yt) { goNextEp(); return; } // (YouTube's: the card counted to the video's end, autoTick; a Short has none)
   showNextCard();
   if (!nextCard || nextCard.left != null) return;
-  if (current.nextEp.yt && !current.ytAuto) return; // (Autoplay off: the card waits for a tap)
   if (!current.nextEp.yt && Date.now() - touchedAt > STILL_HERE) { $('un-h').textContent = 'Still watching?'; return; }
   nextCard.left = NEXT_IN;
   const draw = () => { $('un-play').textContent = `Play in ${Math.ceil(nextCard.left)}`; };
@@ -799,7 +821,7 @@ function renderMarkers(t, d) {
   if (!touchWired) { touchWired = true; document.addEventListener('pointerdown', stopNextCount, true); document.addEventListener('keydown', () => { touchedAt = Date.now(); }, true); }
   if (!current || current.live || !d) { skip.hidden = true; counting = null; return; }
   const m = (current.markers || []).find(k => t >= k.start && t < k.end - 1);
-  if (nextCard && player && player.state !== 'ended') hideNextCard(); // (the card belongs to an episode that has ended: gone back into, it goes)
+  if (nextCard && !nextCard.yt && player && player.state !== 'ended') hideNextCard(); // (the card belongs to an episode that has ended: gone back into, it goes)
   // Skip intros (or credits) automatically, each its own choice in Settings → Playback, both off to begin
   // with: the button shows a ring that counts 3 s first. Tapping the button skips now; a tap anywhere else
   // stops the count (stopCount). Once each, so stopping it or seeking back into it stays put. Skipping the last

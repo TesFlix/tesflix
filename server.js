@@ -1715,7 +1715,7 @@ app.post('/api/yt/music', wrap(async (req, res) => { youtube.setMusic(!!(req.bod
 // Autoplay: the video YouTube would play after this one, and the person's own switch for going on to it (public/playback.js).
 app.get('/api/yt/next/:id', wrap(async (req, res) => {
   const skip = String(req.query.skip || '').split(',').filter(Boolean);
-  res.json({ on: youtube.autoplayOn(), next: await youtube.nextAfter(String(req.params.id), skip) });
+  res.json({ on: youtube.autoplayOn(), next: await youtube.nextAfter(String(req.params.id), skip, req.query.short === '1') });
 }));
 app.post('/api/yt/autoplay', (req, res) => { youtube.setAutoplay((req.body || {}).on !== false); res.json({ ok: true, on: youtube.autoplayOn() }); });
 app.get('/api/yt/music-rate/:id', wrap(async (req, res) => res.json(await ytmusic.rating(String(req.params.id)))));

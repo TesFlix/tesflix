@@ -444,6 +444,14 @@ lines
   const inside = await who.run(who.OWNER, async () => { await new Promise(r => setTimeout(r, 1)); return who.withValues({ x: 1 }, () => who.fresh()); }, { fresh: true });
   check(inside === true && who.run(who.OWNER, () => who.fresh()) === false && who.fresh() === false, 'pull to refresh: a refresh request passes over what services keep, through its awaits; others don\'t');
 }
+// YouTube: a Short goes on to a Short (pickShort), and a refreshed Home leads with what wasn't shown (unseenFirst).
+{
+  const { pickShort, unseenFirst } = await import('../lib/youtube.js');
+  const s = pickShort(['aaaaaaaaaaa', 'bbbbbbbbbbb', 'ccccccccccc'], 'aaaaaaaaaaa', ['bbbbbbbbbbb']);
+  check(s && s.id === 'ccccccccccc' && s.short === true && pickShort(['aaaaaaaaaaa'], 'aaaaaaaaaaa') === null, 'youtube shorts: the next Short is one YouTube\'s Shorts would play, not this one or one just played; none, nothing');
+  const v = (id) => ({ id }), r = unseenFirst({ items: ['a', 'b', 'c', 'd'].map(v), shorts: ['x', 'y'].map(v), next: 'n' }, ['a', 'c', 'x']);
+  check(r.items.map(i => i.id).join('') === 'bdac' && r.shorts.map(i => i.id).join('') === 'yx' && r.next === 'n', 'youtube refresh: videos not shown lately come first, in YouTube\'s order; the rest after');
+}
 // YouTube's Autoplay (lib/youtube.js pickNext): YouTube's own pick, else the first it suggests; never a short, a live one,
 // the video itself or one just played.
 {

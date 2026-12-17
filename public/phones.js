@@ -286,7 +286,7 @@ function handleCmd(c) {
 // music player was given) or someone presses Next, the car plays the first item.
 export function renderNext() {
   const b = $('p-next');
-  const n = carQueue[0] || (current ? listNext() || ytPick() : null); // (Up Next first, then the playlist being played, then YouTube's Autoplay)
+  const n = carQueue[0] || (current ? listNext() : null); // (Up Next first, then the playlist being played. YouTube's Autoplay has its card at the end instead)
   if (b) {
     b.hidden = !n || !current;
     if (n) b.innerHTML = `<span class="pn-h">Up next</span><span class="pn-t">${esc(n.title)}</span>${n.qid ? `<span class="pn-dot" data-bg="${esc(n.byColor)}" title="${esc(n.byName)}"></span>` : ''}${ICONS.next}`;
