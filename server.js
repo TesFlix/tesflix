@@ -1955,7 +1955,7 @@ app.get('/api/src/:sk/item/:id', (req, res, next) => {
 });
 app.get('/api/src/:sk/next/:id', (req, res, next) => (WEB.has(req.params.sk) ? res.json({ next: null }) : next()));
 app.post('/api/src/:sk/progress', (req, res, next) => (WEB.has(req.params.sk) ? res.status(204).end() : next()));
-app.get('/api/src/:sk/item/:id', wrap(async (req, res) => res.json(await sources.item(sk(req), req.params.id, { maxHeight: LEVEL_OK(req.query.q), play: req.query.q !== undefined, at: Math.max(0, Number(req.query.at) || 0) })))); // (q: asked by the player, which needs what will play; at: what was on then, for a live channel with a guide)
+app.get('/api/src/:sk/item/:id', wrap(async (req, res) => res.json(await sources.item(sk(req), req.params.id, { maxHeight: LEVEL_OK(req.query.q), play: req.query.q !== undefined, at: Math.max(0, Number(req.query.at) || 0), maxKbps: limits(req).maxKbps, hevc: hevcOf(req.query.hevc), v: req.query.v })))); // (q: asked by the player, which needs what will play; at: what was on then, for a live channel with a guide)
 // Look up YouTube videos ahead of a tap (the top of a feed, a card being touched).
 app.post('/api/yt/warm', (req, res) => { const b = req.body || {}; youtube.warm((Array.isArray(b.ids) ? b.ids : []).slice(0, 4).map(String), LEVEL_OK(b.q)); res.status(204).end(); });
 app.get('/api/src/:sk/music/:key', wrap(async (req, res) => res.json(await sources.musicHome(sk(req), req.params.key))));
@@ -2357,7 +2357,7 @@ async function streamRoute(req, res) {
   // How long a video takes to start, from any source: found and checked, then the first of it sent (sendStream ends the timing).
   req.timed = log.timer(req.params.sk.slice(0, 24), 'video start', { item: `${req.params.sk}/${String(req.params.id).slice(0, 60)}`, car: String(req.get('x-tc-car') || '').slice(0, 12) });
   let p;
-  try { p = await sources.playable(req.params.sk, req.params.id, { audio: Number.isInteger(a) ? a : undefined, maxHeight: lim.maxHeight }); }
+  try { p = await sources.playable(req.params.sk, req.params.id, { audio: Number.isInteger(a) ? a : undefined, maxHeight: lim.maxHeight, maxKbps: lim.maxKbps, hevc: hevcOf(req.query.hevc), v: req.query.v }); } // (v: a title's version chosen, else the best for this car)
   catch (err) { if (!(err.status < 500)) req.timed.fail(err); req.timed = null; throw err; } // (a refusal the video makes, a 4xx, is said to the person and is no problem of the server's)
   req.timed.step('found and checked');
   if (p.spotify) req.timed = null; // (Spotify times its own first sound: lib/spotify.js)

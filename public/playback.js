@@ -13,7 +13,7 @@ import { endMulti, heardSk, leftMulti, multiCommand, multiMedia, multiShown, sta
 import { addingDone, adding, playerClosed, startAdding, takeTile } from './mvadd.js';
 import { parseVtt, CaptionLayer } from './captions.js';
 import { goFullscreen, leavePlayer, message, pageBehind, renderFs } from './app.js';
-import { PAUSE_SVG, PLAY_SVG, api, clockSpan, fmt, myBuild, pref, prefs, sized, sourceName, sources, toast } from './core.js';
+import { PAUSE_SVG, PLAY_SVG, api, clockSpan, fmt, myBuild, pref, prefs, sized, sourceName, sources, toast, versionChoice } from './core.js';
 import { askWhere, setFollowerLevel } from './follow.js';
 import { playNetflix } from './netflix.js';
 import { playPrime } from './prime.js';
@@ -279,6 +279,20 @@ export function setSpeed(v) {
   player.reload();
   renderLabels();
 }
+// The title's details as the player needs them: what plays at this quality on this screen, and of a title with more than one
+// version, the one chosen here (`v`) or, with none chosen, the one the server picks for this screen (pickVersion).
+function itemUrl() {
+  return `/api/src/${current.sk}/item/${enc(current.id)}?q=${current.level}${hevcDepth() ? `&hevc=${hevcDepth()}` : ''}${current.version != null ? `&v=${current.version}` : ''}`;
+}
+// Its sound and subtitle tracks, and its versions, from those details. (The tracks are the version's: each file has its own.)
+function takeTracks(meta) {
+  current.tracks = meta.tracks || { audio: [], subs: [] };
+  const def = current.tracks.audio.find(a => a.default);
+  current.audio = def ? def.id : null;
+  current.versions = Array.isArray(meta.versions) ? meta.versions : [];
+  current.versionAt = Number.isInteger(meta.version) ? meta.version : 0;
+  current.autoVersion = Number.isInteger(meta.autoVersion) ? meta.autoVersion : 0;
+}
 function streamUrl(t, behind = 0) {
   // (The browser's own player changes speed by itself; ours asks the server to stretch the sound.)
   const sp = ofSpotify() ? `&v=1${music.speed !== 1 ? `&speed=${music.speed}` : ''}${current.audioOnly ? '&dark=1' : ''}` : speedNow !== 1 ? `&speed=${speedNow}` : '';
@@ -286,7 +300,7 @@ function streamUrl(t, behind = 0) {
   if (current.sk === 'multi') return `/api/multi/${enc(current.id)}/stream?t=${t.toFixed(2)}&car=${enc(carId)}`; // (a multi-view: public/multiview.js)
   const a = current.audio != null ? `&a=${current.audio}` : '';
   const s = burnsSubs() && current.sub != null ? `&s=${enc(current.sub)}` : '';
-  const h = hevcDepth() ? `&hevc=${hevcDepth()}` : ''; // (an HEVC file is then sent as it is: lib/ffmpeg-args.js canCopyVideo)
+  const h = (hevcDepth() ? `&hevc=${hevcDepth()}` : '') + (current.versions.length ? `&v=${current.versionAt}` : ''); // (an HEVC file is then sent as it is: lib/ffmpeg-args.js canCopyVideo; v: the version the item lookup said plays)
   return `/api/stream/${current.sk}/${enc(current.id)}?t=${t.toFixed(2)}&q=${current.level}${a}${s}${h}${sp}${behind > 0 ? `&behind=${Math.round(behind)}` : ''}&car=${enc(carId)}`; // (the car: a rear screen following this one reads the same stream, lib/mirror.js)
 }
 
@@ -375,7 +389,7 @@ export async function openPlayer(sk, id, here = false, opened = false) {
   // Nothing of what was watched before is shown while this starts: the picture is black until its own first one (the player blanks its own canvas as it is made, public/player.js).
   const quality = p.quality;
   const speed = quality === 'auto' ? sampleSpeed() : null; // (timed while the title loads; waited for below, a second at most)
-  current = { sk, id, quality, level: quality === 'auto' ? levelFor(net.kbps) : Number(quality), audio: null, sub: null, tracks: { audio: [], subs: [] }, live: false, stalls: [], sid: sessionId(), tl: [], byList: l && l.id === String(id) ? l.tries : whole ? 0 : -1, small };
+  current = { sk, id, quality, level: quality === 'auto' ? levelFor(net.kbps) : Number(quality), audio: null, sub: null, tracks: { audio: [], subs: [] }, version: versionChoice.get(sk, id), versions: [], live: false, stalls: [], sid: sessionId(), tl: [], byList: l && l.id === String(id) ? l.tries : whole ? 0 : -1, small };
   // (byList: the playlist chose it, after passing over so many; -1, the person did)
   liftFollow(true); // (its source's level, before anything of it is heard; a multi-view's once its state says which tile is heard)
   $('p-title').textContent = sk === 'test' ? 'Test stream' : '';
@@ -452,7 +466,7 @@ export async function openPlayer(sk, id, here = false, opened = false) {
     start = m.start; current.title = m.title;
     renderLive(); renderLabels();
   } else if (sk !== 'test') {
-    const meta = await api(`/api/src/${sk}/item/${enc(id)}?q=${current.level}`).catch(err => ({ error: err.message, code: err.code, unreached: !err.status }));
+    const meta = await api(itemUrl()).catch(err => ({ error: err.message, code: err.code, unreached: !err.status }));
     if (player !== me) return;
     current.unreached = !!meta.unreached;
     if (meta.error) { $('p-title').textContent = 'Couldn’t load this'; failed(meta.error, true, meta.code); return; }
@@ -466,9 +480,7 @@ export async function openPlayer(sk, id, here = false, opened = false) {
     }
     current.fav = !!meta.fav;
     current.canFav = typeof meta.fav === 'boolean'; // (a source that keeps favourites says whether this one is: only then is there a star)
-    current.tracks = meta.tracks || { audio: [], subs: [] };
-    const def = current.tracks.audio.find(a => a.default);
-    current.audio = def ? def.id : null;
+    takeTracks(meta);
     // (`about`: the line under the title without the service's name, which the line shows and the session report already
     // carries as its service: Admin → Sessions read "Reuters World News · Spotify" and then "Spotify".)
     if (meta.type === 'video') {
@@ -996,6 +1008,26 @@ export function setQuality(q) {
   current.level = current.quality === 'auto' ? fit(levelFor(net.kbps)) : Number(q);
   mark('l', current.level);
   current.stalls = [];
+  if (current.versions.length > 1 && current.version == null) { pickVersionAgain(); return; } // (Auto: another version may suit this quality better)
+  player.reload();
+  renderLabels();
+}
+// A title's version chosen in the player (`v`: an index, or 'auto'): kept for this title on this screen (core.js versionChoice),
+// and played from where it is. Its tracks are that file's, so the details are asked for again first.
+export function setVersion(v) {
+  if (!current || !player || !current.versions.length) return;
+  current.version = v === 'auto' ? null : Number(v);
+  versionChoice.set(current.sk, current.id, current.version);
+  pickVersionAgain();
+}
+async function pickVersionAgain() {
+  const was = current, sub = current.sub;
+  const meta = await api(itemUrl()).catch(err => ({ error: err.message }));
+  if (current !== was || !player) return;
+  if (meta.error) { toast(meta.error); return; }
+  takeTracks(meta);
+  if (sub != null && !current.tracks.subs.some(x => String(x.id) === String(sub))) selectSub(null); // (that file has no such track)
+  current.stalls = [];
   player.reload();
   renderLabels();
 }
@@ -1041,7 +1073,8 @@ function openMenu(kind) {
   const item = (on, label, attrs, note = '') => `<button role="menuitemradio" aria-checked="${on}" class="mi${on ? ' on' : ''}" ${attrs}><span>${esc(label)}</span>${note ? `<span class="note">${esc(note)}</span>` : ''}</button>`;
   if (kind === 'q') {
     m.innerHTML = `<div class="mh">Quality</div>` + [['auto', 'Auto', current.quality === 'auto' ? `${(player && player.height) || current.level}p now` : '']]
-      .concat(ladder().map(l => [String(l), `${l}p`, ''])).map(([v, l, note]) => item(current.quality === v, l, `data-q="${v}"`, note)).join('');
+      .concat(ladder().map(l => [String(l), `${l}p`, ''])).map(([v, l, note]) => item(current.quality === v, l, `data-q="${v}"`, note)).join('')
+      + (current.versions.length > 1 ? `<div class="mh">Version</div>${item(current.version == null, 'Auto', 'data-ver="auto"', (current.versions[current.autoVersion] || {}).label || '')}${current.versions.map(x => item(current.version === x.id, x.label, `data-ver="${x.id}"`)).join('')}` : '');
   } else if (kind === 'rear') {
     // Everyone following this screen, however it joined, in one list: its initial ringed in its level's colour, its name and
     // how it joined, Stop (a following screen: on its own until this title ends) or Remove (a watch-along device: it needs a
@@ -1526,6 +1559,7 @@ export function wirePlayer() {
     if (b.dataset.rstop) { api('/api/car/followers/stop', { body: { car: carId, id: b.dataset.rstop } }).catch(() => {}); closeMenu(); return; }
     if (b.dataset.speed !== undefined) setSpeed(b.dataset.speed);
     else if (b.dataset.q !== undefined) setQuality(b.dataset.q);
+    else if (b.dataset.ver !== undefined) setVersion(b.dataset.ver);
     else if (b.dataset.audio !== undefined) setAudio(Number(b.dataset.audio));
     else if (b.dataset.sub !== undefined) setSub(b.dataset.sub === '' ? null : b.dataset.sub);
     else if (b.dataset.ssub !== undefined) chooseSvcCc('subs', b.dataset.ssub);

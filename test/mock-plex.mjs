@@ -326,7 +326,17 @@ app.get(['/library/sections/1/firstCharacter', '/library/sections/7/firstCharact
 app.get('/library/sections/1/genre', (req, res) => res.json({ MediaContainer: { Directory: [{ key: '/library/sections/1/all?genre=11', title: 'Action' }, { key: '12', title: 'Comedy' }] } }));
 app.get('/library/sections/1/collections', (req, res) => res.json({ MediaContainer: { Metadata: [{ ratingKey: '900', type: 'collection', title: 'Mock Collection', thumb: '/library/metadata/900/thumb/1' }] } }));
 app.get('/library/collections/900/children', (req, res) => res.json({ MediaContainer: { title1: 'Mock Collection', Metadata: [meta(101)] } }));
+// A film with two versions (lib/plex.js chosenVersion): first a "4K HDR" HEVC one (the episode's file, said to be 4K HDR),
+// then a 1080p H.264 one (the movie's file) whose sound track isn't the one marked chosen, so a pick of it is kept (a PUT).
+const TWO = { ratingKey: '105', type: 'movie', title: 'Mock Film (two versions)', year: 2026, duration: 60000, thumb: '/library/metadata/105/thumb/1',
+  Media: [
+    { videoCodec: 'hevc', height: 2160, videoResolution: '4k', bitrate: 40000, duration: 60000, Part: [{ id: 1051, key: '/library/parts/102/1/file', duration: 60000,
+      Stream: [{ streamType: 1, index: 0, bitDepth: 10, colorTrc: 'smpte2084' }, { streamType: 2, index: 1, id: 501, selected: true, languageCode: 'eng' }] }] },
+    { videoCodec: 'h264', height: 1080, videoResolution: '1080', bitrate: 4000, duration: 60000, Part: [{ id: 1052, key: '/library/parts/101/1/file', duration: 60000,
+      Stream: [{ streamType: 1, index: 0, bitDepth: 8 }, { streamType: 2, index: 1, id: 511, languageCode: 'fra' }, { streamType: 3, id: 601, codec: 'srt', key: '/library/streams/601', languageCode: 'eng' }] }] },
+  ] };
 app.get('/library/metadata/:id', (req, res) => {
+  if (req.params.id === '105') return res.json({ MediaContainer: { Metadata: [TWO] } });
   if (musicMeta[req.params.id]) return res.json({ MediaContainer: { Metadata: [musicMeta[req.params.id]] } });
   if (!files[req.params.id]) return res.status(404).end();
   const m = meta(Number(req.params.id));
@@ -369,7 +379,8 @@ app.get(/^\/video\/:\/transcode\/universal\/decision$/, (req, res) => {
   res.json({ MediaContainer: { generalDecisionCode: 1000, directPlayDecisionCode: direct ? 1000 : 3000, transcodeDecisionCode: 1001 } });
 });
 app.get(/^\/video\/:\/transcode\/universal\/start\.m3u8$/, async (req, res) => {
-  const id = String(req.query.path || '').split('/').pop();
+  let id = String(req.query.path || '').split('/').pop();
+  if (id === '105') id = ['102', '101'][Number(req.query.mediaIndex)] || id; // (the two-version film: the file of the version asked for)
   const f = files[id];
   if (!f) return res.status(404).end();
   const session = String(req.query.session || 'x');

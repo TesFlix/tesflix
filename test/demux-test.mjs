@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { Fmp4Demuxer } from '../public/fmp4.js';
-import { buildArgs, canCopyVideo, hevcOf } from '../lib/ffmpeg-args.js';
+import { buildArgs, canCopyVideo, hevcOf, pickVersion, versionOf } from '../lib/ffmpeg-args.js';
 import { Player } from '../public/player.js';
 import { MultiPlayer } from '../public/multiplayer.js';
 
@@ -162,6 +162,17 @@ try {
   check(!canCopyVideo({ videoCodec: 'hevc', height: 1080, bitrateKbps: 5000, bitDepth: 8, profile: 'Rext' }, { hevc: 10 }), 'transcode: HEVC range extension');
   check(!canCopyVideo({ videoCodec: 'hevc', height: 2160, bitrateKbps: 5000, bitDepth: 10 }, { hevc: 10 }), 'transcode: 4K HEVC');
   check(!canCopyVideo({ videoCodec: 'hevc', height: 1080, bitrateKbps: 20000, bitDepth: 10 }, { hevc: 10 }), 'transcode: HEVC above the bitrate cap');
+  // 7. Which of a title's versions plays (pickVersion).
+  const k4 = { videoCodec: 'hevc', height: 2160, bitrateKbps: 40000, bitDepth: 10, hdr: true }, hd = { videoCodec: 'h264', height: 1080, bitrateKbps: 8000 };
+  const hd5 = { videoCodec: 'h264', height: 1080, bitrateKbps: 5000 }, x10 = { videoCodec: 'hevc', height: 1080, bitrateKbps: 4000, bitDepth: 10 }, sd = { videoCodec: 'h264', height: 480, bitrateKbps: 1500 };
+  check(pickVersion([k4, hd5]) === 1, 'version: the 1080p H.264 one over 4K HDR HEVC');
+  check(pickVersion([sd, hd5]) === 1, 'version: of two that play as they are, the taller');
+  check(pickVersion([k4, x10]) === 1 && pickVersion([k4, x10], { hevc: 10 }) === 1, 'version: 1080p HEVC over 4K HDR, converted or sent as it is');
+  check(pickVersion([x10, sd], { hevc: 10 }) === 0 && pickVersion([x10, sd]) === 1, 'version: 1080p HEVC to a screen that decodes it, else the SD H.264 that plays as it is');
+  check(pickVersion([k4, hd]) === 1, 'version: none plays as it is (8 Mb/s over the cap): the SDR 1080p to convert, not 4K HDR');
+  check(pickVersion([hd, { ...hd, bitrateKbps: 12000 }, k4], { maxHeight: 720 }) === 0, 'version: at 720p, the lighter 1080p to convert');
+  check(pickVersion([hd5]) === 0 && pickVersion([]) === 0, 'version: one or none: the first');
+  check(versionOf('1', 2) === 1 && versionOf('2', 2) === null && versionOf('x', 2) === null && versionOf(undefined, 2) === null, 'v= read as a version there is, else none');
   check(hevcOf('10') === 10 && hevcOf('8') === 8 && hevcOf('1') === 0 && hevcOf(undefined) === 0, 'hevc= read as 8, 10 or nothing');
   check(!canCopyVideo({ videoCodec: 'h264', height: 2160, bitrateKbps: 5000 }), 'transcode: 4K H.264');
   check(!canCopyVideo({ videoCodec: 'h264', height: 1080, bitrateKbps: 30000 }), 'transcode: 30 Mb/s remux');

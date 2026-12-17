@@ -42,6 +42,19 @@ export const pref = {
   get(k, d) { try { const v = localStorage.getItem('tesflix.' + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem('tesflix.' + k, JSON.stringify(v)); } catch {} },
 };
+// A title's version chosen on this screen (Plex and Jellyfin titles with more than one file), kept for the next time it
+// plays: its index, or null for the one the server picks (lib/ffmpeg-args.js pickVersion). The newest 300 are kept.
+export const versionChoice = {
+  get(sk, id) { const v = (pref.get('versions', {}) || {})[`${sk}/${id}`]; return Number.isInteger(v) ? v : null; },
+  set(sk, id, v) {
+    const all = pref.get('versions', {}) || {}, k = `${sk}/${id}`;
+    delete all[k];
+    if (Number.isInteger(v)) all[k] = v;
+    const keys = Object.keys(all);
+    for (const old of keys.slice(0, Math.max(0, keys.length - 300))) delete all[old];
+    pref.set('versions', all);
+  },
+};
 export const prefs = () => ({
   quality: pref.get('quality', 'auto'), captions: pref.get('captions', false), capSize: pref.get('capSize', 'm'),
   resume: pref.get('resume', true), autoNext: pref.get('autoNext', true), skipIntro: pref.get('skipIntro', false), skipCredits: pref.get('skipCredits', false), details: pref.get('details', false), gameQuality: pref.get('gameQuality', 'auto'), flat: pref.get('flat', matchMedia('(prefers-reduced-transparency: reduce)').matches),

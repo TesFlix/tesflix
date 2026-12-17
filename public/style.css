@@ -223,6 +223,11 @@ body.scrolled:has(#bb) .bar { background: linear-gradient(var(--bg) 30%, rgba(5,
 .chips { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 22px; }
 .chip { min-height: 46px; padding: 0 18px; display: inline-flex; align-items: center; border-radius: 23px; border: 1px solid var(--line); background: rgba(255,255,255,.06); font-weight: 600; font-size: 16px; color: var(--fg-2); }
 .chip.on { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+/* A title's versions under Play (library.js versionRow). */
+.tp-ver { margin-top: 18px; }
+.tp-ver-h { font-size: 14px; margin-bottom: 8px; }
+.tp-ver .chips { margin: 0; }
+.tp-ver .chip { cursor: pointer; font: inherit; font-size: 15px; font-weight: 600; }
 .more { margin: 26px auto 0; display: flex; }
 .loading { color: var(--fg-2); padding: 40px 0; }
 
