@@ -438,6 +438,12 @@ lines
   const { signInRefused } = await import('../lib/youtube.js');
   check(signInRefused('Failed to refresh access token: 400') && signInRefused('Authorization server returned an error') && !signInRefused('fetch failed') && !signInRefused('Failed to refresh access token: 503') && !signInRefused('Failed to get client ID: 500'), 'youtube: only Google refusing the sign-in ends it, not a failure to reach Google');
 }
+// Pull to refresh (lib/who.js fresh): set for a request that carries X-TC-Fresh, and for what it starts; not otherwise.
+{
+  const who = await import('../lib/who.js');
+  const inside = await who.run(who.OWNER, async () => { await new Promise(r => setTimeout(r, 1)); return who.withValues({ x: 1 }, () => who.fresh()); }, { fresh: true });
+  check(inside === true && who.run(who.OWNER, () => who.fresh()) === false && who.fresh() === false, 'pull to refresh: a refresh request passes over what services keep, through its awaits; others don\'t');
+}
 // YouTube's Autoplay (lib/youtube.js pickNext): YouTube's own pick, else the first it suggests; never a short, a live one,
 // the video itself or one just played.
 {

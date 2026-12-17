@@ -74,8 +74,23 @@ addEventListener('hashchange', () => {
   const quiet = (id) => { const e = document.getElementById(id); return !e || e.hidden; };
   if (stale && quiet('player') && quiet('mini')) location.reload();
 });
+// A page pulled down to refresh (public/pullrefresh.js): what it asks for while it draws again carries X-TC-Fresh, so
+// the server passes over what it keeps of each service's pages (lib/who.js fresh). `fetching` counts those still out.
+let freshOn = false, fetching = 0;
+const freshWaits = new Set();
+/** Is a page being refreshed just now? (A page's own copy of what it showed is passed over too.) */
+export const refreshing = () => freshOn;
+export function setRefreshing(on) { freshOn = on; }
+/** Resolves once the requests a refresh started have all come back. */
+export const freshSettled = () => (fetching ? new Promise(r => freshWaits.add(r)) : Promise.resolve());
 export async function api(path, opts = {}) {
   const init = { credentials: 'same-origin', headers: {} };
+  const fresh = freshOn && !opts.body;
+  if (fresh) { init.headers['X-TC-Fresh'] = '1'; fetching++; }
+  try { return await ask(path, opts, init); }
+  finally { if (fresh && --fetching === 0) { for (const r of freshWaits) r(); freshWaits.clear(); } }
+}
+async function ask(path, opts, init) {
   if (opts.body) { init.method = 'POST'; init.headers['Content-Type'] = 'application/json'; init.body = JSON.stringify(opts.body); init.headers['X-TC-Car'] = hooks.carId(); } // a change this screen makes doesn't refresh this screen
   // Nothing waits forever: a minute covers the slow answers (a cold Plex, a YouTube lookup).
   if (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) init.signal = AbortSignal.timeout(opts.timeout || 60000);

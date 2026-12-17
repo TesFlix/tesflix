@@ -5,7 +5,7 @@
 // is handed to the vehicle's own player.
 import { $, esc, goTo, isTesla, leaveOnClose as watchClose, routeNow } from './util.js';
 import { backdrop, chrome, lastArt } from './app.js';
-import { api, dropHome, hooks, reloadSession, signedOutBy, toast, view as page } from './core.js';
+import { api, dropHome, hooks, refreshing, reloadSession, signedOutBy, toast, view as page } from './core.js';
 import { closePlayer, current, netflixSync, openPlayer } from './playback.js';
 import { readyLine, setupPage, waitLine } from './setup.js';
 import { attach } from './netflix-view.js';
@@ -200,6 +200,7 @@ function turn(p, by) {
   p.querySelector('[data-w-pg="1"]').disabled = at >= pages - 1;
 }
 async function ours(tab = tabNow, fresh = false, cat = '') {
+  fresh = fresh || refreshing(); // (pulled down to refresh: public/pullrefresh.js)
   tabNow = tab; searchShown = ''; searchSeq++;
   chrome(true, svc);
   backdrop(lastArt);

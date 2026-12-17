@@ -145,7 +145,10 @@ export function initNav({ mode, back, player, page }) {
       back();
       return true;
     }
-    return move(what);
+    const moved = move(what);
+    // Up with nothing above, at the top of a page: the page is pulled to refresh (public/pullrefresh.js).
+    if (!moved && what === 'up' && layer() === document.body && scrollY <= 0 && page.refresh) page.refresh();
+    return moved;
   };
 
   // Keyboard

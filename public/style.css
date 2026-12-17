@@ -2457,6 +2457,16 @@ body.flat .glass-btn.bt-white { background-color: var(--fg) !important; }
 .ii-row .kind-plain { background: rgba(255,255,255,.10); color: var(--fg); }
 .ii-chev { color: var(--fg-2); flex: 0 0 auto; }
 
+/* Pull to refresh (public/pullrefresh.js): the button under the top bar. Its place, size and turn are set as it is pulled; the
+   white is the gear tip's. Layers: place and fade, grow, the disc (its bloom), the turning mark. */
+.ptr { position: fixed; left: 50%; top: 0; z-index: 9; width: 52px; height: 52px; margin-left: -26px; pointer-events: none; will-change: transform, opacity; }
+.ptr-g, .ptr-d { width: 100%; height: 100%; }
+.ptr-d { box-sizing: border-box; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: rgba(44,44,46,.94); color: var(--fg); border: 1px solid rgba(255,255,255,.14); box-shadow: 0 6px 18px rgba(0,0,0,.45); transition: background-color .2s ease, color .2s ease, border-color .2s ease; }
+.ptr.ready .ptr-d { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.ptr-i { display: block; width: 26px; height: 26px; }
+.ptr-i svg { display: block; }
+@media (prefers-reduced-motion: reduce) { .ptr-d { transition: none; } }
+
 /* ===== bt- morph cue: copy from here ===================================== */
 /* Phone <-> tablet cue, "V4 lighter line". The outline is ONE element (a rounded
    border), so it has no joins. Its width and height animate; the two marks

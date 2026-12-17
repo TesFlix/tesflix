@@ -796,8 +796,10 @@ async function whoFor(req, res, next) {
   if (w.role === 'friend') countOut(res, w.uid); else if (s || req.remoteCar || req.watcher) countOut(res, 'owner');
   req.who = w;
   req.carSession = s;
-  who.run(w, next);
+  who.run(w, next, freshOf(req));
 }
+// A page pulled down to refresh: every service's own copy of its pages is passed over (lib/who.js fresh).
+const freshOf = (req) => (req.method === 'GET' && req.get('x-tc-fresh') === '1' ? { fresh: true } : undefined);
 // A signed-in following screen browsing to choose (`choose=<its screen's id>`: the gate above): the screen is one this sign-in
 // has open now (remote.openedBy: not just any screen of the account, and nothing is claimed here), and at Choose on the main
 // screen it acts on (remote.chooserScreen, on every request; 403 below Choose). From here it acts as that main screen's
@@ -811,7 +813,7 @@ app.use('/api', (req, res, next) => {
     const inner = ch.check; ch.check = () => { if (friendGone(cw)) throw new Error('gone'); return inner(); }; // (a friend switched off: its browsing ends)
     req.chooser = ch; req.remoteCar = ch.lead; req.carSession = null; // (as a phone: no sign-in of its own from here)
     req.who = who.make(cw.role, cw.uid, cw.profile);
-    who.run(req.who, next);
+    who.run(req.who, next, freshOf(req));
   } catch (err) { answerError(req, res, err); }
 });
 
