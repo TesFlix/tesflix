@@ -438,6 +438,16 @@ lines
   const { signInRefused } = await import('../lib/youtube.js');
   check(signInRefused('Failed to refresh access token: 400') && signInRefused('Authorization server returned an error') && !signInRefused('fetch failed') && !signInRefused('Failed to refresh access token: 503') && !signInRefused('Failed to get client ID: 500'), 'youtube: only Google refusing the sign-in ends it, not a failure to reach Google');
 }
+// Qualities (lib/ffmpeg-args.js): each its own height and rate, 1080p at the 8 Mb/s Plex needs to send 1080p; the owner's
+// MAX_HEIGHT and MAX_VIDEO_KBPS cap only when set; H.264 level 5.1 above 1080p.
+{
+  const { limitsFor, kbpsFor, h264Level } = await import('../lib/ffmpeg-args.js');
+  const none = { maxHeight: 0, maxKbps: 0 };
+  const a = limitsFor(2160, none), b = limitsFor(1080, none), c = limitsFor(1440, { maxHeight: 1080, maxKbps: 0 }), d = limitsFor(2160, { maxHeight: 0, maxKbps: 10000 }), e = limitsFor(undefined, none);
+  check(a.maxHeight === 2160 && a.maxKbps === 25000 && b.maxKbps === 8000 && c.maxHeight === 1080 && c.maxKbps === 8000 && d.maxKbps === 10000 && e.maxHeight === 1080,
+    `qualities: 4K at 25 Mb/s, 1080p at 8 with no caps set; the owner's caps hold when set; nothing asked is 1080p (${JSON.stringify({ a, b, c, d, e })})`);
+  check(kbpsFor(1080, {}) === 8000 && kbpsFor(800, {}) === 8000 && kbpsFor(1080, { maxKbps: 6000 }) === 6000 && h264Level(1080) === '4.1' && h264Level(2160) === '5.1', 'qualities: a picture between two takes the rate above; H.264 5.1 only above 1080p');
+}
 // Pull to refresh (lib/who.js fresh): set for a request that carries X-TC-Fresh, and for what it starts; not otherwise.
 {
   const who = await import('../lib/who.js');

@@ -31,13 +31,38 @@ import { carId, carQueue, isRear, lastPublish, playNext, pointFollower, publishS
 
 export let player = null, current = null, hideTimer = null, lastReport = 0;
 const captions = new CaptionLayer($('captions'));
-const LEVELS = [1080, 720, 480, 360];
+const LEVELS = [2160, 1440, 1080, 720, 480, 360];
+const AUTO_TOP = 1080; // (Auto never goes above: 1440p and 4K are chosen, being far more of the home upload and the server's work)
 // Auto starts at the best quality the connection carries, from a short timed download (at most
 // 0.7 s and 2 MB, kept for two minutes); it still steps down when the picture stalls.
-const LEVEL_KBPS = { 1080: 6000, 720: 3500, 540: 2400, 480: 1800, 360: 1000 }; // (as the server caps each: lib/ffmpeg-args.js)
-// The qualities this title comes in: all of them, or for one that never comes taller than `top` (Prime Video and
-// Apple TV, in SD here), that height and those below it.
-const ladder = () => { const top = current && current.top; return top ? [top, ...LEVELS.filter(l => l < top)] : LEVELS; };
+const LEVEL_KBPS = { 2160: 25000, 1440: 14000, 1080: 8000, 720: 3500, 540: 2400, 480: 1800, 360: 1000 }; // (as the server sends each: lib/ffmpeg-args.js)
+// The tallest this screen shows: its long side in its own pixels (a vehicle's is 1920 or 2200: 1080p; a 1440p monitor or an
+// iPad Pro: 1440p; a 4K one: 4K), and the tallest its browser decodes as H.264 (asked once).
+const screenTop = () => { const px = Math.max(screen.width, screen.height) * (devicePixelRatio || 1); return px >= 3600 ? 2160 : px >= 2400 ? 1440 : 1080; };
+let decodesTop = 1080;
+(async () => {
+  const ok = (w, h, codec) => (typeof VideoDecoder !== 'undefined' ? VideoDecoder.isConfigSupported({ codec, codedWidth: w, codedHeight: h }).then(r => !!(r && r.supported), () => false) : Promise.resolve(false));
+  if (await ok(3840, 2160, 'avc1.640033')) decodesTop = 2160; else if (await ok(2560, 1440, 'avc1.640032')) decodesTop = 1440;
+})();
+// A title's tallest file (Plex, Jellyfin: `srcHeight`), as a quality: nothing taller is offered than it comes in.
+const srcTop = (h) => (!h ? 1080 : h >= 2000 ? 2160 : h >= 1300 ? 1440 : 1080);
+// The qualities this title comes in: up to what the screen shows, its browser decodes and the title comes in (1080p for
+// YouTube, IPTV and anything not saying); for one that never comes taller than `top` (Prime Video and Apple TV, in SD here),
+// that height and those below it.
+const ladder = () => {
+  const top = current && current.top;
+  if (top) return [top, ...LEVELS.filter(l => l < top)];
+  const most = Math.min(screenTop(), decodesTop, srcTop(current && current.srcHeight));
+  return LEVELS.filter(l => l <= most);
+};
+const autoLadder = () => ladder().filter(l => l <= AUTO_TOP);
+// What is playing now, by its picture's width (a film is often shorter than its quality: 1920 by 800 is 1080p).
+const nowHeight = () => {
+  const m = /^(\d+)×(\d+)$/.exec((player && player.stats && player.stats.size) || '');
+  if (!m) return (player && player.height) || 0;
+  const w = Number(m[1]), h = Number(m[2]), wide = Math.max(w, h * 16 / 9);
+  return wide >= 3600 ? 2160 : wide >= 2400 ? 1440 : wide >= 1800 ? 1080 : wide >= 1200 ? 720 : wide >= 800 ? 480 : 360;
+};
 const fit = (l) => ladder().find(x => x <= l) || ladder()[ladder().length - 1];
 export const qualities = ladder;
 let net = { kbps: 0, at: 0, busy: null };
@@ -65,7 +90,7 @@ export function sampleSpeed() {
   return net.busy;
 }
 // (the picture and its sound, with half as much again to spare)
-export const levelFor = (kbps) => !kbps ? LEVELS[0] : LEVELS.find(l => (LEVEL_KBPS[l] + 200) * 1.5 <= kbps) || LEVELS[LEVELS.length - 1];
+export const levelFor = (kbps) => { const a = LEVELS.filter(l => l <= AUTO_TOP); return !kbps ? a[0] : a.find(l => (LEVEL_KBPS[l] + 200) * 1.5 <= kbps) || a[a.length - 1]; };
 
 export function report(state) {
   if (!current || current.sk === 'test' || !player || current.live) return;
@@ -97,10 +122,10 @@ function renderPlayState() {
 
 function renderLabels() {
   if (!current) return;
-  const h = player && player.height ? `${player.height}p` : '';
+  const h = nowHeight() ? `${nowHeight()}p` : ''; // (what arrives, not what was asked: Plex sent 720p for 1080p asked at 6 Mb/s)
   // (Written only when it changes: rewriting it under a finger loses the tap on the "720p" part.)
   // (a size chosen that doesn't come, the source having no taller one or the service sending less: what plays is beside it)
-  const less = current.quality !== 'auto' && player && player.height && player.height < Number(current.quality) * 0.9;
+  const less = current.quality !== 'auto' && nowHeight() && nowHeight() < Number(current.quality);
   const q = current.quality === 'auto' ? `Auto${h ? ` <span class="q-h">${h}</span>` : ''}` : `${esc(current.quality)}p${less ? ` <span class="q-h">${h}</span>` : ''}`;
   if ($('p-q').dataset.q !== q) { $('p-q').dataset.q = q; $('p-q').innerHTML = q; }
   $('p-q').hidden = ofSpotify(); // (an episode from Spotify has the one quality; a service played on the server offers what it sends and below: its item's `top`)
@@ -487,6 +512,8 @@ export async function openPlayer(sk, id, here = false, opened = false) {
     current.relay = !!meta.relay; // (live as it plays, but a title, not a channel: no LIVE badge and no favourite star)
     current.onAir = !!meta.onAir; // (relayed, but on the air: a live channel or event of a service's own, with the LIVE badge and still no star)
     current.top = Number(meta.top) || 0;
+    current.srcHeight = Number(meta.srcHeight) || 0;
+    if (current.quality !== 'auto' && current.level > ladder()[0]) current.level = ladder()[0]; // (a choice taller than this screen or title: its tallest)
     if (current.top) { // (nothing taller is asked for than it comes at; a saved choice above it is taken as its top)
       if (current.quality !== 'auto' && Number(current.quality) > current.top) current.quality = String(current.top);
       current.level = current.quality === 'auto' ? fit(current.level) : Number(current.quality);
@@ -874,7 +901,7 @@ const UP_FIRST = 3 * 60e3, UP_MOST = 30 * 60e3;
 async function maybeRaise() {
   const c = current, p = player;
   if (!c || !p || c.quality !== 'auto' || ofSpotify() || c.sk === 'multi' || p.state !== 'playing') return; // (a multi-view's stream has the one quality)
-  const steps = ladder(), i = steps.indexOf(c.level), now = Date.now();
+  const steps = autoLadder(), i = steps.indexOf(c.level), now = Date.now();
   if (i <= 0) return;
   if (!c.upAt) { c.upAt = now + UP_FIRST; return; }
   if (now < c.upAt) return;
@@ -893,7 +920,7 @@ function onStall() {
   if (!current || current.quality !== 'auto' || ofSpotify() || current.sk === 'multi') return; // (a Spotify episode has one quality, and asking again would start it over; a multi-view's sheet, too)
   const now = Date.now();
   current.stalls = current.stalls.filter(t => now - t < 60000).concat(now);
-  const steps = ladder(), i = steps.indexOf(current.level);
+  const steps = autoLadder(), i = steps.indexOf(current.level);
   if (current.stalls.length >= 2 && i >= 0 && i < steps.length - 1) {
     const from = current.level;
     // (Lowered soon after being raised: the way up is tried less often from here, three times as long each time.)
@@ -1107,7 +1134,7 @@ function openMenu(kind) {
   const m = $('p-menu');
   const item = (on, label, attrs, note = '') => `<button role="menuitemradio" aria-checked="${on}" class="mi${on ? ' on' : ''}" ${attrs}><span>${esc(label)}</span>${note ? `<span class="note">${esc(note)}</span>` : ''}</button>`;
   if (kind === 'q') {
-    m.innerHTML = `<div class="mh">Quality</div>` + [['auto', 'Auto', current.quality === 'auto' ? `${(player && player.height) || current.level}p now` : '']]
+    m.innerHTML = `<div class="mh">Quality</div>` + [['auto', 'Auto', current.quality === 'auto' ? `${nowHeight() || current.level}p now` : '']]
       .concat(ladder().map(l => [String(l), `${l}p`, ''])).map(([v, l, note]) => item(current.quality === v, l, `data-q="${v}"`, note)).join('')
       + (current.versions.length > 1 ? `<div class="mh">Version</div>${item(current.version == null, 'Auto', 'data-ver="auto"', (current.versions[current.autoVersion] || {}).label || '')}${current.versions.map(x => item(current.version === x.id, x.label, `data-ver="${x.id}"`)).join('')}` : '');
   } else if (kind === 'rear') {

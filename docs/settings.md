@@ -13,7 +13,6 @@ For a home server with Plex and an Intel or AMD integrated GPU:
 | `ALLOWED_USERS` | your Plex username | who gets full access |
 | Device `/dev/dri` | `/dev/dri` | gives TesFlix the GPU |
 | `VIDEO_ENCODER` | `h264_vaapi` | converts on the GPU |
-| `MAX_VIDEO_KBPS` | `6000`, or lower on a slow upload | each vehicle uses up to this much of your home upload |
 | `PUBLIC_URL` | your address, such as `https://tesflix.example.com` | QR codes and links use it |
 
 Then open Settings → Diagnostics: the Converting video row should be green.
@@ -48,8 +47,8 @@ Plex and TesFlix can share an integrated GPU.
 | Setting | Default | What it does |
 |---|---|---|
 | `VIDEO_ENCODER` | `libx264` | How TesFlix converts. See below. |
-| `MAX_HEIGHT` | `1080` | Converted video is no taller. `720` saves data and work. |
-| `MAX_VIDEO_KBPS` | `6000` | The most one stream uses. Keep it × the number of vehicles under your home upload. |
+| `MAX_HEIGHT` | no limit | Set it to cap how tall video is sent, such as `1080`. Vehicles get up to 1080p either way; tablets and computers with bigger screens can choose 1440p or 4K. |
+| `MAX_VIDEO_KBPS` | no limit | Set it to cap what one stream uses of your home upload. Each quality has its own rate: 1080p 8 Mb/s, 1440p 14, 4K 25, 720p 3.5. Below 8000, Plex sends 720p when 1080p is asked for. |
 | `MAX_STREAMS` | no limit | Videos playing at once, across every vehicle and friend. Set a number on a small server: each video TesFlix converts itself uses the CPU or GPU. |
 | `FRIEND_STREAMS` | `2` | How many one friend may have at once: a main screen and a following one. `0` for no limit. |
 | `MAX_MULTIVIEWS` | `4` | Multi-views at once, across every vehicle and friend. Each is the work of several videos, and counts as one of `MAX_STREAMS`. Lower it on a small server; `0` turns multi-view off. |

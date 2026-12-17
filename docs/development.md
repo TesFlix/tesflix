@@ -16,8 +16,8 @@ The owners' guide is [`docs/settings.md`](settings.md). Keep it in step with thi
 | `TRUSTED_PROXIES` | this machine and private networks | addresses or ranges of your reverse proxy, comma separated. Only these are believed about who a visitor is. Set it if your proxy has a public address. |
 | `PUID` / `PGID` | `99` / `100` | the user and group TesFlix runs as inside the container (it doesn't run as root). `/config` is handed to them at start. |
 | `VIDEO_ENCODER` | `libx264` | for TesFlix's own conversions (Plex converts its own titles): `h264_vaapi` / `h264_qsv` (Intel/AMD, add `/dev/dri`), `h264_nvenc`. The admin page (`/admin` → Server) shows which of them work on your server. |
-| `MAX_HEIGHT` | `1080` | cap for converted video |
-| `MAX_VIDEO_KBPS` | `6000` | keep under your home upload (each vehicle uses 2–6 Mb/s) |
+| `MAX_HEIGHT` | not set | cap for converted video (not set: each quality's own, up to 4K) |
+| `MAX_VIDEO_KBPS` | not set | cap for one stream (not set: 1080p 8 Mb/s, 4K 25) |
 | `MAX_STREAMS` | no limit | streams at once (`FRIEND_STREAMS`, default 2, for one friend) |
 | `MAX_MULTIVIEWS` | `4` | multi-views at once, across everyone (each also counts as one stream); `0` turns multi-view off |
 | `PLEX_URL` | auto | Plex's LAN address, if discovery fails |

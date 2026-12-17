@@ -56,7 +56,7 @@ import * as who from './lib/who.js';
 import * as friends from './lib/friends.js';
 import { WebSocketServer } from 'ws';
 import { ffmpegVersion } from './lib/probe.js';
-import { buildArgs, canCopyVideo, hevcOf, limitsFor, speedOf, ENCODERS, setHlsPickyOption, upstreamOf } from './lib/ffmpeg-args.js';
+import { buildArgs, canCopyVideo, hevcOf, kbpsFor, limitsFor, speedOf, ENCODERS, setHlsPickyOption, upstreamOf } from './lib/ffmpeg-args.js';
 import QRCode from 'qrcode';
 import { trustProxy, ipOf, networkOf } from './lib/clientip.js';
 import * as update from './lib/update.js';
@@ -755,7 +755,7 @@ app.use('/api', (req, res, next) => {
 // of the owner's settings, sources, games or friends (lib/friends.js).
 
 const sessionWho = (s) => s.role === 'friend' ? who.make('friend', s.uid, s.profile) : who.make('owner', 'owner', s.profile);
-const LEVEL_OK = (q) => [1080, 720, 480, 360].includes(Number(q)) ? Number(q) : 1080;
+const LEVEL_OK = (q) => [2160, 1440, 1080, 720, 480, 360].includes(Number(q)) ? Number(q) : 1080;
 
 app.use('/api', (req, res, next) => whoFor(req, res, next).catch(err => answerError(req, res, err)));
 // A person's data use (a friend's in Settings → Friends, everyone's on the admin page; the owner's household counts as
@@ -2435,7 +2435,7 @@ app.post('/api/multi', wrap(async (req, res) => {
   multiStarting.set(car, (multiStarting.get(car) || 0) + 1);
   let entry = null, v, timer = null, late = false;
   try {
-    entry = await takeRoom(req, res, { car, mode: `multi:${settings.encoder}`, height: 1080, kbps: settings.maxKbps });
+    entry = await takeRoom(req, res, { car, mode: `multi:${settings.encoder}`, height: 1080, kbps: kbpsFor(1080, settings) });
     if (!entry) return;
     const made = multiview.create({ car, uid: req.who.uid, tiles, shape: b.shape === undefined ? 'grid' : b.shape });
     const deadline = new Promise((_, no) => { timer = setTimeout(() => { late = true; no(Object.assign(new Error('The multi-view didn’t start. Try again.'), { status: 503, code: 'MULTI_SLOW' })); }, MULTI_START_MS); });
@@ -2555,7 +2555,7 @@ const server = app.listen(settings.port, () => {
   try { console.log(ps.networkLine()); } catch { /* a line for the log, no more */ }
   try { selfcheck.run(); } catch (err) { console.warn(`Start-up check: ${err.message}`); }
   setTimeout(() => { try { selfcheck.run({ late: true }); } catch {} }, 4 * 60e3).unref(); // (Spotify's pages then open without waiting for the control player)
-  console.log(`TesFlix ${VERSION} (${BUILD}) listening on :${settings.port} (encoder ${settings.encoder}, max ${settings.maxHeight}p / ${settings.maxKbps} kb/s)`);
+  console.log(`TesFlix ${VERSION} (${BUILD}) listening on :${settings.port} (encoder ${settings.encoder}, max ${settings.maxHeight ? `${settings.maxHeight}p` : 'no height cap'} / ${settings.maxKbps ? `${settings.maxKbps} kb/s` : 'no rate cap'} kb/s)`);
   { const gone = identity.retireSaved(config.get().sessions || []); for (const id of gone) { const s = auth.byId(id); if (s) { auth.revoke(id); freeCars(s); } } if (gone.length) console.log(`The list of people allowed in Settings is retired: ${gone.length} screen${gone.length === 1 ? '' : 's'} signed out. They sign in again as friends.`); }
   const allowed = identity.allowedList();
   if (allowed.env.length) console.log(`Sign-in allowed for: ${allowed.env.join(', ')}`);
