@@ -1491,6 +1491,9 @@ export function closePlayer(silent, nextSk = '') {
   hideNextCard();
   $('p-skip').hidden = true;
   $('p-seek').classList.remove('prog'); pgShown = null; progAsked = 0; $('p-seek').disabled = false;
+  // (nothing of its time is left for the next one: its bar, times and the small player's line start empty until that one's own come)
+  $('p-seek').value = '0'; setPct($('p-seek'), 0); $('p-time').textContent = ''; $('p-dur').textContent = ''; $('p-bubble').hidden = true;
+  if ($('mini-prog')) $('mini-prog').style.width = '0%';
   $('p-now').textContent = ''; $('p-later').hidden = true;
   $('p-golive').textContent = 'LIVE'; $('p-golive').classList.remove('behind');
   ring = null;
