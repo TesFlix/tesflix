@@ -888,6 +888,16 @@ body.flat .mv-layer.dragging ~ .mv-bin.hot { background-color: var(--danger) !im
 #player:not(.multi) > .screen { transition: height .3s cubic-bezier(.2,.8,.2,1); }
 #player:not(.multi) > .controls { transition: opacity .25s, bottom .3s cubic-bezier(.2,.8,.2,1); }
 .p-tools :is(#p-sc, #p-rep).on { background: var(--fg); color: var(--bg); }
+/* Autoplay (YouTube): a small switch, its knob a play mark when on and a pause mark when off. */
+.p-tools .cap.icon.ap-sw { width: 64px; }
+.ap-trk { position: relative; width: 40px; height: 22px; border-radius: 11px; background: rgba(255,255,255,.28); transition: background .2s; pointer-events: none; }
+.ap-kn { position: absolute; top: -2px; left: -2px; width: 26px; height: 26px; border-radius: 50%; background: #e9e9ea; color: #1c1c1e; display: flex; align-items: center; justify-content: center; box-shadow: 0 1px 3px rgba(0,0,0,.4); transition: transform .2s cubic-bezier(.2,.8,.2,1), background .2s; }
+.ap-sw.on .ap-trk { background: rgba(255,255,255,.85); }
+.ap-sw.on .ap-kn { transform: translateX(18px); background: #fff; }
+.ap-sw .ap-on, .ap-sw.on .ap-off { display: none; }
+.ap-sw.on .ap-on { display: block; }
+@media (prefers-reduced-motion: reduce) { .ap-trk, .ap-kn { transition: none; } }
+#player:has(#p-upnext:not([hidden])) #p-next { display: none; } /* (the card says what is next: the pill would say it twice) */
 .mv-rule:has(+ #mv-sc[hidden]) { display: none; } /* (no Scores for this person: no line over nothing in the pill) */
 .sc-strip { position: absolute; left: 0; right: 0; bottom: 0; height: var(--sc); z-index: 6; box-sizing: border-box; display: flex; align-items: stretch; overflow: hidden; font-size: clamp(16px, 1.2vw, 23px); line-height: 1.2; background: #141416; border-top: 1px solid rgba(255,255,255,.1); touch-action: none; -webkit-user-select: none; user-select: none; }
 .sc-tab { flex: none; min-width: 6.4em; display: flex; align-items: center; justify-content: center; gap: .5em; padding: 0 1em; font-weight: 800; white-space: nowrap; background: #26262A; border-right: 1px solid rgba(255,255,255,.14); }

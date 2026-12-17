@@ -222,7 +222,7 @@ ok((await req('POST', '/api/tips/seen', { tip: 'other', names: [] })).status ===
     ...svc('/api/src/:sk', ['home', 'section/:key', 'section/:key/:what', 'search', 'children/:id', 'item/:id', 'next/:id', 'music/:key', 'music/:key/:what', 'mpl/:id', 'tracks/:id', 'img', 'subs/:id/:sub', 'live/groups', 'live/channels', 'live/guide'], ['progress', 'watched', 'live/fav']),
     'GET /api/src/tv/live/groups', 'GET /api/src/tv/live/channels', 'POST /api/plexlive/enable', // (Plex Channels: their own switch)
     'GET /api/scores', 'GET /api/scores/settings', 'POST /api/scores/settings', 'GET /api/scores/teams', 'GET /api/scores/img', 'GET /api/scores/sample', // (Scores: their own settings and strip)
-    ...svc('/api/yt', ['status', 'signin', 'music-rate/:id', 'live', 'live/:cat', 'feed/:kind'], ['signin', 'signout', 'enable', 'warm', 'music', 'music-rate', 'music-warm']),
+    ...svc('/api/yt', ['status', 'signin', 'music-rate/:id', 'live', 'live/:cat', 'feed/:kind', 'next/:id'], ['signin', 'signout', 'enable', 'warm', 'music', 'music-rate', 'music-warm', 'autoplay']),
     ...svc('/api/ytv', ['status', 'signin', 'guide', 'home', 'play', 'category', 'library'], ['signin', 'signout', 'open', 'leave']),
     ...svc('/api/prime', ['signin', 'status', 'home', 'more', 'row', 'guide', 'search', 'subs'], ['signin', 'signout', 'open', 'seek', 'control', 'subs']),
     ...svc('/api/appletv', ['status', 'check', 'home', 'row', 'room', 'search', 'subs'], ['signin', 'pair', 'signout', 'open', 'leave', 'seek', 'control', 'subs']),

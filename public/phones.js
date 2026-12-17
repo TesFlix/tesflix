@@ -9,7 +9,7 @@ import { ICONS } from './icons.js';
 import { PHONE_SVG, noCamera, waitLine } from './setup.js';
 import { curTrack, music, musicFrom, musicPlaying, nextTrack, playMusic, prevTrack, queueTrack, renderMusic, setShuffle, startTrack, stopMusic, toggleMusic } from './music.js';
 import { holdButton } from './settings.js';
-import { channelStep, current, hasChannels, listOn, openHanded, openQueued, player, qualities, renderRepeat, setAudio, setFav, setQuality, setSub, showControls } from './playback.js';
+import { channelStep, current, hasChannels, listOn, openHanded, pickOn, ytPick, openQueued, player, qualities, renderRepeat, setAudio, setFav, setQuality, setSub, showControls } from './playback.js';
 import { closeGame, game, gameInfo, inPip, openGame } from './games.js';
 import { askEnded, askRearSignin, askScreenRole, chosenBy as followChosen, follow,followAsk, followAsked, followConn, offerFront, pointed, serverNow, setLevel, setMyName, syncClock, update as followUpdate } from './follow.js';
 import { chosenBy, closePlayer, musicChosen, setRear, setWatchNotice } from './playback.js';
@@ -158,7 +158,7 @@ function playerState() {
     title: current.title || $('p-title').textContent, sub: current.subtitle || $('p-sub').textContent, thumb: current.thumb || null,
     live: !!(current.live || player.live), relay: !!current.relay, onAir: !!current.onAir, fav: current.canFav ? !!current.fav : null, state: player.state, // (fav null: nothing to keep a favourite in, no star)
     chan: hasChannels(), // (a live channel opened from a list: the phone's previous and next go along it)
-    more: !!listNext() && !adding(), // (a YouTube playlist with a video after this one: the phone's next goes to it)
+    more: !!(listNext() || ytPick()) && !adding(), // (a YouTube playlist with a video after this one, or YouTube's own pick: the phone's next goes to it)
     time: Math.round(player.currentTime * 10) / 10, duration: player.duration || 0,
     quality: current.quality, level: current.level, height: player.height || 0, levels: qualities(),
     subId: current.sub, audio: current.audio, tracks: current.tracks,
@@ -286,7 +286,7 @@ function handleCmd(c) {
 // music player was given) or someone presses Next, the car plays the first item.
 export function renderNext() {
   const b = $('p-next');
-  const n = carQueue[0] || (current ? listNext() : null); // (Up Next first, then the playlist being played)
+  const n = carQueue[0] || (current ? listNext() || ytPick() : null); // (Up Next first, then the playlist being played, then YouTube's Autoplay)
   if (b) {
     b.hidden = !n || !current;
     if (n) b.innerHTML = `<span class="pn-h">Up next</span><span class="pn-t">${esc(n.title)}</span>${n.qid ? `<span class="pn-dot" data-bg="${esc(n.byColor)}" title="${esc(n.byName)}"></span>` : ''}${ICONS.next}`;
@@ -305,7 +305,7 @@ export async function playNext(auto) {
     if (!q0 && inList() && !adding()) { if (listOn()) return true; if (!auto) toast('That was the last video'); return false; } // (a YouTube playlist: its next video, public/playback.js)
     if (auto && q0 && isOne(q0.sk) && !(await mayPlay(q0.sk, q0.title, true))) return listOn();
     const r = await api('/api/car/queue/next', { body: { car: carId } });
-    if (!r.next) { if (listOn()) return true; if (!auto) toast('Up Next is empty'); return false; }
+    if (!r.next) { if (listOn() || (!auto && pickOn())) return true; if (!auto) toast('Up Next is empty'); return false; }
     toast(`Up Next: ${r.next.title}${r.next.byName && r.next.by ? ` · from ${r.next.byName}` : ''}`);
     await playQueued(r.next);
     return true;

@@ -422,7 +422,7 @@ export async function openPlayer(sk, id, here = false, opened = false) {
     if (player === me && current && current.mini) {
       if (current.sk !== 'multi' && !adding()) { // (Up Next, then the playlist: on in the small player)
         goingOn = true;
-        try { if (await playNext(true)) return; } finally { goingOn = false; }
+        try { if (await playNext(true)) return; if (player === me && current.ytAuto && pickOn()) return; } finally { goingOn = false; } // (and YouTube's Autoplay)
       }
       if (player === me) closePlayer(true); // (over, with its viewer put away: the mini bar goes too)
       return;
@@ -501,6 +501,7 @@ export async function openPlayer(sk, id, here = false, opened = false) {
     current.began = meta.live && Number(meta.began) > 0 && Date.now() - Number(meta.began) < 24 * 3600e3 ? Number(meta.began) : 0; // (when a live stream began, ms: how long it has been live, by the LIVE key. Not for one on all day every day: "32860 hours" says nothing)
     current.markers = meta.markers || [];
     if (meta.type === 'episode') api(`/api/src/${sk}/next/${enc(id)}`).then(r => { if (current && current.id === id) current.nextEp = r.next; }).catch(() => {});
+    if (sk === 'youtube' && !meta.live && !inList()) askPick(id); // (the video YouTube would play after this one: Autoplay, below)
     if (meta.type === 'episode') { current.showId = meta.showId || null; current.season = meta.parentIndex; loadEps(); }
     current.thumb = meta.thumb || meta.art || null;
     current.title = $('p-title').textContent; current.subtitle = current.subtitle || $('p-sub').textContent;
@@ -587,7 +588,7 @@ function skipBad(reopen) {
 }
 const listHere = () => listStep(0);
 function warmNext() {
-  const c = current, v = c && player && !c.live && c.warmed !== true && player.duration && player.duration - player.currentTime < WARM_AT ? listNext() : null;
+  const c = current, v = c && player && !c.live && c.warmed !== true && player.duration && player.duration - player.currentTime < WARM_AT ? listNext() || (c.ytAuto && ytPick()) : null;
   if (!v || carQueue.length) return;
   c.warmed = true;
   api('/api/yt/warm', { body: { ids: [v.id], q: c.level } }).catch(() => {});
@@ -597,6 +598,7 @@ export function renderRepeat() {
   const b = $('p-rep'), on = listRepeat();
   b.hidden = !inList() || !current;
   b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
+  renderAuto();
 }
 
 // A live channel that says what is on when (`guided`: YouTube TV, Prime Video): the bar is the programme being watched,
@@ -664,11 +666,64 @@ function renderLive() {
 // at once; a tap anywhere else stops the count. After four hours with nobody touching the screen the card waits for a
 // tap. Anything waiting in Up Next plays first.
 // (Before 2026-12-07 the card came up at the credits, counted ten seconds and cut the rest of the episode.)
-const wantNextEp = () => !!(current && current.nextEp && prefs().autoNext && !current.nextDismissed && !carQueue.length);
+const wantNextEp = () => !!(current && current.nextEp && (current.nextEp.yt ? !!ytPick() : prefs().autoNext) && !current.nextDismissed && !carQueue.length);
 function goNextEp() {
   const ep = current && current.nextEp;
   hideNextCard();
-  if (ep) goTo(`#/play/${current.sk}/${enc(ep.id)}`);
+  if (ep && ep.yt) openPick(ep);
+  else if (ep) goTo(`#/play/${current.sk}/${enc(ep.id)}`);
+}
+
+// ---- YouTube's Autoplay ---------------------------------------------------------------
+// A YouTube video on its own (not one of a playlist, not live): the video YouTube itself would play after it
+// (lib/youtube.js nextAfter) is shown in the "Up next" pill, and offered on the Up Next card once this one has ended.
+// Autoplay, each person's own switch in the player's tools (on until they turn it off), counts it in as an episode's
+// is; off, the card waits for a tap. Up Next and a playlist come first. No "Still watching?": it goes on until the
+// switch is turned off. What this tab has played lately is never offered again, so two videos don't take turns.
+let autoKnown = null; // (the person's switch, as last heard: shown at once on the next video, then asked again)
+const SEEN = 'tc-ytseen';
+const seenNow = () => { try { const a = JSON.parse(sessionStorage.getItem(SEEN) || '[]'); return Array.isArray(a) ? a : []; } catch { return []; } };
+function askPick(id) {
+  const c = current, seen = [...seenNow().filter(x => x !== id), id].slice(-30);
+  try { sessionStorage.setItem(SEEN, JSON.stringify(seen)); } catch {}
+  if (autoKnown != null) c.ytAuto = autoKnown;
+  renderAuto();
+  api(`/api/yt/next/${enc(id)}?skip=${seen.map(enc).join(',')}`).then(r => {
+    autoKnown = r.on !== false;
+    if (current !== c) return;
+    c.ytAuto = autoKnown;
+    c.nextEp = r.next && r.next.id ? { ...r.next, yt: true } : null;
+    renderNext(); publishState();
+  }).catch(() => {});
+}
+/** The video YouTube would play next, while one plays on its own. */
+export const ytPick = () => (current && current.sk === 'youtube' && current.nextEp && current.nextEp.yt && !current.live && !inList() ? current.nextEp : null);
+/** On to it now (the pill, a phone's Next). False when there is none. */
+export function pickOn() { const v = ytPick(); if (!v || adding()) return false; hideNextCard(); openPick(v); return true; }
+function openPick(v) {
+  const small = !!(current && current.mini && $('player').hidden), hash = `#/play/youtube/${enc(v.id)}`;
+  stepTo = { sk: 'youtube', id: v.id, at: Date.now() }; // (where the one before it played, with no "Play where?")
+  if (small) { openSmall = true; openPlayer('youtube', v.id); }
+  else goTo(hash, /^#\/play\//.test(routeNow())); // (in this one's place: Back leaves the player)
+}
+function renderAuto() {
+  const b = $('p-auto');
+  if (!b) return;
+  const on = !!(current && current.ytAuto);
+  b.hidden = !current || current.sk !== 'youtube' || !!current.live || inList() || current.ytAuto == null;
+  b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
+  b.setAttribute('aria-label', on ? 'Autoplay is on' : 'Autoplay is off');
+}
+function setAuto(on) {
+  if (!current) return;
+  autoKnown = current.ytAuto = on;
+  api('/api/yt/autoplay', { body: { on } }).catch(() => {});
+  toast(on ? 'Autoplay is on' : 'Autoplay is off');
+  renderAuto();
+  if (!nextCard) return;
+  clearInterval(nextCard.timer); nextCard.timer = 0;
+  if (on && player && player.state === 'ended') { nextCard.left = null; countNext(); } // (the card waiting: it counts now)
+  else if ($('un-play')) $('un-play').textContent = 'Play now';
 }
 let nextCard = null; // {timer, left}: `left` is null until the episode has ended, then the seconds still to count
 const NEXT_IN = 10; // seconds counted once an episode has ended, before the next one starts
@@ -683,8 +738,9 @@ function showNextCard() {
   if (nextCard) return;
   const ep = current.nextEp;
   const box = $('p-upnext');
-  box.innerHTML = `${ep.thumb ? `<img src="${esc(sized(ep.thumb, 320, 180))}" alt="">` : ''}
-    <div class="un-body"><span class="un-h" id="un-h">Up Next</span><b>${esc([epCode(ep), ep.title].filter(Boolean).join(' · '))}</b>
+  const pic = ep.yt ? ep.art || ep.thumb : ep.thumb;
+  box.innerHTML = `${pic ? `<img src="${esc(sized(pic, 320, 180))}" alt="">` : ''}
+    <div class="un-body"><span class="un-h" id="un-h">${esc(['Up Next', ep.yt && ep.channel].filter(Boolean).join(' · '))}</span><b>${esc([epCode(ep), ep.title].filter(Boolean).join(' · '))}</b>
     <div class="un-btns"><button class="btn" type="button" id="un-play">Play now</button><button class="btn ghost" type="button" id="un-cancel">Cancel</button></div></div>`;
   box.hidden = false;
   nextCard = { timer: 0, left: null };
@@ -697,7 +753,8 @@ function countNext() {
   if (!current || !current.nextEp) return;
   showNextCard();
   if (!nextCard || nextCard.left != null) return;
-  if (Date.now() - touchedAt > STILL_HERE) { $('un-h').textContent = 'Still watching?'; return; }
+  if (current.nextEp.yt && !current.ytAuto) return; // (Autoplay off: the card waits for a tap)
+  if (!current.nextEp.yt && Date.now() - touchedAt > STILL_HERE) { $('un-h').textContent = 'Still watching?'; return; }
   nextCard.left = NEXT_IN;
   const draw = () => { $('un-play').textContent = `Play in ${Math.ceil(nextCard.left)}`; };
   draw();
@@ -1378,6 +1435,7 @@ export function wirePlayer() {
   // Picture in picture: the video carries on in a small player while the rest of TesFlix is used.
   $('p-pip').onclick = (e) => { e.stopPropagation(); goPip($('player').getBoundingClientRect()); };
   // Repeat: the playlist starts again after its last video.
+  $('p-auto').onclick = (e) => { e.stopPropagation(); setAuto(!(current && current.ytAuto)); showControls(); };
   $('p-rep').onclick = (e) => { e.stopPropagation(); setListRepeat(!listRepeat()); renderNext(); publishState(); showControls(); };
   // Multi-view: what plays goes small, and Play anywhere adds a tile to it (public/mvadd.js).
   $('p-mv').onclick = (e) => { e.stopPropagation(); startAdding(); };

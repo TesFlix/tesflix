@@ -1710,6 +1710,12 @@ app.post('/api/spotify/signout', wrap(async (req, res) => { spotify.signOut(); s
 app.post('/api/yt/enable', wrap(async (req, res) => { const on = (req.body || {}).on !== false; if (!on) await youtube.signOut(); youtube.setEnabled(on); res.json({ ok: true, on }); })); // (each person's own: {on: false} signs them out and turns theirs off)
 // YouTube Music is each person's own switch (it uses their YouTube sign-in).
 app.post('/api/yt/music', wrap(async (req, res) => { youtube.setMusic(!!(req.body || {}).on); res.json({ ok: true, on: youtube.musicOn() }); }));
+// Autoplay: the video YouTube would play after this one, and the person's own switch for going on to it (public/playback.js).
+app.get('/api/yt/next/:id', wrap(async (req, res) => {
+  const skip = String(req.query.skip || '').split(',').filter(Boolean);
+  res.json({ on: youtube.autoplayOn(), next: await youtube.nextAfter(String(req.params.id), skip) });
+}));
+app.post('/api/yt/autoplay', (req, res) => { youtube.setAutoplay((req.body || {}).on !== false); res.json({ ok: true, on: youtube.autoplayOn() }); });
 app.get('/api/yt/music-rate/:id', wrap(async (req, res) => res.json(await ytmusic.rating(String(req.params.id)))));
 app.post('/api/yt/music-rate', wrap(async (req, res) => res.json(await ytmusic.rate(String((req.body || {}).id), String((req.body || {}).rating)))));
 app.post('/api/yt/music-warm', (req, res) => { ytmusic.warm((Array.isArray((req.body || {}).ids) ? req.body.ids : []).slice(0, 2).map(String)); res.status(204).end(); });

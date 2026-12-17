@@ -438,6 +438,20 @@ lines
   const { signInRefused } = await import('../lib/youtube.js');
   check(signInRefused('Failed to refresh access token: 400') && signInRefused('Authorization server returned an error') && !signInRefused('fetch failed') && !signInRefused('Failed to refresh access token: 503') && !signInRefused('Failed to get client ID: 500'), 'youtube: only Google refusing the sign-in ends it, not a failure to reach Google');
 }
+// YouTube's Autoplay (lib/youtube.js pickNext): YouTube's own pick, else the first it suggests; never a short, a live one,
+// the video itself or one just played.
+{
+  const { pickNext } = await import('../lib/youtube.js');
+  const lock = (id, extra = {}) => ({ lockupViewModel: { contentId: id, contentType: 'LOCKUP_CONTENT_TYPE_VIDEO', metadata: { lockupMetadataViewModel: { title: { content: 'T ' + id } } }, ...extra } });
+  const ids = ['aaaaaaaaaaa', 'bbbbbbbbbbb', 'ccccccccccc', 'ddddddddddd'];
+  const raw = (auto) => ({ playerOverlays: auto ? { autoplay: { autoplayVideo: { clickTrackingParams: 'x', watchEndpoint: { videoId: auto } } } } : {},
+    contents: { results: [lock('sssssssssss', { contentType: 'LOCKUP_CONTENT_TYPE_SHORT' }), lock('lllllllllll', { badge: 'BADGE_STYLE_TYPE_LIVE' }), ...ids.map(i => lock(i))] } });
+  const pick = (r, skip) => (pickNext(r, 'aaaaaaaaaaa', skip) || {}).id;
+  check(pick(raw('ccccccccccc')) === 'ccccccccccc', 'youtube autoplay: YouTube\'s own pick when it suggests one');
+  check(pick(raw('')) === 'bbbbbbbbbbb', 'youtube autoplay: else the first suggestion, not a short, a live one or the video itself');
+  check(pick(raw('ccccccccccc'), ['ccccccccccc', 'bbbbbbbbbbb']) === 'ddddddddddd', 'youtube autoplay: never one just played');
+  check(pickNext({}, 'aaaaaaaaaaa') === null, 'youtube autoplay: nothing suggested, nothing offered');
+}
 // The car app's shared core loads before every other part, so it may import only helpers.
 {
   const fs = await import('node:fs');
@@ -745,7 +759,7 @@ lines
     'friends: a friend may use Netflix with their own account, and nothing else under its name');
   check(friendAllowed('POST', '/api/news/seen') && friendAllowed('POST', '/api/tips/seen') && friendAllowed('GET', '/api/xbox/status') && friendAllowed('POST', '/api/xbox/signin') && friendAllowed('GET', '/api/xbox/games') && friendAllowed('GET', '/api/xbox/consoles') && friendAllowed('POST', '/api/xbox/consoles/F400000000000001/wake') && friendAllowed('GET', '/api/xbox/consoles/F400000000000001/status') && friendAllowed('POST', '/api/xbox/signout') && friendAllowed('POST', '/api/twitch/enable')
     && !friendAllowed('GET', '/api/games') && !friendAllowed('POST', '/api/games/link'), 'friends: may dismiss their own "what’s new" and sign in to their own Xbox (its consoles too), and still can’t reach the owner’s PCs and consoles');
-  check(friendAllowed('POST', '/api/yt/music') && friendAllowed('POST', '/api/yt/music-warm') && friendAllowed('POST', '/api/yt/enable') && !friendAllowed('POST', '/api/sources/youtube/remove'), 'friends: may turn their own YouTube and YouTube Music on and off, through their own switches only');
+  check(friendAllowed('POST', '/api/yt/music') && friendAllowed('POST', '/api/yt/music-warm') && friendAllowed('POST', '/api/yt/enable') && friendAllowed('POST', '/api/yt/autoplay') && friendAllowed('GET', '/api/yt/next/aqz-KE-bpKQ') && !friendAllowed('POST', '/api/sources/youtube/remove'), 'friends: may turn their own YouTube and YouTube Music on and off, through their own switches only');
 }
 {
   const svc = await import('../public/services.js');

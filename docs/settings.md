@@ -186,6 +186,7 @@ Add it under Settings → Sources → Watch → Add. Sign in from its page for H
 - **Up Next plays first**, then the playlist carries on.
 - **A video that can't be played** is skipped. After a few in a row it stops and says why.
 - **Where a video starts.** When the playlist moves on, a video under 20 minutes plays from its start, and a longer one from where you left it.
+- **Autoplay** goes on from a video on its own to the one YouTube suggests next, shown in the player's **Up next**. The switch is in the player and is each person's own, on to begin with. Off, the next video is still offered at the end and waits for a tap. Up Next and a playlist come first.
 
 ## YouTube TV
 
