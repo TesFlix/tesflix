@@ -110,8 +110,20 @@ function renderLabels() {
   $('p-speed').classList.toggle('on', speedIs() !== 1);
   const sub = current.tracks.subs.find(s => s.id === current.sub);
   const svcSub = current.svcCc && !current.svcCc.off ? current.svcCc.subs.find(s => s.on) : null;
-  setText($('p-cc-label'), inBrowser(current.sk) ? (svcSub ? svcSub.label.slice(0, 24) : 'Subtitles') : sub ? sub.label.split(' · ')[0] : 'Subtitles');
+  // CC: the captions mark alone while subtitles are off; on, the mark and the language. Audio: the sound-wave mark and the
+  // track playing, as "English 5.1" (the full name is in its menu). There only with two tracks or more.
+  const cc = inBrowser(current.sk) ? (svcSub ? svcSub.label.slice(0, 24) : '') : sub ? sub.label.split(' · ')[0] : '';
+  setText($('p-cc-label'), cc);
+  $('p-cc').classList.toggle('icon', !cc);
+  const svcAud = current.svcCc ? current.svcCc.audio : null, auds = inBrowser(current.sk) ? svcAud || [] : current.tracks.audio;
+  const aud = inBrowser(current.sk) ? auds.find(a => a.on) : auds.find(a => a.id === current.audio) || auds[0];
+  setText($('p-au-label'), aud ? audioShort(aud.label) : 'Audio');
 }
+// A sound track's label, short: its language and its channels ("English · English (EAC3 5.1 + Atmos)" is "English 5.1").
+export const audioShort = (label) => {
+  const s = String(label || ''), lang = s.split(' · ')[0].replace(/\s*\(.*$/, '').trim(), ch = (/\b(\d\.\d|mono|stereo)\b/i.exec(s) || [])[1] || '';
+  return [lang, ch && /^\d/.test(ch) ? ch : ch.charAt(0).toUpperCase() + ch.slice(1).toLowerCase()].filter(Boolean).join(' ').slice(0, 24) || 'Audio';
+};
 // Written only when it changes: this runs with every picture, and each write, even of the same words, has the page laid
 // out again (on a slow processor that was the most of what the page did while a film played).
 const setText = (el, s) => { if (el.textContent !== s) el.textContent = s; };
@@ -670,7 +682,8 @@ function renderLive() {
   $('p-fav').hidden = !live || !(current && current.canFav); // (a Twitch follow, a YouTube TV favourite, are made on their own service: no star here)
   if (!back) { $('p-golive').textContent = 'LIVE'; $('p-golive').classList.remove('behind'); } // (nothing to go back in: always at live)
   if (current) { $('p-fav').textContent = current.fav ? '★' : '☆'; $('p-fav').setAttribute('aria-pressed', String(!!current.fav)); }
-  $('p-cc').hidden = !current || (!inBrowser(current.sk) && !current.tracks.subs.length && current.tracks.audio.length < 2); // (a service played on the server: its own player's subtitles)
+  $('p-cc').hidden = !current || (!inBrowser(current.sk) && !current.tracks.subs.length); // (a service played on the server: its own player's subtitles)
+  $('p-au').hidden = !current || (inBrowser(current.sk) ? !(current.svcCc && current.svcCc.audio.length > 1) : current.tracks.audio.length < 2);
 }
 
 // ---- Skip Intro / Credits, and the next episode -------------------------------------
@@ -1070,7 +1083,7 @@ function loadSvcCc() {
   const want = current;
   if (want.ccAsking) return;
   want.ccAsking = true;
-  const done = (c) => { want.ccAsking = false; if (current !== want) return; current.svcCc = c; current.ccAt = Date.now(); renderLabels(); if (!$('p-menu').hidden && $('p-menu').dataset.kind === 'cc') openMenu('cc'); };
+  const done = (c) => { want.ccAsking = false; if (current !== want) return; current.svcCc = c; current.ccAt = Date.now(); renderLabels(); if (!$('p-menu').hidden && /^(cc|au)$/.test($('p-menu').dataset.kind)) openMenu($('p-menu').dataset.kind); };
   api(`${svcApi(want.sk)}/subs?id=${enc(want.id)}`, { timeout: 45000 }).then(done, (err) => done({ subs: [], audio: [], off: true, error: err.message }));
 }
 async function chooseSvcCc(kind, track) {
@@ -1113,6 +1126,10 @@ function openMenu(kind) {
   } else if (kind === 'watch') {
     // Watching along (lib/watch.js): each device, to remove.
     m.innerHTML = `<div class="mh">Watching along</div>${watchers.map(w => `<button class="mi" data-wremove="${esc(w.id)}"><span>Remove ${esc(w.name)}</span></button>`).join('')}`;
+  } else if (kind === 'au') {
+    // Audio: the title's sound tracks (a service played on the server: its own player's), each by its full name.
+    const c = inBrowser(current.sk) ? current.svcCc : null;
+    m.innerHTML = '<div class="mh">Audio</div>' + (c ? c.audio.map(t => item(t.on, t.label, `data-saud="${esc(t.id)}"`)) : current.tracks.audio.map((t, i) => item(current.audio === t.id || (current.audio == null && !i), t.label, `data-audio="${esc(t.id)}"`))).join('');
   } else if (kind === 'sp') {
     m.innerHTML = `<div class="mh">Speed</div>` + speeds().map(v => item(speedIs() === v, v === 1 ? 'Normal' : `${v}×`, `data-speed="${v}"`)).join('');
   } else if (inBrowser(current.sk)) {
@@ -1120,13 +1137,11 @@ function openMenu(kind) {
     if (c && !c.subs.length && !c.audio.length && Date.now() - (current.ccAt || 0) > 3000) loadSvcCc(); // (nothing found last time: asked again on a later tap)
     if (!c) { m.innerHTML = `<div class="mh">Subtitles</div><div class="mi-note">Asking ${esc(name)}’s player…</div>`; loadSvcCc(); }
     else m.innerHTML = `<div class="mh">Subtitles</div>${item(c.off, 'Off', 'data-ssub="off"')}${c.subs.map(s => item(s.on, s.label, `data-ssub="${esc(s.id)}"`)).join('')}
-      ${c.subs.length ? '' : `<div class="mi-note">${esc(c.error || `${name}’s player didn’t offer any here`)}</div>`}
-      ${c.audio.length > 1 ? `<div class="mh">Audio</div>${c.audio.map(a => item(a.on, a.label, `data-saud="${esc(a.id)}"`)).join('')}` : ''}`;
+      ${c.subs.length ? '' : `<div class="mi-note">${esc(c.error || `${name}’s player didn’t offer any here`)}</div>`}`;
   } else {
     const t = current.tracks;
     m.innerHTML = `<div class="mh">Subtitles</div>${item(current.sub == null, 'Off', 'data-sub=""')}${t.subs.map(s => item(current.sub === s.id, s.label, `data-sub="${esc(s.id)}"`)).join('')}
-      ${t.subs.length ? '' : `<div class="mi-note">${current.live && !current.relay ? 'No subtitles on this channel' : 'No subtitles for this title'}</div>`}
-      ${t.audio.length > 1 ? `<div class="mh">Audio</div>${t.audio.map(a => item(current.audio === a.id, a.label, `data-audio="${esc(a.id)}"`)).join('')}` : ''}`;
+      ${t.subs.length ? '' : `<div class="mi-note">${current.live && !current.relay ? 'No subtitles on this channel' : 'No subtitles for this title'}</div>`}`;
   }
   m.insertAdjacentHTML('afterbegin', '<div class="m-grab" aria-hidden="true"></div>'); // (an upright phone's sheet handle: style.css)
   m.dataset.kind = kind;
@@ -1134,6 +1149,7 @@ function openMenu(kind) {
   $('p-q').setAttribute('aria-expanded', String(kind === 'q'));
   $('p-speed').setAttribute('aria-expanded', String(kind === 'sp'));
   $('p-cc').setAttribute('aria-expanded', String(kind === 'cc'));
+  $('p-au').setAttribute('aria-expanded', String(kind === 'au'));
   $('p-rear').setAttribute('aria-expanded', String(kind === 'rear'));
   showControls(true);
 }
@@ -1161,6 +1177,7 @@ function closeMenu() {
   $('p-q').setAttribute('aria-expanded', 'false');
   $('p-speed').setAttribute('aria-expanded', 'false');
   $('p-cc').setAttribute('aria-expanded', 'false');
+  $('p-au').setAttribute('aria-expanded', 'false');
   $('p-rear').setAttribute('aria-expanded', 'false');
 }
 
@@ -1558,6 +1575,7 @@ export function wirePlayer() {
   $('p-q').onclick = toggleMenu('q');
   $('p-speed').onclick = toggleMenu('sp');
   $('p-cc').onclick = toggleMenu('cc');
+  $('p-au').onclick = toggleMenu('au');
   $('p-fav').onclick = (e) => { e.stopPropagation(); if (current) setFav(!current.fav); };
   $('p-fs').onclick = (e) => { e.stopPropagation(); goFullscreen(); };
   $('fs-btn').onclick = () => goFullscreen();
