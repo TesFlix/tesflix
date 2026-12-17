@@ -186,7 +186,7 @@ function statsText(s, fs, ahead) {
   const got = player.height || Number((/×(\d+)/.exec(s.size || '') || [])[1]) || 0;
   const short = got && got < current.level * 0.9;
   const mode = String(s.mode || '');
-  const route = inBrowser(current.sk) ? 'the server’s hidden browser' : mode === 'copy' ? 'the server, passed on as it came' : mode === 'transcode:plex' ? 'Plex, converted' : mode.startsWith('transcode') ? `the server, converted (${mode.split(':')[1] || ''})` : mode === 'audio' ? 'the server, sound only' : mode || '…';
+  const route = inBrowser(current.sk) ? 'the server’s hidden browser' : mode === 'copy' ? 'the server, passed on as it came' : mode === 'copy:hevc' ? 'the server, passed on as it came (HEVC)' : mode === 'transcode:plex' ? 'Plex, converted' : mode.startsWith('transcode') ? `the server, converted (${mode.split(':')[1] || ''})` : mode === 'audio' ? 'the server, sound only' : mode || '…';
   const kbps = s.vSecs > 1 ? s.vBytes * 8 / s.vSecs / 1000 : 0;
   const lines = [
     `picture  ${s.size || '…'}${s.fps ? ` · ${Math.round(s.fps * 100) / 100} a second` : ''}`,
