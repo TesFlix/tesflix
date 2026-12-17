@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { Fmp4Demuxer } from '../public/fmp4.js';
-import { buildArgs, canCopyVideo } from '../lib/ffmpeg-args.js';
+import { buildArgs, canCopyVideo, hevcOf } from '../lib/ffmpeg-args.js';
 import { Player } from '../public/player.js';
 import { MultiPlayer } from '../public/multiplayer.js';
 
@@ -87,6 +87,21 @@ try {
         '-t', '6', '-c:v', 'libx265', '-preset', 'ultrafast', '-x265-params', 'log-level=error', '-c:a', 'ac3', hevc]);
       const { v, a, vs } = demux(run(buildArgs({ input: hevc, localFiles: true })));
       check(v.codec.startsWith('avc1.') && a.codec === 'mp4a.40.2' && vs.length === 144, `HEVC + AC3 source becomes ${v.codec} + ${a.codec} (${vs.length} frames)`);
+      // 4b. …and sent as it is to a screen that decodes HEVC: hvc1 with its hvcC, the codec string WebCodecs is asked with,
+      //     the sound still made AAC. From a seek too: the first picture a keyframe.
+      {
+        const { v, a, vs } = demux(run(buildArgs({ input: hevc, copyVideo: 'hevc', localFiles: true })));
+        check(v.entry === 'hvc1' && /^hvc1\.1\.6\.L\d+\.[0-9A-F.]+$/.test(v.codec) && v.width === 640 && v.height === 360 && v.description.length > 23,
+          `HEVC copied: ${v.codec} ${v.width}x${v.height}, hvcC ${v.description.length} bytes`);
+        check(a.codec === 'mp4a.40.2' && vs.length === 144 && vs[0].key, `…AC3 made ${a.codec}, ${vs.length} frames, the first a keyframe`);
+        const s = demux(run(buildArgs({ input: hevc, copyVideo: 'hevc', start: 3, localFiles: true })));
+        check(s.vs[0].key && s.vs[0].time <= 3.01, `…seek 3 s: first frame a keyframe at ${s.vs[0].time.toFixed(2)} s`);
+        const hevc10 = path.join(tmp, 'hevc10.mkv');
+        run(['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=640x360:rate=24', '-t', '2', '-c:v', 'libx265', '-preset', 'ultrafast',
+          '-pix_fmt', 'yuv420p10le', '-x265-params', 'log-level=error', hevc10]);
+        const t = demux(run(buildArgs({ input: hevc10, copyVideo: 'hevc', localFiles: true })));
+        check(/^hvc1\.2\.4\.L\d+\./.test(t.v.codec), `HEVC Main 10 copied: ${t.v.codec}`);
+      }
     } else console.log('skip HEVC case (no libx265 in this ffmpeg)');
   }
 
@@ -138,7 +153,16 @@ try {
 
   // 6. Copy decision.
   check(canCopyVideo({ videoCodec: 'h264', height: 1080, bitrateKbps: 5000 }), 'copy: 1080p H.264 at 5 Mb/s');
-  check(!canCopyVideo({ videoCodec: 'hevc', height: 1080, bitrateKbps: 5000 }), 'transcode: HEVC');
+  check(canCopyVideo({ videoCodec: 'h264', height: 1080, bitrateKbps: 5000 }, { hevc: 10 }) === 'h264', 'copy: H.264 says h264');
+  check(!canCopyVideo({ videoCodec: 'hevc', height: 1080, bitrateKbps: 5000 }), 'transcode: HEVC to a screen that didn’t say it decodes it');
+  check(canCopyVideo({ videoCodec: 'hevc', height: 1080, bitrateKbps: 5000, bitDepth: 8, profile: 'main' }, { hevc: 8 }) === 'hevc', 'copy: 8-bit HEVC to a screen that decodes Main');
+  check(!canCopyVideo({ videoCodec: 'hevc', height: 1080, bitrateKbps: 5000, bitDepth: 10, profile: 'main 10' }, { hevc: 8 }), 'transcode: 10-bit HEVC to a screen that decodes Main only');
+  check(canCopyVideo({ videoCodec: 'hevc', height: 1080, bitrateKbps: 5000, bitDepth: 10, profile: 'Main 10' }, { hevc: 10 }) === 'hevc', 'copy: 10-bit HEVC to a screen that decodes Main 10');
+  check(!canCopyVideo({ videoCodec: 'hevc', height: 1080, bitrateKbps: 5000, bitDepth: 10, hdr: true }, { hevc: 10 }), 'transcode: HDR HEVC');
+  check(!canCopyVideo({ videoCodec: 'hevc', height: 1080, bitrateKbps: 5000, bitDepth: 8, profile: 'Rext' }, { hevc: 10 }), 'transcode: HEVC range extension');
+  check(!canCopyVideo({ videoCodec: 'hevc', height: 2160, bitrateKbps: 5000, bitDepth: 10 }, { hevc: 10 }), 'transcode: 4K HEVC');
+  check(!canCopyVideo({ videoCodec: 'hevc', height: 1080, bitrateKbps: 20000, bitDepth: 10 }, { hevc: 10 }), 'transcode: HEVC above the bitrate cap');
+  check(hevcOf('10') === 10 && hevcOf('8') === 8 && hevcOf('1') === 0 && hevcOf(undefined) === 0, 'hevc= read as 8, 10 or nothing');
   check(!canCopyVideo({ videoCodec: 'h264', height: 2160, bitrateKbps: 5000 }), 'transcode: 4K H.264');
   check(!canCopyVideo({ videoCodec: 'h264', height: 1080, bitrateKbps: 30000 }), 'transcode: 30 Mb/s remux');
 } finally {

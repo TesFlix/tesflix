@@ -4,7 +4,7 @@ import { $, esc, enc, anyPhone, onAnyPhoneChange, onPhone, onPhoneChange } from 
 import { markOf, markSays } from './mark.js';
 import { cardMeta, clearCard, keepMedia, keepPlaying, keepPosition, mediaButtons, skipTally } from './util.js';
 import { LEVEL_SAY, followerRows, goTo, levelSaid, levelSeg, ringedInitial, routeNow, rowLevel, rowSay } from './util.js';
-import { Player, setBoost, setCut, setMasterVolume, unlockAudio, supported, engineName, soundLines, pageSpeed } from './player.js';
+import { Player, setBoost, setCut, setMasterVolume, unlockAudio, supported, engineName, soundLines, pageSpeed, hevcDepth } from './player.js';
 import { LIFT_TOP, keepLift, liftAt, liftFor, liftHeard, liftLevel, liftOf, liftSource } from './lift.js';
 import { MultiPlayer } from './multiplayer.js';
 import { isFinished } from './finished.js';
@@ -286,7 +286,8 @@ function streamUrl(t, behind = 0) {
   if (current.sk === 'multi') return `/api/multi/${enc(current.id)}/stream?t=${t.toFixed(2)}&car=${enc(carId)}`; // (a multi-view: public/multiview.js)
   const a = current.audio != null ? `&a=${current.audio}` : '';
   const s = burnsSubs() && current.sub != null ? `&s=${enc(current.sub)}` : '';
-  return `/api/stream/${current.sk}/${enc(current.id)}?t=${t.toFixed(2)}&q=${current.level}${a}${s}${sp}${behind > 0 ? `&behind=${Math.round(behind)}` : ''}&car=${enc(carId)}`; // (the car: a rear screen following this one reads the same stream, lib/mirror.js)
+  const h = hevcDepth() ? `&hevc=${hevcDepth()}` : ''; // (an HEVC file is then sent as it is: lib/ffmpeg-args.js canCopyVideo)
+  return `/api/stream/${current.sk}/${enc(current.id)}?t=${t.toFixed(2)}&q=${current.level}${a}${s}${h}${sp}${behind > 0 ? `&behind=${Math.round(behind)}` : ''}&car=${enc(carId)}`; // (the car: a rear screen following this one reads the same stream, lib/mirror.js)
 }
 
 // A playback error says what happened and offers the two things to do about it.

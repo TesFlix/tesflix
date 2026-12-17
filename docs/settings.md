@@ -22,9 +22,9 @@ No GPU? Skip `/dev/dri` and `VIDEO_ENCODER`. TesFlix converts on the CPU.
 
 ## Who converts video
 
-Video the vehicle can play is passed straight through.
+Video the vehicle can play is passed straight through: H.264, and HEVC (H.265) when the vehicle's decoder supports it. Passed-through HEVC is SDR, 8- or 10-bit, up to 1080p and within the quality's bitrate. A server with a weak CPU and an HEVC library then converts nothing.
 
-- **Plex** converts its own titles the vehicle can't play (HEVC, 4K, high bitrate). It uses your GPU if hardware transcoding is on in Plex (Settings → Transcoder; needs Plex Pass). `VIDEO_ENCODER` doesn't affect it.
+- **Plex** converts its own titles the vehicle can't play (HDR, 4K, high bitrate, HEVC on a vehicle without the decoder). It uses your GPU if hardware transcoding is on in Plex (Settings → Transcoder; needs Plex Pass). `VIDEO_ENCODER` doesn't affect it.
 - **TesFlix** converts some IPTV channels (interlaced, or not H.264), Jellyfin titles, some YouTube videos, and anything Plex refuses. `VIDEO_ENCODER` chooses how.
 
 Plex and TesFlix can share an integrated GPU.

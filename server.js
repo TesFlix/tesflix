@@ -56,7 +56,7 @@ import * as who from './lib/who.js';
 import * as friends from './lib/friends.js';
 import { WebSocketServer } from 'ws';
 import { ffmpegVersion } from './lib/probe.js';
-import { buildArgs, canCopyVideo, limitsFor, speedOf, ENCODERS, setHlsPickyOption, upstreamOf } from './lib/ffmpeg-args.js';
+import { buildArgs, canCopyVideo, hevcOf, limitsFor, speedOf, ENCODERS, setHlsPickyOption, upstreamOf } from './lib/ffmpeg-args.js';
 import QRCode from 'qrcode';
 import { trustProxy, ipOf, networkOf } from './lib/clientip.js';
 import * as update from './lib/update.js';
@@ -2372,7 +2372,7 @@ async function streamRoute(req, res) {
   // A second refusal drops it again and is said: Try again then looks it up afresh too.
   const stale = p.stale ? () => { p.stale(); if (req.retried) return null; req.retried = true; return streamRoute(req, res); } : null;
   if (p.audioOnly) return sendStream(req, res, buildArgs({ input: p.url, inputHls: !!p.inputHls, headers: p.headers, start, audioOnly: true }), { duration: p.duration, start, height: 0, mode: 'audio', stale });
-  const copyVideo = canCopyVideo(p, lim);
+  const copyVideo = canCopyVideo(p, { ...lim, hevc: hevcOf(req.query.hevc) }); // ('hevc': the screen decodes it; sent as it is)
   const height = copyVideo ? p.height : Math.min(p.height || lim.maxHeight, lim.maxHeight);
   const speed = p.live ? 1 : speedOf(req.query.speed);
   // A live stream that keeps its last while (YouTube): played from so many seconds behind live.
@@ -2380,14 +2380,14 @@ async function streamRoute(req, res) {
   const liveBack = dvr ? Math.round(Math.max(0, Math.min(Number(req.query.behind) || 0, dvr.window - 30)) / dvr.seg) : 0;
   const ours = () => {
     const args = buildArgs({ input: p.url, inputHls: !!p.inputHls, headers: p.headers, extraInputs: p.extraInputs || [], start, restamp, copyVideo, audioStream: p.audioStream, live: !!p.live, deinterlace: !!p.interlaced, speed, liveBack, ...lim });
-    sendStream(req, res, args, { duration: p.duration, start, live: p.live, height, speed, dvr: dvr ? dvr.window : 0, behind: dvr ? Math.round(liveBack * dvr.seg) : 0, mode: copyVideo ? 'copy' : `transcode:${settings.encoder}`, stale, ask: p.ask });
+    sendStream(req, res, args, { duration: p.duration, start, live: p.live, height, speed, dvr: dvr ? dvr.window : 0, behind: dvr ? Math.round(liveBack * dvr.seg) : 0, mode: copyVideo === 'hevc' ? 'copy:hevc' : copyVideo ? 'copy' : `transcode:${settings.encoder}`, stale, ask: p.ask });
   };
   // Plex converts what the car can't take as it is, like a Plex app; we only repackage it. A friend's shared server is
   // played as Plex's apps play it: the file as it is when its Plex says so and no subtitle is wanted, else its conversion,
   // with the chosen subtitle drawn in (`s`). Nothing else is tried there: a conversion it refuses is the answer.
   const sub = p.plexOnly && /^\d{1,12}$/.test(String(req.query.s || '')) ? String(req.query.s) : null;
   if (p.plexOnly && !sub && p.subtitleOff) await p.subtitleOff(); // (one TesFlix picked there before is put back to none)
-  if (p.plexOnly && !sub && copyVideo && await p.decide({ maxHeight: lim.maxHeight, maxKbps: lim.maxKbps }) === 'direct') return ours();
+  if (p.plexOnly && !sub && copyVideo && await p.decide({ maxHeight: lim.maxHeight, maxKbps: lim.maxKbps, hevc: copyVideo === 'hevc' }) === 'direct') return ours();
   if ((!copyVideo || p.plexOnly) && p.transcode && (plex.transcodeEnabled() || p.plexOnly)) { // (PLEX_TRANSCODE=0 is for the owner's own server: a shared one's file is never converted here)
     const t = await p.transcode({ start, maxHeight: lim.maxHeight, maxKbps: lim.maxKbps, subtitle: sub });
     start = Math.floor(start); // (Plex starts on a whole second: its times are counted from there)
