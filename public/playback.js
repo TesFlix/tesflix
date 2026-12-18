@@ -25,6 +25,7 @@ import { isOne, mayPlay } from './takeover.js';
 import { toggleScores } from './scores.js';
 import { epCard, epCode } from './cards.js';
 import { closeMore, initMore, moreFor, moreReady, openMore } from './morelike.js';
+import { ICONS } from './icons.js';
 import { EP_SPEEDS, music, spotifySeek, stopMusic } from './music.js';
 import { carId, carQueue, isRear, lastPublish, playNext, pointFollower, publishState, removeWatcher, renderNext, setWatcherLevel, watchers, watchingLine, wirePhoneButton } from './phones.js';
 
@@ -385,6 +386,7 @@ export async function openPlayer(sk, id, here = false, opened = false) {
   // Adding tiles to a multi-view (public/mvadd.js): whatever was asked for is added as a tile instead, and the page it was
   // asked from stays (a play page moved to by itself is left again).
   if (sk !== 'multi' && !opened && takeTile(sk, id)) { openSmall = false; if (/^#\/play\//.test(routeNow())) goTo(pageBehind(), true); return; }
+  if (pipUndo) closePlayer(); // (stopped from the small player a moment ago: something else now, so no undoing it)
   // A Netflix title by its id (from a phone, Up Next or the rear screen): Netflix opens it first, then this player takes 'film'.
   // (Each asks a following screen "Play where?" itself, before its service opens anything: `here`, answered already.)
   if (sk === 'netflix' && id !== 'film') return handOff(sk, playNetflix(id, here));
@@ -1251,12 +1253,39 @@ const V_STOP = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stro
 // The small player sits in a corner, and can be dragged or flicked to another: it lands in
 // the corner it was heading for, and stays there next time.
 const CORNERS = ['br', 'bl', 'tr', 'tl'];
-function pipCorner(c) { const m = $('mini'); for (const x of CORNERS) m.classList.toggle(`pip-${x}`, x === c); if (!c) { m.style.transform = ''; m.style.width = ''; } }
+function pipCorner(c) { const m = $('mini'); for (const x of CORNERS) m.classList.toggle(`pip-${x}`, x === c); if (!c) { m.style.transform = ''; m.style.width = ''; m.style.transformOrigin = ''; } }
 // As wide as asked, within what the window allows (the picture and the strip under it must fit above the bar at the bottom).
 const pipWidth = (w) => Math.round(Math.max(300, Math.min(Number(w) || 460, innerWidth - 48, (innerHeight - 290) * 16 / 9)));
 let pipDrag = null, pipDragged = 0, pipSize = null;
+// Dragged to the Stop target at the foot (as a multi-view's tile is to Remove): the video pauses and the card goes, with
+// a moment to undo it; after that it is stopped, as by its X. (Over the target means the finger, not where a flick was
+// heading: going from one bottom corner to the other passes over it.)
+const UNDO_MS = 6000, ARM_PX = 60;
+let pipUndo = null;
+function overPipBin(e) { const r = $('pip-bin').getBoundingClientRect(); return e.clientX >= r.left - 24 && e.clientX <= r.right + 24 && e.clientY >= r.top - 24 && e.clientY <= r.bottom + 24; }
+function pipToggle() { if (current.sk === 'multi') multiCommand({ type: 'toggle' }); else if (player.state === 'paused') player.play(); else player.pause(); }
+function pipStop() {
+  const c = current, was = player.state !== 'paused';
+  if (was) pipToggle();
+  $('mini').classList.add('gone');
+  $('pip-undo-t').textContent = `${c.title || 'Video'} stopped`;
+  $('pip-undo').classList.add('on');
+  pipUndo = { c, was, timer: setTimeout(() => { if (current === c) closePlayer(); else pipUndoOff(); }, UNDO_MS) };
+}
+function pipUndoOff() { if (pipUndo) clearTimeout(pipUndo.timer); pipUndo = null; $('pip-undo').classList.remove('on'); $('mini').classList.remove('gone'); }
+function pipBack() {
+  const u = pipUndo;
+  if (!u || current !== u.c || !player) return pipUndoOff();
+  pipUndoOff();
+  const m = $('mini');
+  m.classList.add('settling'); m.style.transform = ''; // (from the target back to its corner)
+  setTimeout(() => { m.classList.remove('settling'); m.style.transformOrigin = ''; }, 320);
+  if (u.was) { unlockAudio(); pipToggle(); }
+}
 function wirePip() {
   const m = $('mini');
+  $('pip-bin').innerHTML = `${ICONS.trash}<span>Stop</span>`;
+  $('pip-undo-b').addEventListener('click', (e) => { e.stopPropagation(); pipBack(); });
   m.addEventListener('pointerdown', (e) => {
     if (!m.classList.contains('pip') || e.target.closest('.mini-ctl')) return;
     // The arc at the card's inner corner: dragging it sizes the card, the docked corner staying put.
@@ -1276,12 +1305,17 @@ function wirePip() {
     const d = pipDrag;
     if (!d || e.pointerId !== d.id) return;
     const dx = e.clientX - d.x, dy = e.clientY - d.y;
-    if (!d.on) { if (Math.hypot(dx, dy) < 10) return; d.on = true; m.classList.remove('settling'); m.classList.add('dragging'); }
+    if (!d.on) { if (Math.hypot(dx, dy) < 10) return; d.on = true; m.classList.remove('settling'); m.classList.add('dragging'); $('pip-bin').classList.add('on');
+      const r = m.getBoundingClientRect(); m.style.transformOrigin = `${d.x - r.left}px ${d.y - r.top}px`; } // (it shrinks toward the finger, and stays under it)
     e.preventDefault();
     const now = performance.now(), dt = Math.max(1, now - d.lt);
     d.vx = d.vx * 0.6 + ((e.clientX - d.lx) / dt) * 0.4; d.vy = d.vy * 0.6 + ((e.clientY - d.ly) / dt) * 0.4; // px a millisecond, smoothed
     d.lx = e.clientX; d.ly = e.clientY; d.lt = now;
     m.style.transform = `translate(${dx}px, ${dy}px)`;
+    const over = overPipBin(e);
+    if (!over || Math.hypot(dx, dy) >= ARM_PX) d.armed = true;
+    d.hot = !!d.armed && over;
+    m.classList.toggle('hot', d.hot); $('pip-bin').classList.toggle('hot', d.hot);
   });
   const drop = (e) => {
     if (pipSize && (!e || e.pointerId === pipSize.id)) { pipSize = null; pipDragged = Date.now(); m.classList.remove('sizing'); pref.set('pipWidth', Math.round(m.getBoundingClientRect().width)); return; }
@@ -1290,11 +1324,14 @@ function wirePip() {
     pipDrag = null;
     if (!d.on) return;
     pipDragged = Date.now(); // (the tap that ends a drag doesn't open the viewer)
+    $('pip-bin').classList.remove('on', 'hot'); m.classList.remove('hot');
+    if (d.hot && e && e.type === 'pointerup' && current && player) { m.classList.remove('dragging'); return pipStop(); } // (let go over the target: it stays where it was let go, and goes)
     const was = m.getBoundingClientRect();
     // Where it was heading: its middle, carried on a little by the flick.
     const cx = was.left + was.width / 2 + d.vx * 220, cy = was.top + was.height / 2 + d.vy * 220;
     const c = (cy < innerHeight / 2 ? 't' : 'b') + (cx < innerWidth / 2 ? 'l' : 'r');
     pipCorner(c); pref.set('pipCorner', c);
+    m.style.transformOrigin = '';
     m.style.transform = '';
     const now = m.getBoundingClientRect();
     m.style.transform = `translate(${was.left - now.left}px, ${was.top - now.top}px)`;
@@ -1505,6 +1542,7 @@ function reportHealth(done = true) {
 export function closePlayer(silent, nextSk = '') {
   if (scrub != null) { scrub = null; scrubOver = true; seeking = false; $('p-bubble').hidden = true; }
   endMiniSeek(); // (held on the small player's line as it went: the next film's time and bar aren't held still)
+  pipUndoOff();
   const m = $('mini');
   if (m.classList.contains('vmini')) { m.classList.remove('vmini', 'pip'); pipCorner(''); m.hidden = true; m.innerHTML = ''; }
   $('p-pic').hidden = true; $('p-poster').hidden = true;

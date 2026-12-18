@@ -374,8 +374,17 @@ body.scrolled:has(#bb) .bar { background: linear-gradient(var(--bg) 30%, rgba(5,
 .mini.pip.sizing .pip-size path { stroke: #fff; stroke-width: 5.4; }
 .mini.pip.pip-bl, .mini.pip.pip-tl { right: auto; left: 24px; }
 .mini.pip.pip-tr, .mini.pip.pip-tl { bottom: auto; top: 104px; }
-.mini.pip.dragging { cursor: grabbing; transition: none; box-shadow: 0 24px 60px rgba(0,0,0,.55); }
-.mini.pip.settling { transition: transform .3s cubic-bezier(.2, .8, .2, 1); }
+.mini.pip.dragging { cursor: grabbing; transition: scale .2s cubic-bezier(.2,.8,.2,1), opacity .2s; box-shadow: 0 24px 60px rgba(0,0,0,.55); transform-origin: 50% 50%; z-index: 13; }
+.mini.pip.settling { transition: transform .3s cubic-bezier(.2, .8, .2, 1), scale .2s, opacity .2s; }
+/* Dragged to the Stop target at the foot: the card shrinks over it, and let go there it falls away while Undo shows
+   (playback.js wirePip, the same target and Undo as a multi-view's). */
+.mini.pip.hot { scale: .6; opacity: .8; }
+.mini.pip.gone { scale: .5; opacity: 0; pointer-events: none; transition: scale .22s, opacity .22s; }
+.mv-bin.pip-bin, .mv-undo.pip-undo { position: fixed; bottom: 112px; z-index: 14; } /* (above the card being dragged: red over it when it would go) */
+.pip-bin.on { opacity: 1; transform: translateX(-50%) scale(1); }
+.pip-bin.on.hot { background-color: var(--danger); border-color: var(--danger); color: #fff; transform: translateX(-50%) scale(1.14); }
+body.flat .pip-bin.on.hot { background-color: var(--danger) !important; }
+@media (prefers-reduced-motion: reduce) { .mini.pip.dragging, .mini.pip.gone { transition: none; } }
 .player:not(.swiping) { transition: transform .2s ease, opacity .2s ease; } /* (a swipe let go early eases back) */
 .mini.pip .pip-open { display: block; width: 100%; padding: 0; border: 0; background: #000; cursor: pointer; }
 .mini.pip .mini-pip { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; border-radius: 0; }
