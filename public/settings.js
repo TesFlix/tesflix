@@ -4,7 +4,7 @@ import { openNews, openTour, releasesFor, tourFor } from './news.js';
 import { LEVEL_SAY, followerRows, goTo, levelChip, levelSaid, levelSeg, ringedInitial, rowLevel, rowSay } from './util.js';
 import { runDiagnostics, checkSpeed, checkLocation, setup as diagSetup } from './diagnostics.js';
 import { MAX_PINS, backdrop, chrome, dockApps, goFullscreen, isTesla, lastArt, pins, renderFs, togglePin } from './app.js';
-import { GAME_QUALITY, allSections, api, forgetHome, myBuild, pref, prefs, reloadSession, session, sized, sourceName, sources, toast, undoable, view } from './core.js';
+import { GAME_QUALITY, SUB_LANGS, allSections, api, forgetHome, myBuild, pref, prefs, reloadSession, session, sized, sourceName, sources, toast, undoable, view } from './core.js';
 import { BRAND, ICONS } from './icons.js';
 import { nameLogo } from './mark.js'; // (each imports the other: neither uses the other's until a page is drawn)
 import { BACK_SVG, showLogin } from './setup.js';
@@ -36,6 +36,13 @@ function seg(name, value, options) {
   return `<div class="seg" role="radiogroup" data-pref="${name}">${options.map(([v, label]) =>
     `<button type="button" role="radio" aria-checked="${v === value}" class="${v === value ? 'on' : ''}" data-v="${esc(JSON.stringify(v))}">${esc(label)}</button>`).join('')}</div>`;
 }
+// A language by its code: its English name, and its own where that differs ("German · Deutsch").
+function langSay(c) {
+  const of = (inn) => { try { return new Intl.DisplayNames([inn], { type: 'language' }).of(c) || ''; } catch { return ''; } };
+  const en = of('en') || c, own = of(c);
+  return own && own.toLowerCase() !== en.toLowerCase() ? `${en} · ${own}` : en;
+}
+const CHECK = '<svg class="chk" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>';
 function toggle(name, on, label, hint = '') {
   return `<label class="set-row"><span><span class="set-label">${esc(label)}</span>${hint ? `<span class="hint">${esc(hint)}</span>` : ''}</span>
     <input type="checkbox" class="switch" data-pref="${name}" ${on ? 'checked' : ''}></label>`;
@@ -134,7 +141,7 @@ export async function showSettings(section = 'sources', arg) {
   if (section === 'car') section = 'about'; // old link
   if (section === 'source' && (!sources().some(x => x.id === arg) || sources().find(x => x.id === arg).shared || (isFriend() && !['youtube', 'ytmusic', 'spotify', 'twitch', 'stremio'].includes(arg) && !sources().find(x => x.id === arg).live))) section = 'sources'; // (a friend opens what is their own: their sign-ins, and the Live TV they added)
   if (section === 'service' && !SERVICES.some(v => v.id === arg && v.signout && session[v.flag])) section = 'sources'; // (a service signed in to, with a page here: Netflix, YouTube TV)
-  if (section !== 'source' && section !== 'device' && section !== 'service' && !(section === 'scores' && session.scoresOk) && !setSections().some(s => s[0] === section)) section = 'sources'; // (Scores: a page of Playback's, only where the server has it, SCORES)
+  if (section !== 'source' && section !== 'device' && section !== 'service' && !(section === 'scores' && session.scoresOk) && section !== 'sublang' && !setSections().some(s => s[0] === section)) section = 'sources'; // (Scores: a page of Playback's, only where the server has it, SCORES)
   // Your gaming PCs and PlayStations, listed with the sources (owner only).
   const games = !isFriend() && (section === 'sources' || section === 'device') ? await api('/api/games').catch(() => null) : null;
   const realGames = (pc) => pc.games.filter(g => g.source !== 'desktop' && g.source !== 'bigpicture').length;
@@ -248,9 +255,16 @@ export async function showSettings(section = 'sources', arg) {
         ${toggle('skipCredits', p.skipCredits, 'Skip credits automatically', 'Goes on to the next episode sooner')}
         ${session.scoresOk ? `<a class="set-row" href="#/settings/scores"><span class="set-label grow">Scores</span><span class="hint">${session.scores ? 'On' : 'Off'}</span>${CHEVRON}</a>` : ''}</div>
       <p class="group-h">Subtitles</p>
-      <div class="group">${toggle('captions', p.captions, 'Show subtitles')}
+      <div class="group"><div class="set-row col"><span class="set-label">Show</span>${seg('subMode', p.subMode, [['off', 'Off'], ['other', 'Other languages'], ['always', 'Always']])}
+        <span class="hint">Other languages: subtitles for speech that isn’t in your language, and for the whole video when its sound isn’t.</span></div>
+        <a class="set-row" href="#/settings/sublang"><span class="set-label grow">Language</span><span class="hint">${esc(langSay(p.subLang))}</span>${CHEVRON}</a>
         <div class="set-row col"><span class="set-label">Size</span>${seg('capSize', p.capSize, [['s', 'Small'], ['m', 'Standard'], ['l', 'Large']])}
         <div class="cap-preview cap-${esc(p.capSize)}"><span>Subtitles look like this.</span></div></div></div>`;
+  } else if (section === 'sublang') {
+    // The subtitles' language (playback.js autoSub): each named in English, and in itself where that differs.
+    const langs = SUB_LANGS.includes(p.subLang) ? SUB_LANGS : [p.subLang, ...SUB_LANGS];
+    body = `<a class="set-back" href="#/settings/playback">${BACK_SVG}Playback</a>
+      <h1>Subtitle language</h1><div class="group" role="radiogroup" aria-label="Subtitle language">${langs.map(c => `<button type="button" class="set-row lang-row" role="radio" aria-checked="${c === p.subLang}" data-lang="${esc(c)}"><span class="set-label grow">${esc(langSay(c))}</span>${c === p.subLang ? CHECK : ''}</button>`).join('')}</div>`;
   } else if (section === 'scores') {
     body = `<a class="set-back" href="#/settings/playback">${BACK_SVG}Playback</a>
       <h1>Scores</h1><div id="sc-set"><div class="group">${'<div class="set-row"><span class="grow"><span class="sk sk-line"></span></span></div>'.repeat(3)}</div></div>`;
@@ -303,7 +317,7 @@ export async function showSettings(section = 'sources', arg) {
       </div>
       ${releasesFor().length || tourFor().length ? `<p class="group-h">What’s new</p><div class="group">${tourFor().length ? `<button class="set-row" type="button" id="tour-row"><span class="grow"><span class="set-label">Welcome tour</span><span class="hint">What TesFlix can do</span></span>${CHEVRON}</button>` : ''}${releasesFor().map(r => `<button class="set-row" type="button" data-news="${esc(r.id)}"><span class="grow"><span class="set-label">${esc(r.when)}</span><span class="hint">${esc(r.names.join(' · '))}</span></span>${CHEVRON}</button>`).join('')}</div>` : ''}`;
   }
-  view.innerHTML = `<div class="settings"><nav class="set-nav glass" aria-label="Settings">${setNav(section === 'source' || section === 'device' || section === 'service' ? 'sources' : section === 'scores' ? 'playback' : section)}</nav><div class="set-main fade-in">${body}</div></div>`;
+  view.innerHTML = `<div class="settings"><nav class="set-nav glass" aria-label="Settings">${setNav(section === 'source' || section === 'device' || section === 'service' ? 'sources' : section === 'scores' || section === 'sublang' ? 'playback' : section)}</nav><div class="set-main fade-in">${body}</div></div>`;
   wireSettings();
   fillNames();
   if (section === 'diagnostics') { runDiagnostics(); $('loc-check').onclick = checkLocation; if ($('speed-check')) $('speed-check').onclick = checkSpeed; }
@@ -328,6 +342,7 @@ export async function showSettings(section = 'sources', arg) {
   }
   if (section === 'people') renderPeople();
   if (section === 'scores') renderScores();
+  if (section === 'sublang') view.querySelectorAll('.lang-row').forEach(b => b.addEventListener('click', () => { pref.set('subLang', b.dataset.lang); goTo('#/settings/playback', true); }));
   if ($('fs-set')) { $('fs-set').onclick = goFullscreen; renderFs(); }
   if (section === 'display') wireThisScreen();
   if (section === 'devices') {

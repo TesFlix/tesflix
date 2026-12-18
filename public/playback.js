@@ -13,7 +13,7 @@ import { endMulti, heardSk, leftMulti, multiCommand, multiMedia, multiShown, sta
 import { addingDone, adding, playerClosed, startAdding, takeTile } from './mvadd.js';
 import { parseVtt, CaptionLayer } from './captions.js';
 import { goFullscreen, leavePlayer, message, pageBehind, renderFs } from './app.js';
-import { PAUSE_SVG, PLAY_SVG, api, clockSpan, fmt, myBuild, pref, prefs, sized, sourceName, sources, toast, versionChoice } from './core.js';
+import { PAUSE_SVG, PLAY_SVG, SUB_LANGS, api, clockSpan, fmt, myBuild, pref, prefs, sized, sourceName, sources, toast, versionChoice } from './core.js';
 import { askWhere, setFollowerLevel } from './follow.js';
 import { playNetflix } from './netflix.js';
 import { playPrime } from './prime.js';
@@ -564,9 +564,7 @@ export async function openPlayer(sk, id, here = false, opened = false) {
     renderProg();
     renderPic();
     publishState();
-    if (p.captions && current.tracks.subs.length) {
-      selectSub(firstSub(current.tracks.subs).id, true);
-    }
+    { const s = autoSub(); if (s) selectSub(s.id, true); } // (Settings → Playback → Subtitles)
     renderLive();
     renderLabels();
   }
@@ -937,14 +935,37 @@ function onStall() {
   }
 }
 
-// Captions are on and nothing is chosen yet: the person's own language in full (a "Forced" track only
-// covers the foreign lines, SDH adds sound descriptions), then the source's own choice, then the first.
-function firstSub(subs) {
-  let mine = '';
-  try { mine = new Intl.DisplayNames(['en'], { type: 'language' }).of((navigator.language || 'en').split('-')[0]) || ''; } catch {}
-  const full = subs.filter(x => !/forced/i.test(x.label));
-  const own = full.filter(x => mine && x.label.startsWith(mine));
-  return own.find(x => !/sdh/i.test(x.label)) || own[0] || subs.find(x => x.default) || full[0] || subs[0];
+// ---- Which subtitles a video starts with (Settings → Playback → Subtitles: Show, Language) ----------------------------
+// Always: the person's language in full. Other languages: in full when the sound playing isn't in their language; when it
+// is, the track for the lines in another language (a "forced" one), if the title has one, else none. Off: none.
+// A track's language is its code from the server (`lang`: "eng", "en", "zh-Hans"), else the name its label starts with.
+// Chosen by hand from CC, a video keeps that choice, whatever its sound is changed to.
+const langCode = (c) => { try { const l = new Intl.Locale(Intl.getCanonicalLocales(String(c))[0]).language; return l && l !== 'und' ? l : ''; } catch { return ''; } };
+const langName = (c) => { try { return new Intl.DisplayNames(['en'], { type: 'language' }).of(c) || ''; } catch { return ''; } };
+function langOf(t) {
+  if (!t) return '';
+  if (t.lang && langCode(t.lang)) return langCode(t.lang);
+  const name = String(t.label || '').split(/[·(]/)[0].trim().toLowerCase();
+  return SUB_LANGS.find(c => langName(c).toLowerCase() === name) || '';
+}
+const isForced = (s) => !!s.forced || /forced/i.test(s.label || '');
+const isSdh = (s) => /\bsdh\b|hearing|\bcc\b/i.test(s.label || '');
+function autoSub() {
+  const p = prefs(), subs = (current && current.tracks.subs) || [];
+  if (p.subMode === 'off' || !subs.length) return null;
+  const mine = subs.filter(s => langOf(s) === p.subLang), full = mine.filter(s => !isForced(s));
+  const whole = full.find(s => !isSdh(s)) || full[0] || null;
+  if (p.subMode === 'always') return whole || subs.find(s => s.default && !isForced(s)) || subs.find(s => !isForced(s)) || null;
+  const a = current.tracks.audio.find(x => x.id === current.audio) || current.tracks.audio.find(x => x.default) || (current.tracks.audio.length === 1 ? current.tracks.audio[0] : null);
+  const heard = langOf(a);
+  if (heard && heard !== p.subLang) return whole;
+  return mine.find(isForced) || null;
+}
+// The sound changed (CC not chosen by hand): its subtitles are chosen again for it.
+function subsAgain() {
+  if (!current || current.subByHand) return;
+  const s = autoSub(), now = current.sub == null ? null : String(current.sub);
+  if ((s ? String(s.id) : null) !== now) selectSub(s ? s.id : null);
 }
 // Subtitles inside the video file come a stretch at a time (SUB_WINDOW seconds, as server.js cuts them):
 // the stretch being watched, then the next shortly before it is needed. Other tracks come whole.
@@ -1092,6 +1113,7 @@ async function pickVersionAgain() {
   if (meta.error) { toast(meta.error); return; }
   takeTracks(meta);
   if (sub != null && !current.tracks.subs.some(x => String(x.id) === String(sub))) selectSub(null); // (that file has no such track)
+  subsAgain(); // (another file: its own tracks)
   current.stalls = [];
   player.reload();
   renderLabels();
@@ -1100,11 +1122,12 @@ export function setAudio(id) {
   if (!current || !player || !current.tracks.audio.some(a => a.id === id)) return;
   current.audio = id;
   player.reload();
+  subsAgain();
 }
 export function setSub(id) {
   if (!current) return;
   const sub = id == null ? null : current.tracks.subs.find(s => String(s.id) === String(id));
-  pref.set('captions', !!sub);
+  current.subByHand = true; // (this video only: Settings → Playback → Subtitles chooses for the next)
   selectSub(sub ? sub.id : null);
 }
 // A service played on the server (Netflix, Disney+, Prime Video, …): its own subtitles and audio languages, read off its

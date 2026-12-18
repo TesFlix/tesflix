@@ -55,8 +55,13 @@ export const versionChoice = {
     pref.set('versions', all);
   },
 };
+// The languages Settings → Playback → Subtitles offers (each named in English and in itself there).
+export const SUB_LANGS = ['en', 'es', 'fr', 'de', 'it', 'pt', 'nl', 'sv', 'no', 'da', 'fi', 'pl', 'cs', 'hu', 'ro', 'el', 'tr', 'ru', 'uk', 'ar', 'he', 'hi', 'th', 'vi', 'id', 'ja', 'ko', 'zh'];
 export const prefs = () => ({
-  quality: pref.get('quality', 'auto'), captions: pref.get('captions', false), capSize: pref.get('capSize', 'm'),
+  quality: pref.get('quality', 'auto'), capSize: pref.get('capSize', 'm'),
+  // Subtitles (playback.js autoSub): off, other languages, or always; and in which language. (Before them, one switch:
+  // on is Always.)
+  subMode: pref.get('subMode', pref.get('captions', false) ? 'always' : 'other'), subLang: pref.get('subLang', ((navigator.language || 'en').split('-')[0] || 'en').toLowerCase()),
   resume: pref.get('resume', true), autoNext: pref.get('autoNext', true), skipIntro: pref.get('skipIntro', false), skipCredits: pref.get('skipCredits', false), details: pref.get('details', false), gameQuality: pref.get('gameQuality', 'auto'), flat: pref.get('flat', matchMedia('(prefers-reduced-transparency: reduce)').matches),
 });
 
