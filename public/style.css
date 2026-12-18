@@ -3315,3 +3315,24 @@ body.mv-adding :is(.card, .ep):is([href^="#/play/"], [data-play], [data-nf-play]
   background: var(--glass) var(--mv-plus) center / 20px no-repeat; backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); }
 body.flat.mv-adding :is(.card, .ep) > .art::after { backdrop-filter: none; -webkit-backdrop-filter: none; background-color: var(--panel-2); }
 @media (prefers-reduced-motion: reduce) { .mv-bar { animation: none; } }
+
+/* More like this (public/morelike.js): the button under the bar, and the list that rises over the picture. Only its first
+   row shows (--gap: the picture's space above it) until it is scrolled; then it covers the picture as a grid. */
+.p-more { position: absolute; left: 50%; bottom: -10px; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 8px; height: 42px; padding: 0 18px; border-radius: 999px; color: var(--fg); font-size: 16px; font-weight: 600; }
+.p-more[hidden] { display: none; }
+.ms { position: absolute; inset: 0; z-index: 45; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; transform: translateY(100%); transition: transform .32s cubic-bezier(.3,0,.2,1); }
+.ms::-webkit-scrollbar { display: none; }
+.ms.in { transform: none; }
+.ms[hidden] { display: none; }
+.ms-gap { height: var(--gap, 60%); }
+.ms-body { min-height: 100%; padding: 26px 40px 40px; background: linear-gradient(to bottom, rgba(0,0,0,0), rgba(0,0,0,.86) 120px, rgba(0,0,0,.95) 280px); }
+.ms-grab { width: 44px; height: 5px; border-radius: 3px; background: rgba(255,255,255,.5); margin: 0 auto 14px; }
+.ms h2 { margin: 0 0 14px; font-size: 22px; }
+.ms-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px 18px; }
+@media (max-width: 1000px) { .ms-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.ms-foot { margin: 22px 0 0; min-height: 24px; text-align: center; color: var(--fg-2); }
+.ms-foot:empty { min-height: 1px; }
+.ms-sk .art { background: rgba(255,255,255,.08); }
+#player.more-open #controls, #player.more-open .p-upnext, #player.more-open .p-skip { visibility: hidden; }
+@media (prefers-reduced-motion: reduce) { .ms { transition: none; } }
+@media (max-width: 640px) { #player .p-more { display: none; } } /* (an upright phone: the list is under the picture instead) */

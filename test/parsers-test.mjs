@@ -476,6 +476,19 @@ lines
   check(pick(raw('ccccccccccc'), ['ccccccccccc', 'bbbbbbbbbbb']) === 'ddddddddddd', 'youtube autoplay: never one just played');
   check(pickNext({}, 'aaaaaaaaaaa') === null, 'youtube autoplay: nothing suggested, nothing offered');
 }
+// More like this (lib/youtube.js relatedOf): the videos beside one, from the first answer and from a further page; no Shorts, not
+// the video itself, and the token for the page after.
+{
+  const { relatedOf } = await import('../lib/youtube.js');
+  const lock = (id, type = 'VIDEO') => ({ lockupViewModel: { contentId: id, contentType: `LOCKUP_CONTENT_TYPE_${type}`, metadata: { lockupMetadataViewModel: { title: { content: 'T ' + id } } } } });
+  const more = (t) => ({ continuationItemRenderer: { continuationEndpoint: { continuationCommand: { token: t } } } });
+  const first = { contents: { twoColumnWatchNextResults: { results: { results: { contents: [more('comments')] } }, secondaryResults: { secondaryResults: { results: [lock('aaaaaaaaaaa'), lock('bbbbbbbbbbb'), lock('sssssssssss', 'SHORT'), lock('ccccccccccc'), more('page2')] } } } } };
+  const a = relatedOf(first, 'aaaaaaaaaaa', false);
+  check(a.items.map(v => v.id).join(',') === 'bbbbbbbbbbb,ccccccccccc' && a.token === 'page2', 'youtube more like this: its suggestions, not Shorts or the video itself, and the next page (not the comments\' page)');
+  const b = relatedOf({ onResponseReceivedEndpoints: [{ appendContinuationItemsAction: { continuationItems: [lock('ddddddddddd'), more('page3')] } }] }, 'aaaaaaaaaaa', true);
+  check(b.items.map(v => v.id).join() === 'ddddddddddd' && b.token === 'page3', 'youtube more like this: a further page, and the one after it');
+  check(relatedOf({}, 'aaaaaaaaaaa', false).items.length === 0 && relatedOf({}, 'aaaaaaaaaaa', true).token === '', 'youtube more like this: nothing suggested, nothing listed and no next page');
+}
 // The car app's shared core loads before every other part, so it may import only helpers.
 {
   const fs = await import('node:fs');

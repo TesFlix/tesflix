@@ -23,7 +23,7 @@ const visible = (el) => {
 // What can take the focus right now: only the top layer (a sheet, a menu, the player's
 // controls), otherwise the page with its top bar and dock.
 function layer() {
-  for (const sel of ['.pin-sheet', '#sheet:not([hidden])', '#p-menu:not([hidden])', '#np:not([hidden])', '#player:not([hidden])']) {
+  for (const sel of ['.pin-sheet', '#sheet:not([hidden])', '#p-menu:not([hidden])', '#np:not([hidden])', '#p-moresheet:not([hidden])', '#player:not([hidden])']) {
     const el = document.querySelector(sel);
     if (el) return el;
   }
@@ -139,7 +139,7 @@ export function initNav({ mode, back, player, page }) {
       const tab = shelfUp() && document.querySelector('#dock .shelf-open');
       if (tab) { tab.click(); focus(tab); return true; }
       if (at && at !== document.body) at.blur();
-      const sheet = document.querySelector('.pin-sheet, #sheet:not([hidden]), #p-menu:not([hidden])');
+      const sheet = document.querySelector('.pin-sheet, #sheet:not([hidden]), #p-menu:not([hidden]), #p-moresheet:not([hidden])');
       if (sheet) { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); if (from) setTimeout(() => { if (from && from.isConnected && layer() === document.body) focus(from); from = null; }, 80); return true; }
       if (m === 'player') return player.close(), true;
       back();
@@ -168,7 +168,7 @@ export function initNav({ mode, back, player, page }) {
     if (typing(at)) return;
     if (e.key === ' ' && mode() === 'player' && (!at || at === document.body)) { if (act('ok')) e.preventDefault(); return; }
     if (e.key === 'Backspace') { if (act('back')) e.preventDefault(); return; }
-    if (e.key === 'Escape' && mode() === 'player' && !document.querySelector('.pin-sheet, #sheet:not([hidden]), #p-menu:not([hidden])')) { if (act('back')) e.preventDefault(); }
+    if (e.key === 'Escape' && mode() === 'player' && !document.querySelector('.pin-sheet, #sheet:not([hidden]), #p-menu:not([hidden]), #p-moresheet:not([hidden])')) { if (act('back')) e.preventDefault(); }
   });
 
   // Controller: D-pad or left stick moves (repeating while held), A opens, B goes back.

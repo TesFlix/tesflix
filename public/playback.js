@@ -24,6 +24,7 @@ import { isWeb } from './services.js';
 import { isOne, mayPlay } from './takeover.js';
 import { toggleScores } from './scores.js';
 import { epCard, epCode } from './cards.js';
+import { closeMore, initMore, moreFor, moreReady, openMore } from './morelike.js';
 import { EP_SPEEDS, music, spotifySeek, stopMusic } from './music.js';
 import { carId, carQueue, isRear, lastPublish, playNext, pointFollower, publishState, removeWatcher, renderNext, setWatcherLevel, watchers, watchingLine, wirePhoneButton } from './phones.js';
 
@@ -555,6 +556,7 @@ export async function openPlayer(sk, id, here = false, opened = false) {
     current.markers = meta.markers || [];
     if (meta.type === 'episode') api(`/api/src/${sk}/next/${enc(id)}`).then(r => { if (current && current.id === id) current.nextEp = r.next; }).catch(() => {});
     if (sk === 'youtube' && !meta.live && !inList()) askPick(id); // (the video YouTube would play after this one: Autoplay, below)
+    moreFor({ sk, id, live: !!meta.live, short: sk === 'youtube' && isShort(String(id)) }); // (More like this: public/morelike.js)
     if (meta.type === 'episode') { current.showId = meta.showId || null; current.season = meta.parentIndex; loadEps(); }
     current.thumb = meta.thumb || meta.art || null;
     current.title = $('p-title').textContent; current.subtitle = current.subtitle || $('p-sub').textContent;
@@ -749,6 +751,7 @@ function askPick(id) {
   try { sessionStorage.setItem(SEEN, JSON.stringify(seen)); } catch {}
   if (autoKnown != null) c.ytAuto = autoKnown;
   c.short = isShort(id);
+  moreFor({ sk: 'youtube', id, live: false, short: c.short }); // (a Short found out by its shape: no More like this)
   renderAuto();
   api(`/api/yt/next/${enc(id)}?skip=${seen.map(enc).join(',')}${c.short ? '&short=1' : ''}`).then(r => {
     autoKnown = r.on !== false;
@@ -1386,6 +1389,7 @@ function renderVmini() {
 // is put away here and now, not when the page behind has finished changing.
 function goPip(from) {
   if (!current || !player) return;
+  closeMore(true);
   current.pipWanted = true;
   if (!minimizePlayer()) return;
   const m = $('mini');
@@ -1491,6 +1495,7 @@ export function closePlayer(silent, nextSk = '') {
   hideNextCard();
   $('p-skip').hidden = true;
   $('p-seek').classList.remove('prog'); pgShown = null; progAsked = 0; $('p-seek').disabled = false;
+  moreFor(null);
   // (nothing of its time is left for the next one: its bar, times and the small player's line start empty until that one's own come)
   $('p-seek').value = '0'; setPct($('p-seek'), 0); $('p-time').textContent = ''; $('p-dur').textContent = ''; $('p-bubble').hidden = true;
   if ($('mini-prog')) $('mini-prog').style.width = '0%';
@@ -1571,6 +1576,8 @@ export function wirePlayer() {
   window.addEventListener('pointermove', (e) => {
     if (!sw || e.pointerId !== sw.id) return;
     const dx = e.clientX - sw.x, dy = e.clientY - sw.y;
+    // (A swipe up, on a YouTube video: More like this rises, as its button raises it. public/morelike.js)
+    if (!sw.on && dy < -14 && Math.abs(dx) < -dy && moreReady()) { if (dy < -40) { sw = null; swiped = Date.now(); openMore(); } return; }
     if (!sw.on) { if (dy < 14 || Math.abs(dx) > dy) { if (Math.abs(dx) > 30 || dy < -20) sw = null; return; } sw.on = true; pl.classList.add('swiping'); }
     sw.dy = Math.max(0, dy);
     // The picture follows the finger down and shrinks towards the corner it is going to.
@@ -1595,6 +1602,9 @@ export function wirePlayer() {
   pl.addEventListener('click', (e) => { if (Date.now() - swiped < 400) { e.stopPropagation(); e.preventDefault(); } }, true); // (the tap that ends a swipe isn't a tap on the picture)
   // Music starting takes the mini bar over.
   music.beforePlay = () => { if (current && current.mini) closePlayer(); musicStarts(); };
+  // More like this (public/morelike.js): a video chosen from it plays in this one's place; the controls step aside while it is up.
+  initMore({ play: (v) => openPick(v), opened: () => { clearTimeout(hideTimer); closeMenu(); }, closed: () => showControls() });
+  $('p-more').onclick = (e) => { e.stopPropagation(); openMore(); };
   $('p-stats-btn').onclick = (e) => { e.stopPropagation(); $('p-stats').hidden = !$('p-stats').hidden; renderTime(); };
   try { localStorage.removeItem('tesflix.mixdown'); } catch {} // (a choice kept on this screen on 2026-12-15 only, read no longer)
   const toggleMenu = (kind) => (e) => {
