@@ -851,7 +851,18 @@ $('search').addEventListener('input', () => {
 $('search').addEventListener('focus', () => { const q = $('search').value.trim(); if (q.length >= 2 && $('search-drop').hidden) showDrop(q); });
 $('search').addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeDrop(); $('search').blur(); } });
 document.addEventListener('pointerdown', (e) => { if (!$('search-drop').hidden && !e.target.closest('.s-wrap')) closeDrop(); });
-$('search-drop').addEventListener('click', (e) => { if (e.target.closest('a')) { closeDrop(); $('search').blur(); } });
+$('search-drop').addEventListener('click', (e) => {
+  const a = e.target.closest('a');
+  if (!a) return;
+  const q = $('search').value.trim(), only = searchScope(), href = a.getAttribute('href') || '';
+  closeDrop(); $('search').blur();
+  // What is opened from the list under the box has the search's results page behind it: closing it, or Back, comes to
+  // those results (kept as they were: library.js showSearch) rather than to the page the search was typed over.
+  if (q.length < 2 || !href.startsWith('#/') || href.startsWith('#/search/') || routeNow().startsWith('#/search/') || only === 'netflix' || only === 'appletv') return;
+  e.preventDefault();
+  goTo(`#/search/${only ? `@${only}/` : ''}${enc(q)}`);
+  setTimeout(() => goTo(href), 0); // (after the results page has been arrived at: it is the page behind)
+});
 window.addEventListener('hashchange', () => closeDrop());
 $('sheet').addEventListener('click', (e) => { if (e.target === $('sheet')) closeSheet(); });
 wirePlayer();
