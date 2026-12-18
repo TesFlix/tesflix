@@ -2389,10 +2389,12 @@ async function streamRoute(req, res) {
   // Plex converts what the car can't take as it is, like a Plex app; we only repackage it. A friend's shared server is
   // played as Plex's apps play it: the file as it is when its Plex says so and no subtitle is wanted, else its conversion,
   // with the chosen subtitle drawn in (`s`). Nothing else is tried there: a conversion it refuses is the answer.
-  const sub = p.plexOnly && /^\d{1,12}$/.test(String(req.query.s || '')) ? String(req.query.s) : null;
-  if (p.plexOnly && !sub && p.subtitleOff) await p.subtitleOff(); // (one TesFlix picked there before is put back to none)
+  // On the owner's server, a subtitle drawn as pictures (a Blu-ray's) is drawn in the same way (`s`: lib/plex.js itemInfo
+  // lists those only where Plex converts); text subtitles come apart from the picture.
+  const sub = (p.plexOnly || (p.transcode && plex.transcodeEnabled())) && /^\d{1,12}$/.test(String(req.query.s || '')) ? String(req.query.s) : null;
+  if (!sub && p.subtitleOff) await p.subtitleOff(); // (one TesFlix picked there before is put back to none)
   if (p.plexOnly && !sub && copyVideo && await p.decide({ maxHeight: lim.maxHeight, maxKbps: lim.maxKbps, hevc: copyVideo === 'hevc' }) === 'direct') return ours();
-  if ((!copyVideo || p.plexOnly) && p.transcode && (plex.transcodeEnabled() || p.plexOnly)) { // (PLEX_TRANSCODE=0 is for the owner's own server: a shared one's file is never converted here)
+  if ((!copyVideo || p.plexOnly || sub) && p.transcode && (plex.transcodeEnabled() || p.plexOnly)) { // (PLEX_TRANSCODE=0 is for the owner's own server: a shared one's file is never converted here)
     const t = await p.transcode({ start, maxHeight: lim.maxHeight, maxKbps: lim.maxKbps, subtitle: sub });
     start = Math.floor(start); // (Plex starts on a whole second: its times are counted from there)
     const args = buildArgs({ input: t.url, inputHls: true, headers: t.headers, start, restamp: true, copyVideo: true, speed, ...lim });

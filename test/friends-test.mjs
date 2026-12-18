@@ -95,6 +95,23 @@ ok(pv.status === 200 && mockSeen.audioPicks.at(-1).subtitleStreamID === '0', '�
 await pv.body.cancel();
 pv = await owner.req('GET', '/api/stream/plex-sharedsam01x/101?t=0&s=999', null);
 ok(pv.status === 502 && pv.body.code === 'PLEX_REFUSED', '…a conversion its Plex refuses is said to be refused, nothing else tried');
+// The owner's own server: a subtitle drawn as pictures (a Blu-ray's) is listed when it has no text twin, and drawn into the
+// video by Plex as it converts it; text subtitles still come apart, and the file plays as it is without one.
+{
+  const film = (await owner.req('GET', '/api/src/plex/item/101')).body || {};
+  const subs = (film.tracks || {}).subs || [];
+  ok(subs.map(x => `${x.id}${x.picture ? 'p' : ''}${x.forced ? 'f' : ''}`).join() === '701,703pf', 'picture subtitles: listed after the text ones, marked, and one with a text twin left out');
+  const before = (await seenOf()).transcodes.length;
+  let v = await owner.req('GET', '/api/stream/plex/101?t=0&s=703', null, true);
+  let seen = await seenOf();
+  const t = seen.transcodes.at(-1) || {};
+  ok(v.status === 200 && v.headers.get('x-video') === 'transcode:plex' && seen.transcodes.length === before + 1 && t.subtitles === 'burn' && t.subtitleStreamID === '703', '…one chosen: the owner\'s Plex converts the film with it drawn in');
+  await v.body.cancel();
+  v = await owner.req('GET', '/api/stream/plex/101?t=0', null, true);
+  seen = await seenOf();
+  ok(v.status === 200 && v.headers.get('x-video') === 'copy' && seen.transcodes.length === before + 1 && seen.audioPicks.at(-1).subtitleStreamID === '0', '…turned off: the file as it is again, and the subtitle put back to none on the server');
+  await v.body.cancel();
+}
 // Its subtitles are the main screen's, in the picture: never fetched alone (a following screen's or a device's own pick
 // can't be delivered), and the screen's report says so to those that copy its picture (lib/remote.js `inPicture`).
 {

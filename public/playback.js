@@ -337,7 +337,7 @@ function streamUrl(t, behind = 0) {
   if (current.sk === 'test') return `/api/stream/test?t=${t.toFixed(2)}&q=${current.level}${sp}&car=${enc(carId)}`;
   if (current.sk === 'multi') return `/api/multi/${enc(current.id)}/stream?t=${t.toFixed(2)}&car=${enc(carId)}`; // (a multi-view: public/multiview.js)
   const a = current.audio != null ? `&a=${current.audio}` : '';
-  const s = burnsSubs() && current.sub != null ? `&s=${enc(current.sub)}` : '';
+  const s = current.sub != null && subInVideo(current.sub) ? `&s=${enc(current.sub)}` : '';
   const h = (hevcDepth() ? `&hevc=${hevcDepth()}` : '') + (current.versions.length ? `&v=${current.versionAt}` : ''); // (an HEVC file is then sent as it is: lib/ffmpeg-args.js canCopyVideo; v: the version the item lookup said plays)
   return `/api/stream/${current.sk}/${enc(current.id)}?t=${t.toFixed(2)}&q=${current.level}${a}${s}${h}${sp}${behind > 0 ? `&behind=${Math.round(behind)}` : ''}&car=${enc(carId)}`; // (the car: a rear screen following this one reads the same stream, lib/mirror.js)
 }
@@ -972,6 +972,9 @@ function subsAgain() {
 const SUB_WINDOW = 900;
 // A title on a server a Plex friend shares: its subtitles come drawn into the picture by that Plex (server.js, `s`).
 const burnsSubs = () => !!current && !!(sources().find(x => x.id === current.sk) || {}).shared;
+// A subtitle drawn as pictures (a Blu-ray's): Plex draws it into the video too (lib/plex.js itemInfo `picture`).
+const pictureSub = (id) => !!current && id != null && !!(current.tracks.subs.find(s => String(s.id) === String(id)) || {}).picture;
+const subInVideo = (id) => burnsSubs() || pictureSub(id);
 async function fetchSubs(url, want, id, notice) {
   const slow = notice ? setTimeout(() => { if (current === want && current.sub === id) toast('Loading subtitles…'); }, 1500) : 0;
   let r = await fetch(url, { credentials: 'same-origin' }).finally(() => clearTimeout(slow));
@@ -1003,13 +1006,16 @@ function subTick(t) {
   if (t > (k + 1) * SUB_WINDOW - 60 && !w.got.has(k + 1)) subWindow(k + 1);
 }
 async function selectSub(id, opening = false) {
+  const was = current.sub;
   current.sub = id;
   current.subWin = null;
   captions.clear();
   renderLabels();
   publishState();
-  // (A friend's shared server: its Plex draws the subtitle into the picture, so a change starts the stream again where it is.)
-  if (burnsSubs()) { if (!opening && player) player.reload(); return; }
+  // (A friend's shared server, or a subtitle drawn as pictures: Plex draws it into the video, so a change to or from one
+  // starts the stream again where it is.)
+  if (burnsSubs() || pictureSub(id)) { if (!opening && player) player.reload(); return; }
+  if (pictureSub(was) && !opening && player) player.reload(); // (from one drawn in: the video again without it)
   if (id == null) return;
   const want = current;
   try {

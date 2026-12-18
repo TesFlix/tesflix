@@ -280,7 +280,9 @@ const meta = (id) => {
     viewOffset: id === 101 ? 45000 : undefined,
     Media: [{ videoCodec: f.codec, height: f.height, bitrate: f.bitrate, duration: f.dur * 1000,
       Part: [{ key: `/library/parts/${id}/1/file`, duration: f.dur * 1000,
-        Stream: [{ streamType: 1, index: 0 }, { streamType: 2, index: 1, selected: true }] }] }],
+        // (The film: a text subtitle, the same as pictures (left out: it has a text twin), and a forced one only as pictures.)
+        Stream: [{ streamType: 1, index: 0 }, { streamType: 2, index: 1, selected: true }, ...(id === 101 ? [{ streamType: 3, id: 701, index: 2, codec: 'srt', key: '/library/streams/701', languageCode: 'eng', title: 'English' },
+          { streamType: 3, id: 702, index: 3, codec: 'pgs', languageCode: 'eng', title: 'English' }, { streamType: 3, id: 703, index: 4, codec: 'pgs', languageCode: 'eng', forced: true, title: 'Forced' }] : [])] }] }],
   };
 };
 app.get('/identity', (req, res) => res.json({ MediaContainer: { machineIdentifier: 'mock' } }));
