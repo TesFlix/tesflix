@@ -325,5 +325,14 @@ const of = (rects, slot) => rects.find(r => r.slot === slot);
   check(heldUntil([], { s: 20, t: 0, playing: false }, 'starting', 'paused', S) === null && heldUntil(l, { s: 10, t: 100, playing: true }, 'playing', 'playing', 5) === null, '…the first heard of a tile, and an anchor already kept: nothing held');
 }
 
+// ---- Every view with a playing picture skips by a double tap on its sides, as its skip buttons do (public/dtap.js) ------
+{
+  const src = (f) => fs.readFileSync(path.join(root, 'public', f), 'utf8');
+  for (const f of ['playback.js', 'follow.js', 'watch.js']) {
+    const s = src(f);
+    check(/wireDoubleTap\(/.test(s) && /go: skipBy,/.test(s) && /const skip = skipTally\(skipBy\);/.test(s), `${f}: a double tap on the picture's side skips, the way its own skip buttons do`);
+  }
+}
+
 console.log(failed ? `\n${failed} check(s) failed` : '\nall checks passed');
 process.exit(failed ? 1 : 0);

@@ -24,7 +24,8 @@ import { isWeb } from './services.js';
 import { isOne, mayPlay } from './takeover.js';
 import { toggleScores } from './scores.js';
 import { epCard, epCode } from './cards.js';
-import { closeMore, initMore, moreFor, moreReady, openMore } from './morelike.js';
+import { closeMore, initMore, moreFor, moreOpen, moreReady, openMore } from './morelike.js';
+import { there, wireDoubleTap } from './dtap.js';
 import { ICONS } from './icons.js';
 import { EP_SPEEDS, music, spotifySeek, stopMusic } from './music.js';
 import { carId, carQueue, isRear, lastPublish, playNext, pointFollower, publishState, removeWatcher, renderNext, setWatcherLevel, watchers, watchingLine, wirePhoneButton } from './phones.js';
@@ -1543,6 +1544,7 @@ export function closePlayer(silent, nextSk = '') {
   if (scrub != null) { scrub = null; scrubOver = true; seeking = false; $('p-bubble').hidden = true; }
   endMiniSeek(); // (held on the small player's line as it went: the next film's time and bar aren't held still)
   pipUndoOff();
+  if (dtap) dtap.reset(); // (a double tap's count under way isn't made on the next title)
   const m = $('mini');
   if (m.classList.contains('vmini')) { m.classList.remove('vmini', 'pip'); pipCorner(''); m.hidden = true; m.innerHTML = ''; }
   $('p-pic').hidden = true; $('p-poster').hidden = true;
@@ -1596,11 +1598,23 @@ export function scrubBy(part) {
   s.value = String(Math.round(scrub * 1000)); s.dispatchEvent(new Event('input'));
 }
 export function scrubEnd() { scrubOver = false; if (scrub == null) return; scrub = null; if (player && current) $('p-seek').dispatchEvent(new Event('change')); }
+let dtap = null;
 export function wirePlayer() {
   const p = () => player;
   $('p-play').onclick = (e) => { e.stopPropagation(); unlockAudio(); if (!p()) return; const first = p().state === 'ended' && listAgain(); if (first) return openListed(first); p().state === 'playing' ? p().pause() : p().play(); };
   // Skips add up (util.js): tap +30 three times, one jump of +90 s.
-  const skip = skipTally((d) => { if (p()) p().seek(p().currentTime + d); });
+  const skipBy = (d) => { if (p()) p().seek(p().currentTime + d); };
+  const skip = skipTally(skipBy);
+  // A double tap on the picture's left or right third, 10 s a tap (dtap.js): wherever the skip buttons are, so not a live
+  // channel at its live edge, nor a multi-view (whose tiles take taps of their own), nor with a menu or More videos open.
+  dtap = wireDoubleTap($('player'), {
+    pic: () => $('screen'),
+    can: () => !!current && !!p() && current.sk !== 'multi' && !current.mini && there($('p-rew')) && $('p-menu').hidden && !moreOpen(),
+    shown: () => !$('controls').classList.contains('hide'),
+    show: (on) => { if (on) showControls(); else hideControls(); },
+    go: skipBy,
+    at: () => current && p() && !current.live && p().duration ? { t: p().currentTime, d: p().duration } : null,
+  });
   $('p-rew').onclick = (e) => { e.stopPropagation(); if (p()) { skip(e.currentTarget, -10); showControls(); } };
   $('p-fwd').onclick = (e) => { e.stopPropagation(); if (p()) { skip(e.currentTarget, 30); showControls(); } };
   // X stops what's playing and goes Home (not Back).

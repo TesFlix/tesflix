@@ -26,6 +26,7 @@ import { leavePlayer } from './app.js';
 import { stopMusic } from './music.js';
 import { holdButton } from './settings.js';
 import { CaptionLayer, SubLoader } from './captions.js';
+import { there, wireDoubleTap } from './dtap.js';
 import { isOne, mayPlay, movedNotice } from './takeover.js';
 import { closeBrowse, openBrowse } from './choose.js';
 import { openMirror } from './mvmirror.js';
@@ -207,9 +208,21 @@ function ensureView() {
   const fsb = q('[data-f="fs"]'), drawFs = () => drawFsBtn(fsb);
   onFsChange(drawFs);
   drawFs();
+  // A double tap on the picture's left or right third skips 10 s a tap, as the player's does (dtap.js); at Watch, the
+  // card that says who has the controls, by the skip button of that side.
+  wireDoubleTap(view, {
+    pic: () => q('.screen'),
+    can: () => can('control') && !offline && !!fp && !mv && there(q('[data-f="rew"]')) && q('.f-menu').hidden,
+    shown: () => !q('.controls').classList.contains('hide'),
+    show: (on) => { if (on) showControls(); else hideControls(); },
+    go: skipBy,
+    at: () => fp && !mv && st && st.duration ? { t: fp.currentTime + filmShift(st), d: st.duration } : null,
+    refuse: (s) => { if (fp && !mv && (!can('control') || offline)) { lockCard(q(`[data-f="${s < 0 ? 'rew' : 'fwd'}"]`), `${mainName()} has the controls`); showControls(true); } },
+  });
 }
 
-const skip = skipTally((d) => toFront({ type: 'skip', d: Math.max(-600, Math.min(600, d)) }).catch(() => {}));
+const skipBy = (d) => toFront({ type: 'skip', d: Math.max(-600, Math.min(600, d)) }).catch(() => {});
+const skip = skipTally(skipBy);
 // A multi-view: a tap on a tile not heard, at Control, hears it for everyone (the main screen does, and this one follows).
 function hearTap(e) {
   const slot = mv.tileAt(e.clientX, e.clientY);

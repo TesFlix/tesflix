@@ -2171,6 +2171,28 @@ h2 .un-clear { margin-left: 12px; vertical-align: middle; font-size: 15px; }
 /* Skips add up (skipTally in util.js): the running total on the button last tapped, then one jump. */
 .skip-tally { position: absolute; left: 50%; bottom: calc(100% + 6px); transform: translateX(-50%); z-index: 5; padding: 4px 10px; border-radius: 12px; background: rgba(36,36,40,.86); border: 1px solid rgba(255,255,255,.16); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); color: var(--fg); font: 700 14px var(--font); font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; }
 .skip-tally.pop { animation: tally-pop .18s cubic-bezier(.2,.8,.2,1); }
+/* A double tap on the picture's side (public/dtap.js): a soft wash on that side, the app's chevrons sweeping outward
+   with each tap, the count in the skip buttons' pill, the time it lands on, and a ring from the finger. */
+.dt-layer { position: absolute; z-index: 6; pointer-events: none; overflow: hidden; }
+.dt-side { position: absolute; top: 0; bottom: 0; width: 38%; display: grid; place-items: center; opacity: 0; transition: opacity .22s cubic-bezier(.2,.8,.2,1); overflow: hidden; }
+.dt-side.l { left: 0; } .dt-side.r { right: 0; }
+.dt-side.on { opacity: 1; }
+.dt-side::before { content: ''; position: absolute; top: -30%; bottom: -30%; width: 150%; background: rgba(255,255,255,.10); border-radius: 50%; }
+.dt-side.l::before { right: 0; } .dt-side.r::before { left: 0; }
+.dt-in { position: relative; display: flex; flex-direction: column; align-items: center; gap: 10px; color: var(--fg); }
+.dt-chev { display: flex; }
+.dt-side.l .dt-chev { flex-direction: row-reverse; }
+.dt-chev svg { width: 34px; height: 34px; margin: 0 -6px; opacity: .35; }
+.dt-chev.go svg { animation: dt-chev .42s cubic-bezier(.2,.8,.2,1) both; }
+.dt-chev.go svg:nth-child(2) { animation-delay: .07s; } .dt-chev.go svg:nth-child(3) { animation-delay: .14s; }
+@keyframes dt-chev { 0% { opacity: .35; scale: .85; } 45% { opacity: 1; scale: 1; } 100% { opacity: .35; scale: 1; } }
+.dt-count { padding: 6px 14px; border-radius: 16px; background: rgba(36,36,40,.86); border: 1px solid rgba(255,255,255,.16); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); font: 700 20px var(--font); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dt-count.pop { animation: tally-pop .18s cubic-bezier(.2,.8,.2,1); }
+.dt-to { font-size: 15px; color: rgba(255,255,255,.85); font-variant-numeric: tabular-nums; text-shadow: 0 1px 6px rgba(0,0,0,.6); }
+.dt-to:empty { display: none; }
+.dt-ring { position: absolute; width: 84px; height: 84px; margin: -42px 0 0 -42px; border-radius: 50%; border: 2px solid #fff; animation: dt-ring .6s cubic-bezier(.2,.6,.3,1) forwards; }
+@keyframes dt-ring { from { opacity: .6; transform: scale(.7); } to { opacity: 0; transform: scale(1.45); } }
+@media (prefers-reduced-motion: reduce) { .dt-side { transition: none; } .dt-chev.go svg, .dt-count.pop { animation: none; } .dt-ring { display: none; } }
 @keyframes tally-pop { from { scale: .85; opacity: .6; } to { scale: 1; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .skip-tally.pop { animation: none; } }
 .t-btn { position: relative; }
