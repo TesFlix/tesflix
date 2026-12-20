@@ -22,7 +22,7 @@ import { $, esc, onPhone, onPhoneChange } from './util.js';
 import { api, clock, pref, session, sized } from './core.js';
 import { blurred, isFav, leagueAt, loser, momentOf, ordered, pageSteps, pagesOf, speedFor, stepOn } from './scoresview.js';
 
-const EVERY = 20e3, LIVE_EVERY = 10e3, KEEP_FOR = 5 * 60e3, WAIT = 3000, PAGE_MS = 5000, SWIPE = 40;
+const EVERY = 20e3, LIVE_EVERY = 10e3, IDLE_EVERY = 60e3, KEEP_FOR = 5 * 60e3, WAIT = 3000, PAGE_MS = 5000, SWIPE = 40;
 const motion = matchMedia('(prefers-reduced-motion: reduce)'), reduced = () => motion.matches;
 const S = { data: null, at: 0, timer: 0, asking: false, sig: '', mode: '', raf: 0, page: null, held: null, x: 0, half: 0, marks: [], holdUntil: 0, last: 0, lg: '', every: 0, pinSig: '', pinWas: new Map(), tdAt: new Map() };
 
@@ -30,6 +30,21 @@ const S = { data: null, at: 0, timer: 0, asking: false, sig: '', mode: '', raf: 
 const offered = () => !!session.scoresOk && !!session.scores;
 const wanted = () => offered() && pref.get('scoresShown', true);
 const visible = () => wanted() && !$('player').hidden && !onPhone() && !document.body.classList.contains('following') && !document.hidden;
+// A page of the app, not the player (On pages too): with its bar showing, on a screen of its own, not an upright phone.
+const onPages = () => offered() && $('player').hidden && !onPhone() && !document.body.classList.contains('following') && !document.hidden && !!$('bar') && !$('bar').hidden;
+const setting = () => (S.data && S.data.settings) || {};
+// A favourite team's game today (Only on game days): one being played, or one starting or ended today here.
+const favToday = () => ((S.data && S.data.fav) || []).some(g => g.state === 'in' || (g.start && new Date(g.start).toDateString() === new Date().toDateString()));
+const favLive = () => ((S.data && S.data.fav) || []).some(g => g.state === 'in');
+const pinsOnly = () => !!setting().pinsOnly && ((S.data && S.data.pins) || []).length > 0; // (none pinned: every game, as before)
+/** Where the strip shows now: 'player', 'page' (the foot of the page, On pages too) or '' (nowhere). */
+function place() {
+  const st = setting();
+  if (st.gameDays && S.data && !favToday()) return ''; // (Only on game days: none of the person's teams plays today)
+  if (visible()) return 'player';
+  if (onPages() && (st.pages === 'always' || (st.pages === 'playing' && favLive()))) return 'page';
+  return '';
+}
 const buttons = () => [$('p-sc'), $('mv-sc')].filter(Boolean);
 
 /** The scoreboard button pressed: the strip shows or goes, and this screen remembers which. */
@@ -52,14 +67,15 @@ export const scoresSync = () => sync();
 function sync() {
   const pressed = wanted();
   for (const b of buttons()) { b.hidden = !offered(); b.classList.toggle('on', pressed); b.setAttribute('aria-pressed', String(pressed)); }
-  const go = visible();
-  const every = S.data && (S.data.pins || []).some(p => p.game && p.game.state === 'in') ? LIVE_EVERY : EVERY; // (a pinned team playing: asked twice as often)
-  if (go && S.timer && S.every !== every) { clearInterval(S.timer); S.timer = 0; }
-  if (go && !S.timer) { if (!S.every) ask(); S.every = every; S.timer = setInterval(ask, every); }
-  if (!go && S.timer) { clearInterval(S.timer); S.timer = 0; S.every = 0; }
+  // Asked while it shows; on a page with On pages too (or not yet known), now and then, to learn when a favourite plays.
+  const at = place(), asks = visible() || (onPages() && (!S.data || setting().pages !== 'off'));
+  const every = !at ? IDLE_EVERY : S.data && (S.data.pins || []).some(p => p.game && p.game.state === 'in') ? LIVE_EVERY : EVERY; // (a pinned team playing: asked twice as often)
+  if (asks && S.timer && S.every !== every) { clearInterval(S.timer); S.timer = 0; }
+  if (asks && !S.timer) { if (!S.every) ask(); S.every = every; S.timer = setInterval(ask, every); }
+  if (!asks && S.timer) { clearInterval(S.timer); S.timer = 0; S.every = 0; }
   if (S.data && Date.now() - S.at > KEEP_FOR) S.data = null; // (nothing new for a while: nothing shown rather than old scores)
   const games = !!S.data && S.data.on && (S.data.leagues.length > 0 || (S.data.pins || []).length > 0);
-  show(go && games);
+  show(games ? place() : '');
 }
 async function ask() {
   if (S.asking) return;
@@ -72,21 +88,35 @@ async function ask() {
 }
 
 // ---- Showing it ------------------------------------------------------------------------------------------------------
-function show(on) {
+// `where`: 'player' (under the picture), 'page' (at the foot of the page, the dock above it) or '' (hidden). The strip is one
+// and the same, moved between the two.
+function show(where) {
   const strip = $('sc-strip'), pl = $('player');
   if (!strip) return;
-  if (on !== !strip.hidden) {
+  const on = !!where, home = where === 'page' ? document.body : pl, only = on && pinsOnly();
+  const moved = on && strip.parentElement !== home, was = !strip.hidden, changed = on !== was || moved || only !== strip.classList.contains('only');
+  if (moved) home.appendChild(strip);
+  strip.classList.toggle('sc-onpage', where === 'page');
+  strip.classList.toggle('only', only);
+  document.body.classList.toggle('sc-page-on', where === 'page');
+  pl.classList.toggle('sc-on', where === 'player');
+  if (changed) {
     strip.hidden = !on;
-    pl.classList.toggle('sc-on', on);
-    if (on) S.sig = ''; else stop();
+    S.sig = ''; S.pinSig = '';
+    if (!on || only) stop();
     dispatchEvent(new Event('resize')); // (a multi-view lays its tiles' controls over the picture again: multiview.js place)
   }
-  if (on) { const w = $('sc-win').clientWidth; drawPins(); draw(); if (Math.abs($('sc-win').clientWidth - w) > 1) resized(); } // (shown first: what is drawn is measured; a pinned card grown or gone, the games' room again)
+  if (!on) return;
+  const w = $('sc-win').clientWidth;
+  drawPins();
+  if (only) return; // (pinned teams only: the moving games are hidden)
+  draw();
+  if (Math.abs($('sc-win').clientWidth - w) > 1) resized(); // (shown first: what is drawn is measured; a pinned card grown or gone, the games' room again)
 }
 
 // ---- Pinned teams ----------------------------------------------------------------------------------------------------
 const numOf = (v) => { const n = Number(v); return Number.isFinite(n) ? n : null; };
-function pinHtml(p, st, one) {
+function pinHtml(p, st, one, only) {
   const g = p.game, me = g && g.teams.find(t => t.id === p.id), op = g && g.teams.find(t => t.id !== p.id);
   const c = /^[0-9a-f]{6}$/.test(p.color || '') ? `#${p.color}` : '#5a5a62';
   const ball = (t) => (g && g.poss && t && g.poss === t.id ? '<span class="sc-ball" aria-label="Has the ball"></span>' : '');
@@ -95,23 +125,25 @@ function pinHtml(p, st, one) {
   if (g && g.state === 'in') { say = g.detail; live = true; }
   else if (g && g.state === 'pre') say = said(g);
   else if (g && g.state === 'post') { const a = numOf(me && me.score), b = numOf(op && op.score); say = a != null && b != null && a !== b ? `${a > b ? 'Won' : 'Lost'} · ${g.detail}` : g.detail; }
-  const down = one && live && g.down ? `<span class="sc-down">${esc(g.down)}</span>` : '';
+  // (Each team named the same way: its short name with the strip to itself, else as every game in the strip is, by its letters.)
+  const down = live && (only || one) ? [g.down, only && !blurred(g, st.spoilers) ? g.last : ''].filter(Boolean).join(' · ') : '';
+  const nameOf = (t, pinned) => (only ? (pinned ? p.nick : t && t.nick) || (t || p).abbr : (t || p).abbr);
   return `<div class="sc-pin${g && blurred(g, st.spoilers) ? ' hide' : ''}" data-pin="${esc(`${p.league}|${p.id}`)}" data-c="${c}">
-    <span class="sc-t">${logo(p.logo, 'sc-me')}${esc(p.abbr)}</span>${score(me)}${ball(me)}
-    ${op ? `<span class="sc-t sc-op">${logo(op.logo)}<span>${esc(op.abbr)}</span></span>${score(op)}${ball(op)}` : ''}
-    <span class="sc-slot"><span class="sc-st${live ? ' live' : ''}">${esc(say)}</span><span class="sc-what"></span></span>${down}</div>`;
+    <span class="sc-t">${logo(p.logo, 'sc-me')}${esc(nameOf(me, true))}</span>${score(me)}${ball(me)}
+    ${op ? `<span class="sc-t sc-op">${logo(op.logo)}<span>${esc(nameOf(op))}</span></span>${score(op)}${ball(op)}` : ''}
+    <span class="sc-slot"><span class="sc-st${live ? ' live' : ''}">${esc(say)}</span><span class="sc-what"></span></span>${down ? `<span class="sc-down">${esc(down)}</span>` : ''}</div>`;
 }
 // Drawn again when what they show changes; then each pinned team's moment since the last answer, if it had one.
 function drawPins() {
   const box = $('sc-pins'), d = S.data;
   if (!box) return;
-  const pins = (d && d.on && d.pins) || [], st = (d && d.settings) || {};
-  const sig = JSON.stringify([pins, st.spoilers, new Date().toDateString()]);
+  const pins = (d && d.on && d.pins) || [], st = (d && d.settings) || {}, only = $('sc-strip').classList.contains('only');
+  const sig = JSON.stringify([pins, st.spoilers, only, new Date().toDateString()]);
   if (sig === S.pinSig) return;
   S.pinSig = sig;
   box.hidden = !pins.length;
   box.classList.toggle('many', pins.length > 1);
-  box.innerHTML = pins.map(p => pinHtml(p, st, pins.length === 1)).join('');
+  box.innerHTML = pins.map(p => pinHtml(p, st, pins.length === 1, only)).join('');
   box.querySelectorAll('[data-c]').forEach(el => el.style.setProperty('--c', el.dataset.c)); // (its colour, set here: the page takes no style written in it)
   for (const p of pins) {
     const k = `${p.league}|${p.id}`, was = S.pinWas.get(k), g = p.game;
@@ -302,6 +334,7 @@ function wire() {
   // What it hangs on: the player shown, put away or closed, the tab, an upright phone. (Not the player's class: this
   // changes it. A multi-view's pill asks for its button itself: scoresSync.)
   new MutationObserver(() => sync()).observe($('player'), { attributes: true, attributeFilter: ['hidden'] });
+  if ($('bar')) new MutationObserver(() => sync()).observe($('bar'), { attributes: true, attributeFilter: ['hidden'] }); // (a page with its bar, or not: On pages too)
   document.addEventListener('visibilitychange', sync);
   onPhoneChange(sync);
   motion.addEventListener('change', () => { S.sig = ''; if (!$('sc-strip').hidden) draw(); }); // (hidden: drawn as it shows, show)

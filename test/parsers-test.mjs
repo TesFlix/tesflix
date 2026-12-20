@@ -2279,6 +2279,9 @@ lines
     check(one.teams[0].color === 'c83803' && one.teams[1].color === '' && one.poss === '3' && one.down === '2nd & 7 at CHI 34' && one.last === 'Pass for 12 yards', 'scores: a team’s colour (only one that is a colour), who has the ball, the down and the last play');
     const kept = sc.clean({ teams: ['1', '2', '3'].map(id => ({ league: 'nfl', id, abbr: 'T' + id, name: 'Team ' + id, pin: true })) });
     check(kept.teams.map(t => t.pin).join() === 'true,true,false', 'scores: two teams pinned at most, the first two marked');
+    const opts = sc.clean({ gameDays: true, pinsOnly: 'yes', pages: 'playing' }), bad = sc.clean({ pages: 'sometimes' }, opts);
+    check(sc.clean({}).gameDays === false && sc.clean({}).pinsOnly === false && sc.clean({}).pages === 'off' && opts.gameDays === true && opts.pinsOnly === false && opts.pages === 'playing' && bad.pages === 'playing',
+      'scores: only on game days, pinned teams only and on pages too: off to start with; a value that isn’t one keeps what was there');
     const g = (id, state, start, a = '1') => ({ id, state, start, teams: [{ id: a }, { id: '99' }] });
     check(sc.pinGame([g('p', 'post', 1), g('n', 'pre', 9), g('l', 'in', 5)], '1').id === 'l' && sc.pinGame([g('p', 'post', 1), g('n2', 'pre', 9), g('n1', 'pre', 7)], '1').id === 'n1'
       && sc.pinGame([g('a', 'post', 1), g('b', 'post', 3)], '1').id === 'b' && sc.pinGame([g('x', 'in', 1, '5')], '1') === null, 'scores: a pinned team’s game is the one being played, else the next, else the last; none when it has none');

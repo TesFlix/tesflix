@@ -404,7 +404,11 @@ async function renderScores() {
     <p class="group-h">The strip</p>
     <div class="group"><div class="set-row"><span><span class="set-label">Movement</span><span class="hint">Scrolling can be dragged; it waits a few seconds after you let go.</span></span>
       <div class="seg sc-seg" role="radiogroup" aria-label="Movement" data-sc="move">${[['scroll', 'Scrolling'], ['page', 'A page at a time']].map(([v, label]) => `<button type="button" role="radio" aria-checked="${v === s.move}" class="${v === s.move ? 'on' : ''}" data-v="${v}">${label}</button>`).join('')}</div></div>
-      ${scRow('spoilers', s.spoilers, 'Show spoilers', 'Off blurs the scores of games still being played.')}</div>
+      ${scRow('spoilers', s.spoilers, 'Show spoilers', 'Off blurs the scores of games still being played.')}
+      ${scRow('gameDays', s.gameDays, 'Only on game days', 'Shows on a day one of your favourite teams plays.')}
+      ${scRow('pinsOnly', s.pinsOnly, 'Pinned teams only', 'Hides the other games: your pinned teams fill the strip.')}
+      <div class="set-row"><span><span class="set-label">On pages too</span><span class="hint">At the foot of every page, not only in the player.</span></span>
+        <div class="seg sc-seg" role="radiogroup" aria-label="On pages too" data-sc="pages">${[['off', 'Off'], ['playing', 'While a favourite plays'], ['always', 'Always']].map(([v, label]) => `<button type="button" role="radio" aria-checked="${v === s.pages}" class="${v === s.pages ? 'on' : ''}" data-v="${v}">${label}</button>`).join('')}</div></div></div>
     </div>`;
   drawFavs();
   for (const id of new Set(s.teams.map(t => t.league))) teamsOf(id).then(() => drawFavs()); // (their logos)
@@ -415,7 +419,7 @@ async function renderScores() {
   const redraw = () => {
     box.querySelectorAll('input.switch[data-sc]').forEach(i => { i.checked = !!scSet[i.dataset.sc]; });
     box.querySelectorAll('[data-lg]').forEach(b => { const on = scSet.leagues.includes(b.dataset.lg); b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
-    box.querySelectorAll('.seg[data-sc="move"] button').forEach(x => { const on = x.dataset.v === scSet.move; x.classList.toggle('on', on); x.setAttribute('aria-checked', String(on)); });
+    for (const k of ['move', 'pages']) box.querySelectorAll(`.seg[data-sc="${k}"] button`).forEach(x => { const on = x.dataset.v === scSet[k]; x.classList.toggle('on', on); x.setAttribute('aria-checked', String(on)); });
     needs(); drawFavs();
   };
   const save = (patch) => {
@@ -429,10 +433,10 @@ async function renderScores() {
     return line;
   };
   box.querySelectorAll('input.switch[data-sc]').forEach(i => { i.onchange = () => save({ [i.dataset.sc]: i.checked }); });
-  box.querySelector('.seg[data-sc="move"]').addEventListener('click', (e) => {
+  for (const k of ['move', 'pages']) box.querySelector(`.seg[data-sc="${k}"]`).addEventListener('click', (e) => {
     const b = e.target.closest('button[data-v]'); if (!b) return;
     b.parentElement.querySelectorAll('button').forEach(x => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-checked', String(on)); });
-    save({ move: b.dataset.v });
+    save({ [k]: b.dataset.v });
   });
   box.querySelectorAll('[data-lg]').forEach(b => { b.onclick = () => {
     const on = !b.classList.contains('on');
