@@ -398,7 +398,7 @@ async function renderScores() {
     <p class="group-h">Favourite teams</p>
     <div class="group"><div class="set-row col"><input class="field-s sc-find" id="sc-find" type="search" placeholder="Find a team" aria-label="Find a team" autocomplete="off" spellcheck="false" enterkeyhint="search">
       <div class="chips sc-chips" id="sc-found" role="group" aria-label="Teams found" hidden></div><div class="chips sc-chips" id="sc-favs" role="group" aria-label="Favourite teams"></div></div>
-      <div class="set-row col" id="sc-pinrow" hidden><span><span class="set-label">Pinned in the strip</span><span class="hint">Two at most. They stay at the strip’s left in their own colour, and a score shows the moment it lands.</span></span>
+      <div class="set-row col" id="sc-pinrow" hidden><span><span class="set-label">Pinned in the strip</span><span class="hint">Two at most. On a day they play, they stay at the strip’s left in their own colour, and a score shows the moment it lands.</span></span>
         <div class="chips sc-chips" id="sc-pinsel" role="group" aria-label="Pinned teams"></div></div>
       ${scRow('favFirst', s.favFirst, 'Favourites first', 'Their games lead each league.')}</div>
     <p class="group-h">The strip</p>

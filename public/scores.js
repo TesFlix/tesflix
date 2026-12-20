@@ -15,12 +15,12 @@
 //
 // Pinned teams (two at most, Settings → Playback → Scores): a card each at the strip's left, in the team's own colour,
 // staying while the games move: its game's score and clock (and in football who has the ball, and with one pinned the
-// down), when it starts, how it ended, or that there is none today. A score is a moment (scoresview.js momentOf): the card
+// down), when it starts or how it ended. Only on a day the team plays: on any other, no card. A score is a moment (scoresview.js momentOf): the card
 // fills with the team's colour from its logo, the moment's name takes the clock's place (never over a number), and it all
 // drains back. With spoilers off, a game in play stays blurred and the moment says only "SCORE".
 import { $, esc, onPhone, onPhoneChange } from './util.js';
 import { api, clock, pref, session, sized } from './core.js';
-import { blurred, isFav, leagueAt, loser, momentOf, ordered, pageSteps, pagesOf, speedFor, stepOn } from './scoresview.js';
+import { blurred, isFav, leagueAt, loser, momentOf, ordered, pageSteps, pagesOf, playsToday, speedFor, stepOn } from './scoresview.js';
 
 const EVERY = 20e3, LIVE_EVERY = 10e3, IDLE_EVERY = 60e3, KEEP_FOR = 5 * 60e3, WAIT = 3000, PAGE_MS = 5000, SWIPE = 40;
 const motion = matchMedia('(prefers-reduced-motion: reduce)'), reduced = () => motion.matches;
@@ -36,7 +36,9 @@ const setting = () => (S.data && S.data.settings) || {};
 // A favourite team's game today (Only on game days): one being played, or one starting or ended today here.
 const favToday = () => ((S.data && S.data.fav) || []).some(g => g.state === 'in' || (g.start && new Date(g.start).toDateString() === new Date().toDateString()));
 const favLive = () => ((S.data && S.data.fav) || []).some(g => g.state === 'in');
-const pinsOnly = () => !!setting().pinsOnly && ((S.data && S.data.pins) || []).length > 0; // (none pinned: every game, as before)
+// The pinned teams shown: only those playing today (a card for a team with no game today says nothing worth its room).
+const pinsToday = () => ((S.data && S.data.on && S.data.pins) || []).filter(p => playsToday(p.game));
+const pinsOnly = () => !!setting().pinsOnly && pinsToday().length > 0; // (none playing today: every game, as before)
 /** Where the strip shows now: 'player', 'page' (the foot of the page, On pages too) or '' (nowhere). */
 function place() {
   const st = setting();
@@ -74,7 +76,7 @@ function sync() {
   if (asks && !S.timer) { if (!S.every) ask(); S.every = every; S.timer = setInterval(ask, every); }
   if (!asks && S.timer) { clearInterval(S.timer); S.timer = 0; S.every = 0; }
   if (S.data && Date.now() - S.at > KEEP_FOR) S.data = null; // (nothing new for a while: nothing shown rather than old scores)
-  const games = !!S.data && S.data.on && (S.data.leagues.length > 0 || (S.data.pins || []).length > 0);
+  const games = !!S.data && S.data.on && (S.data.leagues.length > 0 || pinsToday().length > 0);
   show(games ? place() : '');
 }
 async function ask() {
@@ -121,7 +123,7 @@ function pinHtml(p, st, one, only) {
   const c = /^[0-9a-f]{6}$/.test(p.color || '') ? `#${p.color}` : '#5a5a62';
   const ball = (t) => (g && g.poss && t && g.poss === t.id ? '<span class="sc-ball" aria-label="Has the ball"></span>' : '');
   const score = (t) => (g && g.state !== 'pre' && t ? `<span class="sc-s">${esc(t.score)}</span>` : '');
-  let say = 'No game today', live = false;
+  let say = '', live = false;
   if (g && g.state === 'in') { say = g.detail; live = true; }
   else if (g && g.state === 'pre') say = said(g);
   else if (g && g.state === 'post') { const a = numOf(me && me.score), b = numOf(op && op.score); say = a != null && b != null && a !== b ? `${a > b ? 'Won' : 'Lost'} · ${g.detail}` : g.detail; }
@@ -137,7 +139,7 @@ function pinHtml(p, st, one, only) {
 function drawPins() {
   const box = $('sc-pins'), d = S.data;
   if (!box) return;
-  const pins = (d && d.on && d.pins) || [], st = (d && d.settings) || {}, only = $('sc-strip').classList.contains('only');
+  const pins = pinsToday(), st = (d && d.settings) || {}, only = $('sc-strip').classList.contains('only');
   const sig = JSON.stringify([pins, st.spoilers, only, new Date().toDateString()]);
   if (sig === S.pinSig) return;
   S.pinSig = sig;

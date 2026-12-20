@@ -50,7 +50,11 @@ export const stepOn = (i, d, n) => (n > 0 ? (((i + d) % n) + n) % n : 0);
 export const speedFor = (width) => 0.06 * Math.max(320, Number(width) || 1920) / 1920;
 
 // ---- A pinned team's moments (public/scores.js plays them: the card floods with the team's colour) ----------------------
-const SPORT = { nfl: 'football', cfb: 'football', nhl: 'hockey', epl: 'soccer', mls: 'soccer', mlb: 'baseball', nba: 'basketball', cbb: 'basketball' };
+// (Volleyball as basketball: points too often for a moment each, a lead taken is one. Lacrosse's goals as hockey's.)
+const SPORT = { nfl: 'football', cfb: 'football', ufl: 'football', nhl: 'hockey', chock: 'hockey', pll: 'hockey', epl: 'soccer', mls: 'soccer', nwsl: 'soccer', ucl: 'soccer', uel: 'soccer', laliga: 'soccer', bund: 'soccer', seriea: 'soccer', ligue1: 'soccer', ligamx: 'soccer', wc: 'soccer',
+  mlb: 'baseball', cbase: 'baseball', nba: 'basketball', wnba: 'basketball', cbb: 'basketball', cbbw: 'basketball', cvb: 'basketball' };
+/** Does a pinned team play today (`game`: its card's)? Being played, or starting or ended today here. Only then is its card shown. */
+export const playsToday = (game, now = new Date()) => !!game && (game.state === 'in' || (!!game.start && new Date(game.start).toDateString() === now.toDateString()));
 const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n : null; };
 /** What a pinned team just did, from its card's game before and now: {text, big} or null. `me`: the team's id; `tdAt`: when
  *  it last scored a touchdown in this game (a 2 soon after is a conversion, not a safety); `hide`: spoilers kept out of

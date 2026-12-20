@@ -2279,6 +2279,12 @@ lines
     check(one.teams[0].color === 'c83803' && one.teams[1].color === '' && one.poss === '3' && one.down === '2nd & 7 at CHI 34' && one.last === 'Pass for 12 yards', 'scores: a team’s colour (only one that is a colour), who has the ball, the down and the last play');
     const kept = sc.clean({ teams: ['1', '2', '3'].map(id => ({ league: 'nfl', id, abbr: 'T' + id, name: 'Team ' + id, pin: true })) });
     check(kept.teams.map(t => t.pin).join() === 'true,true,false', 'scores: two teams pinned at most, the first two marked');
+    const day = new Date('2026-12-20T15:00:00');
+    check(sv.playsToday({ state: 'in', start: 0 }, day) && sv.playsToday({ state: 'pre', start: new Date('2026-12-20T19:00:00').getTime() }, day) && sv.playsToday({ state: 'post', start: new Date('2026-12-20T09:00:00').getTime() }, day)
+      && !sv.playsToday({ state: 'pre', start: new Date('2026-12-21T19:00:00').getTime() }, day) && !sv.playsToday({ state: 'post', start: new Date('2026-12-19T19:00:00').getTime() }, day) && !sv.playsToday(null, day),
+      'scores: a pinned team’s card only on a day it plays: being played, or starting or ended today; not for tomorrow’s game or yesterday’s, nor with none');
+    check(sc.LEAGUES.some(l => l.id === 'wnba' && l.path === 'basketball/wnba') && sv.momentOf('wnba', { id: 'g', state: 'in', teams: [{ id: '5', score: '80' }, { id: '6', score: '82' }] }, { id: 'g', state: 'in', teams: [{ id: '5', score: '84' }, { id: '6', score: '82' }] }, '5').text === 'LEAD',
+      'scores: the WNBA is offered, and plays as basketball');
     const opts = sc.clean({ gameDays: true, pinsOnly: 'yes', pages: 'playing' }), bad = sc.clean({ pages: 'sometimes' }, opts);
     check(sc.clean({}).gameDays === false && sc.clean({}).pinsOnly === false && sc.clean({}).pages === 'off' && opts.gameDays === true && opts.pinsOnly === false && opts.pages === 'playing' && bad.pages === 'playing',
       'scores: only on game days, pinned teams only and on pages too: off to start with; a value that isn’t one keeps what was there');
