@@ -170,12 +170,21 @@ export function pullRefresh() { if (mayPull(null)) refresh(0); }
 /** `redraw`: draws the page again (app.js route). */
 export function initPull(redraw) {
   run = redraw;
-  addEventListener('touchstart', (e) => { if (e.touches.length === 1) begin(e.touches[0].clientX, e.touches[0].clientY, e.target); else drag = null; }, { passive: true });
-  addEventListener('touchmove', (e) => { if (drag && e.touches.length === 1 && moved(e.touches[0].clientX, e.touches[0].clientY)) e.preventDefault(); }, { passive: false });
-  addEventListener('touchend', ended); addEventListener('touchcancel', ended);
+  // (The finger's moves are listened to, not passively, only while it may be pulling: every other touch scrolls without
+  // waiting on the page. A second finger ends a pull as letting go does.)
+  const onMove = (e) => { if (drag && e.touches.length === 1 && moved(e.touches[0].clientX, e.touches[0].clientY)) e.preventDefault(); else if (!drag) stopMoves(); };
+  const stopMoves = () => removeEventListener('touchmove', onMove, { passive: false });
+  addEventListener('touchstart', (e) => {
+    if (e.touches.length === 1) { begin(e.touches[0].clientX, e.touches[0].clientY, e.target); if (drag) addEventListener('touchmove', onMove, { passive: false }); return; }
+    if (drag && drag.on) ended(); else drag = null;
+    stopMoves();
+  }, { passive: true });
+  const touchEnd = () => { stopMoves(); ended(); };
+  addEventListener('touchend', touchEnd); addEventListener('touchcancel', touchEnd);
   // A mouse (a desktop browser, testing): the same with the button held.
   addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse' && e.button === 0) begin(e.clientX, e.clientY, e.target); });
-  addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' && drag && moved(e.clientX, e.clientY)) e.preventDefault(); });
+  addEventListener('pointermove', (e) => { if (e.pointerType !== 'mouse' || !drag) return; if (!e.buttons) { ended(); return; } if (moved(e.clientX, e.clientY)) e.preventDefault(); }); // (the button let go outside the window: ended as letting go)
   addEventListener('pointerup', (e) => { if (e.pointerType === 'mouse') ended(); });
+  addEventListener('pointercancel', (e) => { if (e.pointerType === 'mouse') ended(); });
   addEventListener('click', (e) => { if (swallow) { e.preventDefault(); e.stopPropagation(); } }, true);
 }

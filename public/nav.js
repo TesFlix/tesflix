@@ -119,6 +119,12 @@ export function initNav({ mode, back, player, page }) {
     if (m === 'off') return false;
     const at = document.activeElement;
     const onControl = at && at !== document.body && layer().contains(at);
+    // More like this open over the video (its button still chosen): B puts it away first, as the keyboard's Escape does
+    // (morelike.js), and the keys move about it rather than skipping the video under it.
+    if (m === 'player' && !onControl && document.querySelector('#p-moresheet:not([hidden])')) {
+      if (what === 'back') { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); return true; }
+      return move(what);
+    }
     if (m === 'player' && !onControl) {
       // Nothing chosen: the keys drive the video. Up or down brings the controls into reach.
       if (what === 'ok') return player.toggle(), true;

@@ -25,7 +25,7 @@ const fmt = (s) => {
   return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`;
 };
 /** Is this element on screen (not hidden, nor inside something hidden, nor not drawn)? Its controls being faded out still counts. */
-export const there = (el) => !!el && !el.closest('[hidden]') && getComputedStyle(el).display !== 'none';
+export const there = (el) => { if (!el || el.closest('[hidden]')) return false; const cs = getComputedStyle(el); return cs.display !== 'none' && cs.visibility !== 'hidden'; }; // (hidden by visibility too: a service's advertisement)
 const say = (d) => `${d > 0 ? '+' : '−'}${Math.abs(d)} s`;
 const replay = (el, cls) => { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); };
 

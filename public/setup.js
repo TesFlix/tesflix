@@ -318,7 +318,7 @@ export async function showLibraries(sk, onboarding) {
   const tile = src.kind === 'plex' ? ['plex', BRAND.plex] : src.kind === 'jellyfin' ? ['jf', BRAND.jellyfin] : ['iptv', BRAND.iptv];
   const icon = (t) => t === 'show' ? ICONS.show : t === 'music' ? MUSIC_ICON : ICONS.movie;
   view.innerHTML = `<div class="${onboarding ? 'setup libs-setup' : 'libs-page'}">
-    ${onboarding ? `<div class="ob-glow" aria-hidden="true"></div>${stepBar(2)}` : ''}
+    ${onboarding ? `<div class="ob-glow" aria-hidden="true"></div>${stepBar(2)}` : `<a class="set-back" href="#/settings/sources">${BACK_SVG}Sources</a>`}
     <div class="libs-head fade-in"><h1>Choose what to show</h1><p class="libs-src"><span class="ob-ico ${tile[0]} sm">${tile[1]}</span>${esc(sourceName(sk))}</p></div>
     <form class="lib-card glass fade-in" id="libs">
       ${r.libraries.map(l => `<label class="lib-row"><span class="lib-ico">${icon(l.type)}</span>

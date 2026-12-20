@@ -1967,7 +1967,8 @@ app.get('/api/src/:sk/item/:id', (req, res, next) => {
 });
 app.get('/api/src/:sk/next/:id', (req, res, next) => (WEB.has(req.params.sk) ? res.json({ next: null }) : next()));
 app.post('/api/src/:sk/progress', (req, res, next) => (WEB.has(req.params.sk) ? res.status(204).end() : next()));
-app.get('/api/src/:sk/item/:id', wrap(async (req, res) => res.json(await sources.item(sk(req), req.params.id, { maxHeight: LEVEL_OK(req.query.q), play: req.query.q !== undefined, at: Math.max(0, Number(req.query.at) || 0), maxKbps: limits(req).maxKbps, hevc: hevcOf(req.query.hevc), v: req.query.v })))); // (q: asked by the player, which needs what will play; at: what was on then, for a live channel with a guide)
+app.get('/api/src/:sk/item/:id', wrap(async (req, res) => res.json(await sources.item(sk(req), req.params.id, { maxHeight: settings.maxHeight && LEVEL_OK(req.query.q) ? Math.min(LEVEL_OK(req.query.q), settings.maxHeight) : LEVEL_OK(req.query.q), // (the version chosen within the owner's cap, as the stream is)
+    play: req.query.q !== undefined, at: Math.max(0, Number(req.query.at) || 0), maxKbps: limits(req).maxKbps, hevc: hevcOf(req.query.hevc), v: req.query.v })))); // (q: asked by the player, which needs what will play; at: what was on then, for a live channel with a guide)
 // Look up YouTube videos ahead of a tap (the top of a feed, a card being touched).
 app.post('/api/yt/warm', (req, res) => { const b = req.body || {}; youtube.warm((Array.isArray(b.ids) ? b.ids : []).slice(0, 4).map(String), LEVEL_OK(b.q)); res.status(204).end(); });
 app.get('/api/src/:sk/music/:key', wrap(async (req, res) => res.json(await sources.musicHome(sk(req), req.params.key))));
@@ -2110,7 +2111,7 @@ app.get('/api/diag/log', (req, res) => {
 });
 app.get('/api/diag', wrap(async (req, res) => res.json({
   version: `${VERSION} (${BUILD})`, node: process.version, ffmpeg: await ffmpegVersion(), cardArt: cardart.recent(), cardMade: cardart.recentMade(),
-  encoder: settings.encoder, maxHeight: settings.maxHeight, maxKbps: settings.maxKbps,
+  encoder: settings.encoder, ...(({ maxHeight, maxKbps }) => ({ maxHeight, maxKbps }))(limitsFor(1080, settings)), // (what a 1080p screen is sent: the caps, or their defaults when unset)
   maxStreams: Number.isFinite(settings.maxStreams) ? settings.maxStreams : 0, friendStreams: Number.isFinite(settings.friendStreams) ? settings.friendStreams : 0, activeStreams: active, ytdlp: await youtube.ytdlpVersion(), // (streams: 0 is no limit)
   ytdlpUpdate: youtube.updateInfo(), update: update.info(), configWritable: configWritable(), publicUrl: settings.publicUrl, notify: notify.enabled(), notifyService: notify.service(), notifyEvents: notify.enabled() ? notify.events().map(k => notify.KINDS[k].label) : [], https: req.secure, host: req.get('host'),
   // Which user the server runs as (the container drops from root to PUID:PGID; see docker-entrypoint.sh).

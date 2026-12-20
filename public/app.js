@@ -858,7 +858,7 @@ $('search-drop').addEventListener('click', (e) => {
   closeDrop(); $('search').blur();
   // What is opened from the list under the box has the search's results page behind it: closing it, or Back, comes to
   // those results (kept as they were: library.js showSearch) rather than to the page the search was typed over.
-  if (q.length < 2 || !href.startsWith('#/') || href.startsWith('#/search/') || routeNow().startsWith('#/search/') || only === 'netflix' || only === 'appletv') return;
+  if (q.length < 2 || !href.startsWith('#/') || href.startsWith('#/search/') || routeNow().startsWith('#/search/') || only === 'netflix' || only === 'appletv' || a.closest('[data-gkind]')) return; // (a game starts where it is: nothing navigates under it)
   e.preventDefault();
   goTo(`#/search/${only ? `@${only}/` : ''}${enc(q)}`);
   setTimeout(() => goTo(href), 0); // (after the results page has been arrived at: it is the page behind)

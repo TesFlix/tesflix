@@ -356,7 +356,7 @@ export async function showSettings(section = 'sources', arg) {
   }
   if (section === 'people') renderPeople();
   if (section === 'scores') renderScores();
-  if (section === 'sublang') view.querySelectorAll('.lang-row').forEach(b => b.addEventListener('click', () => { pref.set('subLang', b.dataset.lang); goTo('#/settings/playback', true); }));
+  if (section === 'sublang') view.querySelectorAll('.lang-row').forEach(b => b.addEventListener('click', () => { pref.set('subLang', b.dataset.lang); if (history.length > 1) history.back(); else goTo('#/settings/playback', true); })); // (back to Playback, not a second Playback on top of it)
   if ($('fs-set')) { $('fs-set').onclick = goFullscreen; renderFs(); }
   if (section === 'display') wireThisScreen();
   if (section === 'devices') {
@@ -622,7 +622,7 @@ function wireSettings() {
     const v = serviceOf(b.dataset.renew);
     if (v.add.go) return goTo(v.add.go);
     await api(v.add.post, { body: v.add.body || {} }).catch(err => toast(err.message));
-    forgetHome(); await reloadSession(); showSettings('sources');
+    forgetHome(); await reloadSession(); goTo(v.signin || '#/settings/sources'); // (YouTube, Twitch: added again, then its own sign-in)
   }; });
   view.querySelectorAll('[data-news]').forEach(b => { b.onclick = () => openNews(b.dataset.news); });
   if ($('tour-row')) $('tour-row').onclick = () => openTour();

@@ -65,12 +65,13 @@ const fade = (el) => { if (!el) return; el.classList.remove('nfp-in'); void el.o
 // The eye on a password box (the app's line icons): open to show what is typed, struck through to hide it again.
 const EYE = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"></path><circle cx="12" cy="12" r="2.8"></circle></svg>';
 const EYE_OFF = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"></path><circle cx="12" cy="12" r="2.8"></circle><path d="M4 4l16 16"></path></svg>';
-// The service's own words on a step: its errors always; other lines only where the step needs them (a code: where it was
-// sent; a choice with no box: what is being chosen), and then its first. What the account is, or who owns the service, is left out.
+// The service's own words on a step: its errors always; its other lines only on a step that isn't the email or password
+// (a code: where it was sent; a choice: what is being chosen), two at most. Under an email or a password box they say what
+// the account is or who owns the service, and are left out.
 const quiet = (form) => {
   const all = (Array.isArray(form.notes) ? form.notes : []).map(lineOf).filter(Boolean), fields = form.fields || [];
-  const need = !fields.length || fields.some(f => f.kind === 'code');
-  return [...all.filter(x => x.error), ...(need ? all.filter(x => !x.error).slice(0, 1) : [])];
+  const need = !fields.some(f => f.kind === 'email' || f.kind === 'password');
+  return [...all.filter(x => x.error), ...(need ? all.filter(x => !x.error).slice(0, 2) : [])];
 };
 const lineOf = (x) => (typeof x === 'string' ? { text: x, error: false, near: 0 } : x && typeof x === 'object' && x.text ? x : null);
 let forms = 0;

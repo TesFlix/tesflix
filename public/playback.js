@@ -467,6 +467,7 @@ export async function openPlayer(sk, id, here = false, opened = false) {
     if (e.detail.state === 'error') failed(e.detail.error);
     else $('perror').hidden = true;
     if (e.detail.state === 'paused') report('paused');
+    if (e.detail.state === 'playing' && inBrowser(sk) && current && !current.svcCc && !current.ccAsking) loadSvcCc(); // (its audio languages known, so Audio shows where there is a choice)
     if (e.detail.state === 'paused' && inBrowser(sk)) api(`${svcApi(sk)}/control`, { body: { play: false, id } }).catch(() => {}); // (Netflix itself waits; Play asks for the film again from there)
     renderTime();
   });
@@ -1116,11 +1117,12 @@ export function setVersion(v) {
   pickVersionAgain();
 }
 async function pickVersionAgain() {
-  const was = current, sub = current.sub;
+  const was = current, sub = current.sub, audio = current.audio, at = current.versionAt;
   const meta = await api(itemUrl()).catch(err => ({ error: err.message }));
   if (current !== was || !player) return;
   if (meta.error) { toast(meta.error); return; }
   takeTracks(meta);
+  if (current.versionAt === at && audio != null && current.tracks.audio.some(a => a.id === audio)) current.audio = audio; // (the same file: the person's audio kept)
   if (sub != null && !current.tracks.subs.some(x => String(x.id) === String(sub))) selectSub(null); // (that file has no such track)
   subsAgain(); // (another file: its own tracks)
   current.stalls = [];
@@ -1145,7 +1147,7 @@ function loadSvcCc() {
   const want = current;
   if (want.ccAsking) return;
   want.ccAsking = true;
-  const done = (c) => { want.ccAsking = false; if (current !== want) return; current.svcCc = c; current.ccAt = Date.now(); renderLabels(); if (!$('p-menu').hidden && /^(cc|au)$/.test($('p-menu').dataset.kind)) openMenu($('p-menu').dataset.kind); };
+  const done = (c) => { want.ccAsking = false; if (current !== want) return; current.svcCc = c; current.ccAt = Date.now(); renderLabels(); renderLive(); if (!$('p-menu').hidden && /^(cc|au)$/.test($('p-menu').dataset.kind)) openMenu($('p-menu').dataset.kind); };
   api(`${svcApi(want.sk)}/subs?id=${enc(want.id)}`, { timeout: 45000 }).then(done, (err) => done({ subs: [], audio: [], off: true, error: err.message }));
 }
 async function chooseSvcCc(kind, track) {
@@ -1650,7 +1652,7 @@ export function wirePlayer() {
   pl.addEventListener('pointerdown', (e) => {
     sw = null;
     if (!current || !player || current.mini || !e.isPrimary) return;
-    if (e.target.closest('button, input, a, .menu, .vbright, .seek-wrap, .p-tools, .transport, .perror, .p-upnext, .sc-strip')) return;
+    if (e.target.closest('button, input, a, .menu, .vbright, .seek-wrap, .p-tools, .transport, .perror, .p-upnext, .sc-strip, .ms')) return; // (.ms: More like this, which a swipe down puts away)
     if (onPhone() && e.target.closest('.p-under')) return; // (an upright phone's controls and episodes scroll under the picture: a drag there is theirs)
     sw = { id: e.pointerId, x: e.clientX, y: e.clientY, on: false, dy: 0 };
   });
