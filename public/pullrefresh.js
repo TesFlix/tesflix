@@ -2,6 +2,9 @@
 // under the top bar, turning as it comes (a turn and a half by the point that refreshes). There it fills white with a small
 // bloom; let go and the page goes back up while the button settles under the bar and spins until the page has been drawn
 // again, then shrinks away as it came. Let go before that point and it all goes back the way it came.
+// A billboard's picture at the very top of the page (Home's, a service's: billboard.js) grows from its bottom edge as the
+// page comes down, so it fills what the pull opens above it: no band of the backdrop, no hard edge. Nothing is selected
+// while a mouse pulls.
 // The page is drawn again by the router (app.js route) with core.js's refreshing() on: what it asks for passes over what the
 // server and the page keep of each service's pages, so the service itself is asked again. A controller's Up at the very top
 // of a page does the same (nav.js), without the pull.
@@ -18,6 +21,7 @@ const NOT = /^(settings|play|multi|add|who|yt-signin|twitch-signin|stremio-signi
 const OVER = '.pin-sheet, #sheet:not([hidden]), #p-menu:not([hidden]), #np:not([hidden]), #player:not([hidden]), #tapgate:not([hidden])';
 
 let run = null, el = null, turn = null, busy = false, drag = null, pulled = 0, angle = 0, spinning = 0, swallow = false;
+let stretch = null, grows = false; // {art, h}: the billboard's picture at the top of the page, while pulled (grows: there was one)
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const view = () => $('view');
 const barEnd = () => { const b = $('bar'); return b && !b.hidden ? Math.max(0, b.getBoundingClientRect().bottom) : 0; };
@@ -61,10 +65,27 @@ function place(top, grow, seen, ready) {
     if (ready && !calm()) el.querySelector('.ptr-d').animate([{ transform: 'scale(1)' }, { transform: 'scale(1.08)' }, { transform: 'scale(1)' }], { duration: 200, easing: 'ease-out' });
   }
 }
+// The billboard's picture at the very top of the page, if there is one (its box from the top of the screen down, with the
+// page `down` pulled).
+function stretchOf(down = 0) {
+  const art = view() && view().querySelector('.bb > .bb-art');
+  if (!art) return null;
+  const r = art.getBoundingClientRect();
+  if (r.top - down > 1 || r.height <= 0) return null;
+  art.parentElement.classList.add('ptr-grow');
+  return { art, h: r.height };
+}
+// The page `p` down, and the billboard's picture grown from its bottom edge by as much, its top staying at the screen's.
+// (The page drawn again while it goes back up: its new picture grows the same way, from where it is.)
+function lower(p) {
+  const v = view(); if (v) v.style.transform = p > 0 ? `translateY(${p.toFixed(1)}px)` : '';
+  if (grows && !(stretch && stretch.art.isConnected)) stretch = stretchOf(p);
+  if (stretch) stretch.art.style.transform = p > 0 ? `scale(${((stretch.h + p) / stretch.h).toFixed(4)})` : '';
+}
 // The page and the button at `p` pulled.
 function pull(p) {
   pulled = p;
-  const v = view(); if (v) v.style.transform = p > 0 ? `translateY(${p.toFixed(1)}px)` : '';
+  lower(p);
   const k = Math.min(1, p / AT), soft = Math.min(1, k / 0.35);
   angle = (p / AT) * TURNS * 360;
   place(topAt(p), 0.5 + 0.5 * soft, soft, p >= AT);
@@ -90,6 +111,8 @@ function moved(x, y) {
     if (dy <= 0 || dy < Math.abs(dx) * 1.2 || scrollY > 0) { drag = null; return false; } // (sideways along a row, or up: not a pull)
     drag.on = true; drag.y = y; make();
     const v = view(); if (v) v.style.transition = 'none';
+    stretch = stretchOf(); grows = !!stretch;
+    document.documentElement.classList.add('ptr-pull'); const sel = getSelection(); if (sel) sel.removeAllRanges(); // (a mouse's drag selects nothing)
   }
   pull(Math.min(MOST, Math.max(0, y - drag.y) * GIVE));
   return true;
@@ -108,6 +131,9 @@ async function back() {
 }
 function end() {
   const v = view(); if (v) { v.style.transform = ''; v.style.transition = ''; }
+  if (stretch) { stretch.art.style.transform = ''; stretch.art.parentElement.classList.remove('ptr-grow'); }
+  stretch = null; grows = false;
+  document.documentElement.classList.remove('ptr-pull');
   if (el) { el.hidden = true; el.classList.remove('ready'); }
   pulled = 0; busy = false; cancelAnimationFrame(spinning); spinning = 0;
 }
@@ -124,7 +150,7 @@ async function refresh(from) {
   spin();
   const up = tween(BACK, (e) => {
     pulled = from * (1 - e);
-    const v = view(); if (v) v.style.transform = pulled > 0 ? `translateY(${pulled.toFixed(1)}px)` : '';
+    lower(pulled);
     el.hidden = false; el.style.transform = `translateY(${(top0 + (restTop() - top0) * e).toFixed(1)}px)`;
     if (from <= 0) { el.style.opacity = e.toFixed(3); el.firstElementChild.style.transform = `scale(${(0.5 + 0.5 * e).toFixed(3)})`; }
   });

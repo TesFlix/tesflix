@@ -2498,6 +2498,9 @@ body.flat .glass-btn.bt-white { background-color: var(--fg) !important; }
 .ptr.ready .ptr-d { background: var(--fg); color: var(--bg); border-color: var(--fg); }
 .ptr-i { display: block; width: 26px; height: 26px; }
 .ptr-i svg { display: block; }
+.bb.ptr-grow { overflow-x: clip; } /* (the picture grown wider than the screen while pulled: no sideways scrolling for it) */
+.bb.ptr-grow > .bb-art { transform-origin: 50% 100%; will-change: transform; }
+html.ptr-pull body { -webkit-user-select: none; user-select: none; }
 @media (prefers-reduced-motion: reduce) { .ptr-d { transition: none; } }
 
 /* ===== bt- morph cue: copy from here ===================================== */
