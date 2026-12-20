@@ -398,6 +398,8 @@ async function renderScores() {
     <p class="group-h">Favourite teams</p>
     <div class="group"><div class="set-row col"><input class="field-s sc-find" id="sc-find" type="search" placeholder="Find a team" aria-label="Find a team" autocomplete="off" spellcheck="false" enterkeyhint="search">
       <div class="chips sc-chips" id="sc-found" role="group" aria-label="Teams found" hidden></div><div class="chips sc-chips" id="sc-favs" role="group" aria-label="Favourite teams"></div></div>
+      <div class="set-row col" id="sc-pinrow" hidden><span><span class="set-label">Pinned in the strip</span><span class="hint">Two at most. They stay at the strip’s left in their own colour, and a score shows the moment it lands.</span></span>
+        <div class="chips sc-chips" id="sc-pinsel" role="group" aria-label="Pinned teams"></div></div>
       ${scRow('favFirst', s.favFirst, 'Favourites first', 'Their games lead each league.')}</div>
     <p class="group-h">The strip</p>
     <div class="group"><div class="set-row"><span><span class="set-label">Movement</span><span class="hint">Scrolling can be dragged; it waits a few seconds after you let go.</span></span>
@@ -460,6 +462,13 @@ async function renderScores() {
     save({ teams: [...scSet.teams, { league: t.league, id: t.id, abbr: t.abbr, name: t.name }] });
     drawFavs();
   });
+  $('sc-pinsel').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-pin]'); if (!b) return;
+    const k = b.dataset.pin, t = scSet.teams.find(x => `${x.league}|${x.id}` === k); if (!t) return;
+    if (!t.pin && scSet.teams.filter(x => x.pin).length >= 2) { toast('Two teams at most. Unpin one first.'); return; }
+    save({ teams: scSet.teams.map(x => (`${x.league}|${x.id}` === k ? { ...x, pin: !x.pin } : x)) });
+    drawFavs();
+  });
   $('sc-favs').addEventListener('click', (e) => {
     const b = e.target.closest('[data-rm]'); if (!b) return;
     save({ teams: scSet.teams.filter(t => `${t.league}|${t.id}` !== b.dataset.rm) });
@@ -475,6 +484,13 @@ async function drawFavs() {
   box.innerHTML = scSet.teams.map(t => { const full = (lists.get(t.league) || []).find(x => x.id === t.id);
     return `<button type="button" class="chip on" data-rm="${esc(`${t.league}|${t.id}`)}" aria-label="Remove ${esc(t.name)}">${scLogo(full && full.logo)}${esc(t.abbr)} · ${esc(scName(t.league))}<span class="sc-x" aria-hidden="true">✕</span></button>`; }).join('');
   box.hidden = !scSet.teams.length;
+  // Which of them are pinned in the strip: a chip each, on when pinned.
+  const row = $('sc-pinrow'), sel = $('sc-pinsel');
+  if (row && sel) {
+    row.hidden = !scSet.teams.length;
+    sel.innerHTML = scSet.teams.map(t => { const full = (lists.get(t.league) || []).find(x => x.id === t.id);
+      return `<button type="button" class="chip${t.pin ? ' on' : ''}" data-pin="${esc(`${t.league}|${t.id}`)}" aria-pressed="${!!t.pin}">${scLogo(full && full.logo)}${esc(t.abbr)}</button>`; }).join('');
+  }
 }
 
 // ---- Settings → Display: this screen's name, and which main screen it follows -------------------------------------

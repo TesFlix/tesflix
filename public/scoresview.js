@@ -48,3 +48,34 @@ export const pageSteps = (counts) => (counts || []).flatMap(c => Array.from({ le
 export const stepOn = (i, d, n) => (n > 0 ? (((i + d) % n) + n) % n : 0);
 /** How fast the strip moves, px a millisecond: about 60 px a second on a screen 1920 wide, in step with its width. */
 export const speedFor = (width) => 0.06 * Math.max(320, Number(width) || 1920) / 1920;
+
+// ---- A pinned team's moments (public/scores.js plays them: the card floods with the team's colour) ----------------------
+const SPORT = { nfl: 'football', cfb: 'football', nhl: 'hockey', epl: 'soccer', mls: 'soccer', mlb: 'baseball', nba: 'basketball', cbb: 'basketball' };
+const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n : null; };
+/** What a pinned team just did, from its card's game before and now: {text, big} or null. `me`: the team's id; `tdAt`: when
+ *  it last scored a touchdown in this game (a 2 soon after is a conversion, not a safety); `hide`: spoilers kept out of
+ *  sight, so only that something happened ("SCORE"), never what. Football: TOUCHDOWN, FIELD GOAL, SAFETY, TWO-POINT, EXTRA
+ *  POINT; hockey and soccer: GOAL; baseball: HOME RUN (when the last play says so), RUN, 2 RUNS; basketball: LEAD when it
+ *  goes ahead (a basket alone is too often for a moment); and at the end, WIN or FINAL. */
+export function momentOf(league, before, after, me, { tdAt = 0, now = Date.now(), hide = false } = {}) {
+  if (!before || !after || before.id !== after.id) return null;
+  const side = (g) => { const t = (g.teams || []).find(x => String(x.id) === String(me)), o = (g.teams || []).find(x => String(x.id) !== String(me)); return t && o ? [num(t.score), num(o.score)] : null; };
+  const was = side(before), is = side(after);
+  if (!was || !is || is[0] == null || is[1] == null) return null;
+  if (before.state === 'in' && after.state === 'post') return is[0] > is[1] ? { text: 'WIN', big: true } : { text: 'FINAL', big: false };
+  if (before.state !== 'in' || after.state !== 'in' || was[0] == null || was[1] == null) return null; // (a game just starting: no moment)
+  const d = is[0] - was[0], sport = SPORT[league] || '';
+  if (sport === 'basketball') return was[0] <= was[1] && is[0] > is[1] ? { text: hide ? 'SCORE' : 'LEAD', big: false } : null;
+  if (d <= 0) return null;
+  const say = (text, big) => ({ text: hide ? 'SCORE' : text, big });
+  if (sport === 'football') {
+    if (d >= 6) return say('TOUCHDOWN', true);
+    if (d === 3) return say('FIELD GOAL', false);
+    if (d === 2) return say(tdAt && now - tdAt < 5 * 60e3 ? 'TWO-POINT' : 'SAFETY', false);
+    if (d === 1) return say('EXTRA POINT', false);
+    return null;
+  }
+  if (sport === 'hockey' || sport === 'soccer') return say('GOAL', true);
+  if (sport === 'baseball') return /home run|homers?\b|homered|grand slam/i.test(String(after.last || '')) ? say('HOME RUN', true) : say(d === 1 ? 'RUN' : `${d} RUNS`, false);
+  return say('SCORE', false);
+}

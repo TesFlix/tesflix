@@ -937,6 +937,24 @@ body.flat .mv-layer.dragging ~ .mv-bin.hot { background-color: var(--danger) !im
 .sc-st { color: var(--fg-2); font-size: .86em; }
 .sc-st.live { color: #FF6166; font-weight: 650; }
 .sc-g.hide .sc-s { filter: blur(.35em); } /* (spoilers off: a game still being played) */
+/* Pinned teams (public/scores.js): a card each at the strip's left, in the team's colour, while the games move. */
+.sc-pins { flex: none; display: flex; align-items: stretch; background: #1d1d20; border-right: 1px solid rgba(255,255,255,.16); position: relative; z-index: 1; }
+.sc-pin { position: relative; display: flex; align-items: center; gap: .45em; padding: 0 .9em 0 1.1em; border-right: 1px solid rgba(255,255,255,.08); overflow: hidden; white-space: nowrap; }
+.sc-pin:last-child { border-right: 0; }
+.sc-pin::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--c); z-index: 2; }
+.sc-pin > :not(.sc-flood) { position: relative; z-index: 1; }
+.sc-pin .sc-s { min-width: 1.1em; text-align: right; }
+.sc-pins.many .sc-op > span { display: none; } /* (two pinned: the other team by its logo alone) */
+.sc-pin.hide .sc-s { filter: blur(.35em); }
+.sc-ball { width: .5em; height: .5em; border-radius: 50%; background: #FFD60A; margin-left: -.2em; flex: none; }
+.sc-slot { display: inline-grid; align-items: center; height: 1.6em; }
+.sc-slot > * { grid-area: 1 / 1; white-space: nowrap; }
+.sc-pin .sc-st { font-size: .8em; }
+.sc-what { opacity: 0; display: flex; align-items: center; justify-content: center; height: 1.6em; padding: 0 .75em; border-radius: .8em; background: var(--c); color: #fff; font-weight: 900; font-size: .7em; letter-spacing: .08em; transform-origin: 0% 50%; }
+.sc-down { font-size: .74em; color: var(--fg-2); font-weight: 600; }
+.sc-flood { position: absolute; top: 50%; width: 3em; height: 3em; margin: -1.5em 0 0 -1.5em; border-radius: 50%; background: var(--c); transform: scale(0); pointer-events: none; z-index: 0; }
+.sc-pin.lit, .sc-pin.lit .sc-st, .sc-pin.lit .sc-down, .sc-pin.lit .sc-t.lose { color: #fff; }
+.sc-pin.lit .sc-what { background: #fff; color: var(--c); }
 @media (prefers-reduced-motion: reduce) { #player:not(.multi) > .screen { transition: none; } #player:not(.multi) > .controls { transition: opacity .25s; } .sc-page.sc-in { animation: none; } }
 @media (max-width: 640px) { #sc-strip, #p-sc { display: none !important; } } /* (never on an upright phone: public/scores.js) */
 .dim { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; z-index: 3; }

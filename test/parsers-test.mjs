@@ -2272,6 +2272,25 @@ lines
     null, 'nope', { id: '../x', competitions: [] },
   ] };
   const b = sc.parseBoard(board, NFL);
+  {
+    // Pinned teams (two at most), a team's colour, who has the ball and the down; a pinned team's game; its moments.
+    const one = sc.parseBoard({ events: [{ id: '700', date: '2026-12-20T18:00Z', competitions: [{ status: { type: { state: 'in', shortDetail: 'Q3 4:12' } }, situation: { possession: '3', shortDownDistanceText: '2nd & 7 at CHI 34', lastPlay: { text: 'Pass for 12 yards' } },
+      competitors: [{ homeAway: 'away', score: '17', team: team('3', 'CHI', 'Chicago Bears', { color: 'C83803' }) }, { homeAway: 'home', score: '14', team: team('9', 'GB', 'Green Bay', { color: 'nothex' }) }] }] }] }, NFL).games[0];
+    check(one.teams[0].color === 'c83803' && one.teams[1].color === '' && one.poss === '3' && one.down === '2nd & 7 at CHI 34' && one.last === 'Pass for 12 yards', 'scores: a team’s colour (only one that is a colour), who has the ball, the down and the last play');
+    const kept = sc.clean({ teams: ['1', '2', '3'].map(id => ({ league: 'nfl', id, abbr: 'T' + id, name: 'Team ' + id, pin: true })) });
+    check(kept.teams.map(t => t.pin).join() === 'true,true,false', 'scores: two teams pinned at most, the first two marked');
+    const g = (id, state, start, a = '1') => ({ id, state, start, teams: [{ id: a }, { id: '99' }] });
+    check(sc.pinGame([g('p', 'post', 1), g('n', 'pre', 9), g('l', 'in', 5)], '1').id === 'l' && sc.pinGame([g('p', 'post', 1), g('n2', 'pre', 9), g('n1', 'pre', 7)], '1').id === 'n1'
+      && sc.pinGame([g('a', 'post', 1), g('b', 'post', 3)], '1').id === 'b' && sc.pinGame([g('x', 'in', 1, '5')], '1') === null, 'scores: a pinned team’s game is the one being played, else the next, else the last; none when it has none');
+    const at = (state, a, b2, last = '') => ({ id: 'G', state, last, teams: [{ id: '3', score: String(a) }, { id: '9', score: String(b2) }] });
+    const m = (lg, b1, a1, o = {}) => { const r = sv.momentOf(lg, b1, a1, '3', o); return r ? `${r.text}${r.big ? '!' : ''}` : '-'; };
+    check([m('nfl', at('in', 17, 14), at('in', 23, 14)), m('nfl', at('in', 23, 14), at('in', 24, 14)), m('nfl', at('in', 23, 14), at('in', 26, 14)), m('nfl', at('in', 24, 14), at('in', 26, 14), { tdAt: Date.now() - 60e3 }), m('nfl', at('in', 24, 14), at('in', 26, 14))].join() === 'TOUCHDOWN!,EXTRA POINT,FIELD GOAL,TWO-POINT,SAFETY',
+      'scores: football’s moments: a touchdown, an extra point, a field goal, a two-point conversion soon after a touchdown, a safety');
+    check([m('nhl', at('in', 1, 1), at('in', 2, 1)), m('epl', at('in', 0, 0), at('in', 1, 0)), m('mlb', at('in', 1, 1), at('in', 2, 1, 'Smith homers to left')), m('mlb', at('in', 1, 1), at('in', 3, 1)), m('nba', at('in', 88, 90), at('in', 92, 90)), m('nba', at('in', 92, 90), at('in', 94, 90))].join() === 'GOAL!,GOAL!,HOME RUN!,2 RUNS,LEAD,-',
+      'scores: a goal, a home run, runs, and a lead taken in basketball (a basket alone is no moment)');
+    check([m('nfl', at('in', 24, 14), at('post', 24, 14)), m('nfl', at('in', 10, 14), at('post', 10, 14)), m('nhl', at('in', 1, 1), at('in', 2, 1), { hide: true }), m('nfl', at('in', 17, 14), at('in', 17, 21)), m('nfl', at('pre', 0, 0), at('in', 7, 0))].join() === 'WIN!,FINAL,SCORE!,-,-',
+      'scores: a win or the final at the end; with spoilers kept out of sight only that it scored; nothing for the other team’s score or a game just starting');
+  }
   check(b.id === 'nfl' && b.name === 'NFL' && b.logo === 'https://a.espncdn.com/i/teamlogos/leagues/500-dark/nfl.png', 'scores: a league is our own id and name, with the logo drawn for dark backgrounds');
   check(b.games.map(g => `${g.id}:${g.state}`).join() === '401:post,402:in,403:pre,406:post', `scores: final, in-progress and upcoming games kept; the same game twice, an unknown state, one team and nonsense left out (${b.games.map(g => g.id).join()})`);
   check(b.games[0].teams.map(t => `${t.abbr} ${t.score}`).join(' @ ') === 'MIN 10 @ NE 9' && b.games[0].detail === 'Final' && b.games[0].start === Date.parse('2026-12-14T18:00Z'), 'scores: the away team first, each with its score; the status line and start time');
@@ -2288,7 +2307,7 @@ lines
   const d = sc.clean({});
   check(d.on === false && d.leagues.join() === 'nfl,nba,nhl' && d.move === 'scroll' && d.spoilers === true && d.favFirst === true && d.teams.length === 0, 'scores settings: off until turned on; three leagues to start with, scrolling, spoilers shown');
   const c = sc.clean({ on: 'yes', leagues: ['mls', 'xfl', 'nfl', 'nfl', 7], move: 'sideways', spoilers: false, teams: [{ league: 'nfl', id: '16', abbr: 'MIN', name: 'Minnesota Vikings', extra: 1 }, { league: 'nfl', id: '16', abbr: 'MIN' }, { league: 'xfl', id: '1' }, { league: 'nba', id: '../1' }, 'x'] }, { ...sc.DEFAULTS, on: true });
-  check(c.on === true && c.leagues.join() === 'nfl,mls' && c.move === 'scroll' && c.spoilers === false && JSON.stringify(c.teams) === '[{"league":"nfl","id":"16","abbr":"MIN","name":"Minnesota Vikings"}]',
+  check(c.on === true && c.leagues.join() === 'nfl,mls' && c.move === 'scroll' && c.spoilers === false && JSON.stringify(c.teams) === '[{"league":"nfl","id":"16","abbr":"MIN","name":"Minnesota Vikings","pin":false}]',
     `scores settings: only known leagues (in the strip’s order) and well-formed teams, each once; a field that isn’t right keeps what was there (${JSON.stringify(c)})`);
   check(sc.clean({ teams: Array.from({ length: 50 }, (_, i) => ({ league: 'nba', id: String(i), abbr: 'X' })) }).teams.length === 30 && sc.clean({ move: 'page' }).move === 'page', 'scores settings: thirty favourite teams at most; the page movement');
   // What the strip works out.
