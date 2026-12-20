@@ -105,8 +105,10 @@ RUN npm test
 
 FROM base AS app
 ARG GIT_SHA=dev
+# The branch the image is built from: `dev` for the :dev image (dev mode's trials on by default: lib/stage.js), else release.
+ARG TESFLIX_CHANNEL=release
 # TESCAST_BUILD as well: a server from before the rename (0.4) reads it from the newest image to tell of an update.
-ENV NODE_ENV=production PORT=8080 CONFIG_DIR=/config TESFLIX_BUILD=$GIT_SHA TESCAST_BUILD=$GIT_SHA
+ENV NODE_ENV=production PORT=8080 CONFIG_DIR=/config TESFLIX_BUILD=$GIT_SHA TESCAST_BUILD=$GIT_SHA TESFLIX_CHANNEL=$TESFLIX_CHANNEL
 EXPOSE 8080
 VOLUME /config
 HEALTHCHECK --interval=60s --timeout=5s CMD node -e "fetch('http://127.0.0.1:'+process.env.PORT+'/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"

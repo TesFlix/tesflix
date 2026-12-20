@@ -269,7 +269,8 @@ export function chrome(show, active) {
     if (list.length === 1) tabs.push(`<a href="${list[0].href}" class="${on ? 'on' : ''}"${cur(on)}>${icon}<span class="dl">${KIND_NAME[kind]}</span></a>`);
     else tabs.push(`<a href="${leadApp(list, kind).href}" data-kind="${kind}" class="${on ? 'on' : ''}${shelfKind === kind ? ' shelf-open' : ''}"${cur(on)} aria-haspopup="true" aria-expanded="${shelfKind === kind}">${icon}<span class="dl">${KIND_NAME[kind]}</span><span class="dock-up">${UP_SVG}</span></a>`);
   }
-  if (!isFriend() || session.xbox || session.gfn || session.psn) tabs.push(`<a href="#/games" class="${active === 'games' ? 'on' : ''}"${cur(active === 'games')}>${ICONS.games}<span class="dl">Games</span></a>`); // a friend has Games once they've signed in to a cloud game service of their own
+  if (!isFriend() || session.xbox || session.gfn || session.psn) tabs.push(`<a href="#/games" class="${active === 'games' ? 'on' : ''}"${cur(active === 'games')}>${ICONS.games}<span class="dl">Games</span></a>`); // a friend has Games once they've signed in to
+  if (session.browser) tabs.push(`<a href="/dev/browse">${ICONS.globe}<span class="dl">Browser</span></a>`); // (the browser on the server: a page of its own, its ✕ back here) a cloud game service of their own
   if (pinned.length) tabs.push('<span class="dock-sep"></span>', ...pinned.map(a => `<a href="${a.href}" class="dock-pin${a === now ? ' on' : ''}" data-app="${esc(a.id)}" draggable="false" aria-label="${esc(a.name)}, pinned"${cur(a === now)}>${a.icon}<span class="pin-name${isMark(a.icon) ? ' sr-only' : ''}">${esc(a.name)}</span></a>`));
   // Two or three pins: a phone's bar has "Pinned" in their place, which raises them (the fan); wider screens never show it.
   if (pinned.length > 1) tabs.push(`<button class="dock-fan${nowPinned ? ' on' : ''}" type="button" aria-haspopup="menu" aria-controls="fan" aria-expanded="${fanOpen}">${PINNED_ICON}<span class="dl">Pinned</span></button>`);

@@ -62,6 +62,9 @@ function switchTo(v) {
   setTimeout(connect, 150);
 }
 $('via').addEventListener('click', () => switchTo(via === 'ws' ? 'webrtc' : 'ws'));
+// The figures and the way it is carried, for testing (?debug=1); ✕ back to TesFlix, where it was opened from.
+if (q.get('debug') === '1') { $('stats').hidden = false; $('via').hidden = false; }
+$('close').addEventListener('click', () => { let ours = false; try { ours = !!document.referrer && new URL(document.referrer).origin === location.origin; } catch {} if (ours && history.length > 1) history.back(); else location.href = '/'; });
 
 function onText(data) {
   let m; try { m = JSON.parse(data); } catch { return; }

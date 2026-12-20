@@ -872,6 +872,7 @@ app.get('/api/session', wrap(async (req, res) => {
   out.xbox = xbox.signedIn(); // signed in to Xbox Cloud Gaming (a friend's Games tab appears with it)
   out.phoneKeep = remote.phoneKeep(w); // how long their vehicle keeps its phones
   out.watchAlong = watch.on(); // tablets and phones can watch along (off with WATCHALONG=0: lib/watch.js)
+  out.browser = devbrowse.on(); // (dev mode's browser: the Browser tab in the dock)
   out.scoresOk = scores.on(); out.scores = scores.on() && scores.mine().on; // Scores (lib/scores.js): offered on this server, and this person turned it on
   out.gfn = gfn.signedIn(); // and to GeForce NOW
   out.ytv = ytv.enabled(); out.ytvOk = ytv.on(); out.ytvAs = out.ytv ? ytv.account() : ''; // YouTube TV (ytvOk: offered on this server; ytv: a sign-in kept, with a plan)

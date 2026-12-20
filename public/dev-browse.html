@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
   <meta name="robots" content="noindex">
-  <title>Browse (trial)</title>
+  <title>Browser</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="stylesheet" href="/dev-browse.css">
 </head>
@@ -14,8 +14,9 @@
     <button id="fwd" type="button" aria-label="Forward" disabled>&#8250;</button>
     <button id="reload" type="button" aria-label="Reload">&#8635;</button>
     <form id="go" autocomplete="off"><input id="addr" type="text" inputmode="url" enterkeyhint="go" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Search or address" aria-label="Address"></form>
-    <span id="stats"></span>
-    <button id="via" type="button"></button>
+    <span id="stats" hidden></span>
+    <button id="via" type="button" hidden></button>
+    <button id="close" type="button" aria-label="Back to TesFlix">&#10005;</button>
   </div>
   <div id="stage">
     <canvas id="view"></canvas>
