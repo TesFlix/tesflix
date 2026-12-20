@@ -16,7 +16,9 @@ const $ = (id) => document.getElementById(id);
 const q = new URLSearchParams(location.search);
 const canvas = $('view'), stage = $('stage'), addr = $('addr'), typeBox = $('type');
 const ctx = canvas.getContext('2d', { alpha: false, desynchronized: true });
-let via = q.get('via') === 'socket' ? 'ws' : 'webrtc';
+// UDP where it reaches the server; where it didn't (its port not open), the socket, remembered on this screen for a day.
+const KEPT = 'tf-browse-socket', socketKept = () => { try { return Date.now() - Number(localStorage.getItem(KEPT) || 0) < 864e5; } catch { return false; } };
+let via = q.get('via') === 'socket' || (!q.get('via') && socketKept()) ? 'ws' : 'webrtc';
 let ws = null, pc = null, dc = null, view = { w: 0, h: 0 }, udpPort = 0, path = '', soundPath = '', ice = '', switching = false, gone = false, udpTimer = null, worker = null;
 const st = { frames: 0, framesAll: 0, bytes: 0, dropped: 0, audioPkts: 0, audioAll: 0, taps: [], missed: 0, pings: [], srv: null, prev: null, firstAt: 0 };
 const send = (m) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); };
@@ -27,6 +29,7 @@ const input = (m) => { if (!inputBySocket && dc && dc.readyState === 'open') { t
 
 // ---- Saying what is happening ------------------------------------------------------------------------------------------
 function note(text, socketButton = false) {
+  $('note').querySelectorAll('.note-row').forEach(r => r.remove()); // (a question asked here goes with what it said)
   $('note').hidden = !text;
   $('note-text').textContent = text || '';
   $('note-socket').hidden = !socketButton || via === 'ws';
@@ -64,6 +67,15 @@ function switchTo(v) {
 $('via').addEventListener('click', () => switchTo(via === 'ws' ? 'webrtc' : 'ws'));
 // The figures and the way it is carried, for testing (?debug=1); ✕ back to TesFlix, where it was opened from.
 if (q.get('debug') === '1') { $('stats').hidden = false; $('via').hidden = false; }
+// Clear cookies: asked first (every site here signs out), then done on the server, and said.
+$('clear').addEventListener('click', () => {
+  const n = $('note'); n.hidden = false; $('note-socket').hidden = true;
+  $('note-text').textContent = 'Clear cookies? Every site you’re signed in to here signs you out.';
+  const row = document.createElement('div'); row.className = 'note-row';
+  row.innerHTML = '<button type="button" data-c="1">Clear cookies</button><button type="button" class="ghost" data-c="0">Cancel</button>';
+  n.querySelectorAll('.note-row').forEach(r => r.remove()); n.appendChild(row);
+  row.onclick = (e) => { const b = e.target.closest('[data-c]'); if (!b) return; row.remove(); if (b.dataset.c === '1') { send({ t: 'clear' }); note('Clearing…'); } else note(''); };
+});
 $('close').addEventListener('click', () => { let ours = false; try { ours = !!document.referrer && new URL(document.referrer).origin === location.origin; } catch {} if (ours && history.length > 1) history.back(); else location.href = '/'; });
 
 function onText(data) {
@@ -83,6 +95,7 @@ function onText(data) {
   else if (m.t === 'srv') st.srv = m;
   else if (m.t === 'pong') { st.pings.push(performance.now() - m.c); if (st.pings.length > 5) st.pings.shift(); }
   else if (m.t === 'refused') { note(m.reason); setTimeout(() => note(''), 4000); }
+  else if (m.t === 'cleared') { note('Cookies cleared'); setTimeout(() => note(''), 2500); }
   else if (m.t === 'error') note(m.reason);
   else if (m.t === 'gone') { gone = true; note(m.reason); }
 }
@@ -162,13 +175,20 @@ async function rtcOffer(sdp) {
   pc.onconnectionstatechange = () => {
     ice = pc ? pc.connectionState : '';
     if (ice === 'connected') { clearTimeout(udpTimer); if (!st.firstAt) note('Waiting for the picture…'); }
-    if (ice === 'failed') note(`The UDP connection failed. The server’s UDP port ${udpPort} isn’t reachable from here.`, true);
+    if (ice === 'failed') noUdp();
   };
   await pc.setRemoteDescription({ type: 'offer', sdp });
   await pc.setLocalDescription(await pc.createAnswer());
   send({ t: 'answer', sdp: pc.localDescription.sdp });
   clearTimeout(udpTimer);
-  udpTimer = setTimeout(() => { if (pc && pc.connectionState !== 'connected') note(`No UDP connection after 6 seconds: the server’s UDP port ${udpPort} isn’t reachable from here.`, true); }, 6000);
+  udpTimer = setTimeout(() => { if (pc && pc.connectionState !== 'connected') noUdp(); }, 6000);
+}
+// No UDP to the server (its port not open to here): on over the page's own connection, at once, and from the start next time.
+function noUdp() {
+  if (via !== 'webrtc') return;
+  try { localStorage.setItem(KEPT, String(Date.now())); } catch {}
+  note('Connecting another way…');
+  switchTo('ws');
 }
 function closeRtc() {
   clearTimeout(udpTimer);
@@ -269,7 +289,7 @@ function touch(type, changed, first) {
   input(m);
 }
 canvas.addEventListener('touchstart', (e) => {
-  e.preventDefault(); unlockAudio();
+  e.preventDefault(); unlockAudio(); typeAgain();
   const first = fingers.size === 0;
   for (const t of e.changedTouches) fingers.set(t.identifier % 1000, at(t));
   touch('start', e.changedTouches, first);
@@ -280,7 +300,7 @@ canvas.addEventListener('touchend', lift('end'), { passive: false });
 canvas.addEventListener('touchcancel', lift('cancel'), { passive: false });
 // A mouse (a computer, for trying it out) steers as one finger.
 let mouseDown = false;
-canvas.addEventListener('mousedown', (e) => { unlockAudio(); mouseDown = true; fingers.set(0, at(e)); touch('start', null, true); });
+canvas.addEventListener('mousedown', (e) => { e.preventDefault(); unlockAudio(); typeAgain(); mouseDown = true; fingers.set(0, at(e)); touch('start', null, true); });
 window.addEventListener('mousemove', (e) => { if (!mouseDown) return; fingers.set(0, at(e)); touch('move'); });
 window.addEventListener('mouseup', () => { if (!mouseDown) return; mouseDown = false; fingers.delete(0); touch('end'); });
 
@@ -291,8 +311,18 @@ function showType(f) {
   typeBox.type = f.type === 'password' ? 'password' : f.type === 'email' ? 'email' : f.type === 'search' ? 'search' : f.type === 'url' ? 'url' : f.type === 'tel' ? 'tel' : f.type === 'number' ? 'number' : 'text';
   typeBox.inputMode = f.mode || ''; typeBox.enterKeyHint = f.hint || '';
   typeBox.value = '';
+  placeType(f.at);
   try { typeBox.focus({ preventScroll: true }); } catch {}
 }
+// The box here is never seen: it lies over the page's field being typed into, so the screen's own keyboard comes up for
+// it, and what is typed shows in the page's field itself. (Where the page didn't say, over the top of the page.)
+function placeType(at) {
+  const s = typeBox.style, W = stage.clientWidth, H = stage.clientHeight;
+  const [x, y, w, h] = Array.isArray(at) && at.length === 4 ? at : [0, 0, 1, 0.06];
+  s.left = `${Math.round(x * W)}px`; s.top = `${Math.round(y * H)}px`; s.width = `${Math.max(40, Math.round(w * W))}px`; s.height = `${Math.max(30, Math.round(h * H))}px`;
+}
+// A tap while a field there has focus raises the keyboard again (from the tap itself, which a phone needs to show it).
+const typeAgain = () => { if (!typeBox.hidden && document.activeElement !== typeBox) { try { typeBox.focus({ preventScroll: true }); } catch {} } };
 function hideType() { if (document.activeElement === typeBox) typeBox.blur(); typeBox.hidden = true; }
 typeBox.addEventListener('compositionstart', () => { composing = true; });
 typeBox.addEventListener('compositionend', (e) => { composing = false; if (e.data) input({ t: 'text', s: e.data }); typeBox.value = ''; });
