@@ -1425,6 +1425,27 @@ lines
     check(sound, 'hulu: what it runs inside Hulu’s page is sound JavaScript');
   }
   {
+    // X's videos and live broadcasts, read off the page showing (lib/x-home.js).
+    const xh = await import('../lib/x-home.js');
+    const now = Date.parse('2026-12-20T12:00:00Z');
+    const art = 'https://pbs.twimg.com/ext_tw_video_thumb/1/pu/img/a.jpg';
+    const r = xh.homeOf(JSON.stringify({
+      live: [{ href: '/i/broadcasts/1AbCdEfGhIj', name: 'Launch channel', text: 'Live from the pad', art }],
+      videos: [
+        { href: '/someone/status/1234567890/video/1', name: 'Some One', text: 'A clip', art, dur: '1:06', when: '2026-12-20T09:00:00Z' },
+        { href: '/someone/status/1234567890/video/1', name: 'Some One', text: 'The same again', art },
+        { href: 'https://evil.test/x', name: 'Bad', text: 'elsewhere', art },
+        { href: '/other/status/9876543210/video/1', name: 'Other', text: '', art: 'https://evil.test/a.jpg', dur: 'soon', when: 'never' },
+      ] }), now);
+    check(r && r.rows.map(x => x.title).join() === 'Live,Videos' && r.rows[1].items.length === 2, 'x: a Live row and a Videos row; the same post once, a link elsewhere dropped');
+    check(r.rows[1].items[0].sub === '1:06 · Some One · 3h' && r.rows[0].items[0].sub === 'Launch channel · live now', 'x: a video says its length, who posted it and how long ago; a broadcast that it is live');
+    check(r.rows[1].items[1].art === '' && r.rows[1].items[1].title === 'Other’s video' && r.rows[1].items[1].sub === 'Other', 'x: a picture from elsewhere, a length and a time that aren’t ones, left out; a post with no words named by who posted it');
+    check(r.hero.length === 1 && r.hero[0].id === '/i/broadcasts/1AbCdEfGhIj', 'x: the billboard is the first live broadcast with a picture');
+    check(xh.homeOf('not json') === null && xh.homeOf({}).rows.length === 0, 'x: an answer that isn’t one gives nothing');
+    let sound = true; try { new Function('return ' + xh.READ_JS); } catch { sound = false; }
+    check(sound, 'x: what it runs inside X’s page is sound JavaScript');
+  }
+  {
     // Crunchyroll's pages, asked for from inside its page as its own app asks (lib/crunchyroll-home.js).
     const cr = await import('../lib/crunchyroll-home.js');
     const vm = await import('node:vm');

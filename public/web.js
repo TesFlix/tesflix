@@ -113,7 +113,7 @@ function head(tab) {
   <span class="grow"></span>
   <button class="chip" type="button" data-w-own>${esc(name)}’s page</button>${whoButton(me, 'data-w-who')}</div>`;
 }
-const tile = (t) => `<a class="card${t.tall ? '' : ' wide'} nfh-card" href="#/w/${esc(svc)}" data-w-play="${esc(t.id)}" aria-label="${esc(t.title)}">
+const tile = (t) => `<a class="card${t.tall ? '' : ' wide'} nfh-card${svc === 'xcom' ? ' wv-post' : ''}" href="#/w/${esc(svc)}" data-w-play="${esc(t.id)}" aria-label="${esc(t.title)}">
   <div class="art">${t.art ? `<img loading="lazy" src="${esc(t.art)}" alt="">` : `<span class="noart">${esc(t.title)}</span>`}${t.at > 0 && t.len > 0 ? `<div class="prog"><i data-w="${Math.min(100, t.at / t.len * 100)}"></i></div>` : ''}</div>
   ${t.sub ? `<div class="t">${esc(t.title)}</div><div class="s">${esc(t.sub)}</div>` : t.title ? `<div class="s">${esc(t.title)}</div>` : ''}</a>`;
 function wire(root) {
