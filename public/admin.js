@@ -693,6 +693,57 @@ $('sessions-in').addEventListener('click', (e) => {
   const r = e.target.closest('tr.clk'); if (r) { const x = $(`sx-${r.dataset.x}`); x.hidden = !x.hidden; }
 });
 
+// ---- Words cut off -------------------------------------------------------------------------------------------------
+// Words cut off with "…" (a title or a line too long for its column, anywhere on the page, as drawn now or later): held
+// under the pointer a moment, they slide along to show the rest at an easy pace, wait, and slide back, again and again
+// while the pointer stays; it leaves, they slide back, quicker. With reduced motion, the whole of them as the pointer's tip instead.
+const SLIDE = { speed: 45, wait: 350, end: 1200, start: 800 }; // (px a second; ms before it starts, at the end, at the start)
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+function cutOf(t) {
+  for (let e = t, i = 0; e && e.nodeType === 1 && e !== document.body && i < 4; e = e.parentElement, i++) {
+    if (getComputedStyle(e).textOverflow === 'ellipsis') return e.scrollWidth > e.clientWidth + 1 ? e : null;
+  }
+  return null;
+}
+// One slide of `el`'s words to `to` (px along), eased at both ends; a newer slide of it ends this one.
+function slideTo(el, to, after = 0, fast = false) {
+  const from = el.scrollLeft, d = Math.abs(to - from), me = (el._slide || 0) + 1;
+  el._slide = me;
+  if (!d) return new Promise(r => setTimeout(r, after));
+  const ms = Math.max(fast ? 300 : 600, d / (SLIDE.speed * (fast ? 3 : 1)) * 1000);
+  return new Promise((done) => {
+    const t0 = performance.now() + after;
+    const tick = (now) => {
+      if (el._slide !== me) return done();
+      const k = Math.min(1, Math.max(0, (now - t0) / ms)), e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
+      el.scrollLeft = from + (to - from) * e;
+      if (k < 1) requestAnimationFrame(tick); else done();
+    };
+    requestAnimationFrame(tick);
+  });
+}
+let held = null;
+document.addEventListener('pointerover', async (e) => {
+  if (e.pointerType === 'touch') return;
+  const el = cutOf(e.target);
+  if (!el || el === held) return;
+  if (calm()) { if (!el.title) el.title = el.textContent.trim(); return; }
+  held = el;
+  let first = true;
+  while (held === el) {
+    await slideTo(el, el.scrollWidth - el.clientWidth, first ? SLIDE.wait : SLIDE.start);
+    first = false;
+    if (held !== el) break;
+    await slideTo(el, 0, SLIDE.end);
+  }
+});
+document.addEventListener('pointerout', (e) => {
+  if (!held || (e.relatedTarget && held.contains(e.relatedTarget))) return;
+  if (!held.contains(e.target)) return;
+  const el = held; held = null;
+  slideTo(el, 0, 0, true); // (back to the start quicker than it read)
+});
+
 // ---- start --------------------------------------------------------------------------------------------------------
 // The page opens on Live (no address after #); a link to any other view (#people/owner, #problems/12) opens that one.
 { const [id, arg] = location.hash.slice(1).split('/'); go(id || 'live', arg ? decodeURIComponent(arg) : ''); if (view !== 'today' && view !== 'live') api('/api/admin/today').then(d => { last = d; status(d.status); $('n-people').textContent = d.people.length; }).catch(() => {}); }
