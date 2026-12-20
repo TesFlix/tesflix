@@ -42,7 +42,7 @@ export async function showWeb(id, onScreen) {
   if (!s || !s.web) return goTo('#/settings/sources');
   if (svc !== id) { watching = false; armed = true; tabNow = 'home'; tabs = []; me = null; }
   svc = id;
-  const name = s.name, sd = s.sd ? `<p class="muted nf-note nf-sd">${SD_LINE}</p>` : '';
+  const name = s.name, sd = s.sd ? ` <span class="nf-sd">${SD_LINE}</span>` : ''; // (one line under the form with the new-device one)
   chrome(false);
   backdrop(lastArt);
   closeWeb();
@@ -76,7 +76,7 @@ export async function showWeb(id, onScreen) {
     setupPage(`<div class="sc-body">
         <h1 id="w-title">${signedOutBy(id) ? `${esc(name)} signed you out` : `Sign in to ${esc(name)}`}</h1>
         ${formHtml('w')}
-        <p class="muted nf-note">${esc(newDevice(name))}</p>${sd}
+        <p class="muted nf-note">${esc(newDevice(name))}${sd}</p>
         <button class="btn ghost nfp-alt" id="w-here" type="button">Use ${esc(name)}’s page</button>
       </div>`, { ...opts, narrow: true });
     $('w-here').onclick = () => showWeb(id, true);
@@ -92,7 +92,7 @@ export async function showWeb(id, onScreen) {
         <li><span>2</span>Sign in on the form there</li>
       </ol>
       ${waitLine('Waiting for your phone…')}
-      <p class="muted nf-note">${esc(name)} plays from this TesFlix server, so it sees a new device at the server’s home, not yours. It may ask you to confirm it’s you.</p>${sd}
+      <p class="muted nf-note">${esc(newDevice(name))}${sd}</p>
       <button class="btn ghost" id="w-here" type="button">Sign in on this screen</button>
     </div>`, opts);
   $('w-here').onclick = () => showWeb(id, true);

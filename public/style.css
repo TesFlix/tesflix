@@ -1341,6 +1341,7 @@ body.flat .setup-card { background: var(--panel-2); }
 @media (max-width: 1000px) {
   .setup-card { flex-direction: column; gap: 28px; text-align: center; }
   .setup-card .sc-body { align-items: center; }
+  .setup-card .sc-body:has(> .nfp-form) { align-self: stretch; } /* (a sign-in form takes the card's width, not that of its longest line) */
   .pair-sheet { flex-direction: column; gap: 24px; text-align: center; }
   .pair-sheet .sc-body { align-items: center; }
 }

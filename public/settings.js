@@ -4,7 +4,7 @@ import { openNews, openTour, releasesFor, tourFor } from './news.js';
 import { LEVEL_SAY, followerRows, goTo, levelChip, levelSaid, levelSeg, ringedInitial, rowLevel, rowSay } from './util.js';
 import { runDiagnostics, checkSpeed, checkLocation, setup as diagSetup } from './diagnostics.js';
 import { MAX_PINS, backdrop, chrome, dockApps, goFullscreen, isTesla, lastArt, pins, renderFs, togglePin } from './app.js';
-import { GAME_QUALITY, SUB_LANGS, allSections, api, forgetHome, myBuild, pref, prefs, reloadSession, session, sized, sourceName, sources, toast, undoable, view } from './core.js';
+import { GAME_QUALITY, SUB_LANGS, allSections, api, forgetHome, myBuild, pref, prefs, reloadSession, session, signedOutBy, sized, sourceName, sources, toast, undoable, view } from './core.js';
 import { BRAND, ICONS } from './icons.js';
 import { nameLogo } from './mark.js'; // (each imports the other: neither uses the other's until a page is drawn)
 import { BACK_SVG, showLogin } from './setup.js';
@@ -140,7 +140,7 @@ export async function showSettings(section = 'sources', arg) {
   backdrop(lastArt);
   if (section === 'car') section = 'about'; // old link
   if (section === 'source' && (!sources().some(x => x.id === arg) || sources().find(x => x.id === arg).shared || (isFriend() && !['youtube', 'ytmusic', 'spotify', 'twitch', 'stremio'].includes(arg) && !sources().find(x => x.id === arg).live))) section = 'sources'; // (a friend opens what is their own: their sign-ins, and the Live TV they added)
-  if (section === 'service' && !SERVICES.some(v => v.id === arg && v.signout && session[v.flag])) section = 'sources'; // (a service signed in to, with a page here: Netflix, YouTube TV)
+  if (section === 'service' && !SERVICES.some(v => v.id === arg && ((v.signout && session[v.flag]) || (signedOutBy(v.id) && !(isFriend() && v.owner))))) section = 'sources'; // (a service signed in to, with a page here: Netflix, YouTube TV; or one that signed the person out, to sign in again or remove)
   if (section !== 'source' && section !== 'device' && section !== 'service' && !(section === 'scores' && session.scoresOk) && section !== 'sublang' && !setSections().some(s => s[0] === section)) section = 'sources'; // (Scores: a page of Playback's, only where the server has it, SCORES)
   // Your gaming PCs and PlayStations, listed with the sources (owner only).
   const games = !isFriend() && (section === 'sources' || section === 'device') ? await api('/api/games').catch(() => null) : null;
@@ -175,7 +175,7 @@ export async function showSettings(section = 'sources', arg) {
     const rowsOf = (type) => [
       ...sources().filter(s => inType(serviceOfKind(s.kind), type)).map(srcRow),
       ...(type === 'games' ? devs.map(d => `<a class="set-row src-row" href="#/settings/device/${d.kind}/${enc(d.id)}">${devTile(d)}<span class="grow"><span class="set-label">${esc(d.name)}</span><span class="hint">${esc(d.hint)}</span></span>${CHEVRON}</a>`) : []),
-      ...SERVICES.filter(v => noticed.has(v.id) && inType(v, type) && !has(v) && !(isFriend() && v.owner)).map(v => `<button class="set-row src-row" type="button" data-renew="${esc(v.id)}">${svcName(v)}<span class="hint warn">Signed out. Sign in again.</span></span>${CHEVRON}</button>`),
+      ...SERVICES.filter(v => noticed.has(v.id) && inType(v, type) && !has(v) && !(isFriend() && v.owner)).map(v => `<a class="set-row src-row" href="#/settings/service/${esc(v.id)}">${svcName(v)}<span class="hint warn">Signed out</span></span>${CHEVRON}</a>`),
       ...SERVICES.filter(v => v.flag && inType(v, type) && has(v)).map(v => `<a class="set-row src-row" href="${v.signout ? `#/settings/service/${esc(v.id)}` : esc(v.manage)}">${svcName(v)}${nameDue(v) ? `<span class="hint" data-name-of="${esc(v.id)}" data-name-row>${nameSoon(v) ? NAME_SK : 'Signed in'}</span>` : `<span class="hint">${session[`${v.flag}As`] ? `Signed in as ${esc(session[`${v.flag}As`])}` : 'Signed in'}</span>`}</span>${CHEVRON}</a>`),
     ];
     // What the chooser offers: not yet connected (or one more can be), this person's to add, and its conditions met.
@@ -220,9 +220,16 @@ export async function showSettings(section = 'sources', arg) {
       <div class="src-title">${srcHead(s.kind, kindTile(s), s.name, s.kindLabel)}</div>
       <div class="group" data-sk="${esc(s.id)}">${rows}</div>`;
   } else if (section === 'service') {
-    // A service that is a sign-in only (it has no source of its own): whose account, a way in, and signing out.
+    // A service that is a sign-in only (it has no source of its own): whose account, a way in, and signing out. One that
+    // signed the person out: signing in again, or removing it (its notice goes, and the settings button's tip with it).
     const v = SERVICES.find(x => x.id === arg), as = session[`${v.flag}As`];
-    body = `<a class="set-back" href="#/settings/sources">${BACK_SVG}Sources</a>
+    body = !(v.flag && session[v.flag]) ? `<a class="set-back" href="#/settings/sources">${BACK_SVG}Sources</a>
+      <div class="src-title">${srcHead(v.id, svcTile(v), v.name, v.name)}</div>
+      <div class="group">
+        <div class="set-row"><span class="set-label grow">Signed out</span></div>
+        <button class="set-row act" type="button" data-renew="${esc(v.id)}">Sign in to ${esc(v.name)}</button>
+        <button class="set-row hold" id="svc-remove"><span class="fill"></span><span class="lbl">Hold to remove ${esc(v.name)}</span></button>
+      </div>` : `<a class="set-back" href="#/settings/sources">${BACK_SVG}Sources</a>
       <div class="src-title">${srcHead(v.id, svcTile(v), v.name, v.name)}</div>
       <div class="group">
         <div class="set-row"><span class="set-label grow">Signed in</span>${as ? `<span class="hint">${esc(as)}</span>` : nameDue(v) ? `<span class="hint" data-name-of="${esc(v.id)}">${nameSoon(v) ? NAME_SK : ''}</span>` : ''}</div>
@@ -323,9 +330,16 @@ export async function showSettings(section = 'sources', arg) {
   if (section === 'diagnostics') { runDiagnostics(); $('loc-check').onclick = checkLocation; if ($('speed-check')) $('speed-check').onclick = checkSpeed; }
   if (section === 'service') {
     const v = SERVICES.find(x => x.id === arg);
-    holdButton($('svc-signout'), async () => {
+    if ($('svc-signout')) holdButton($('svc-signout'), async () => {
       forgetHome();
       try { await api(v.signout, { body: {} }); toast(`Signed out of ${v.name}`); } catch (err) { toast(err.message); }
+      await reloadSession().catch(() => {});
+      goTo('#/settings/sources');
+    });
+    if ($('svc-remove')) holdButton($('svc-remove'), async () => {
+      forgetHome();
+      if (v.signout) await api(v.signout, { body: {} }).catch(() => {}); // (anything of it still kept on the server goes too)
+      try { await api('/api/notices/clear', { body: { ids: [v.id] } }); toast(`${v.name} removed`); } catch (err) { toast(err.message); }
       await reloadSession().catch(() => {});
       goTo('#/settings/sources');
     });
@@ -616,7 +630,9 @@ function wireSettings() {
   if (!group) return;
   const sk = group.dataset.sk;
   const act = (name) => group.querySelector(`[data-act="${name}"]`);
-  const gone = (msg) => async () => { toast(msg); await reloadSession(); goTo('#/settings/sources'); };
+  // Removed, turned off or signed out here: a notice of the service's having signed the person out goes with it.
+  const ids = [sk, (serviceOfKind((sources().find(x => x.id === sk) || {}).kind) || {}).id].filter(Boolean);
+  const gone = (msg) => async () => { await api('/api/notices/clear', { body: { ids } }).catch(() => {}); toast(msg); await reloadSession(); goTo('#/settings/sources'); };
   if (sk === 'spotify') {
     holdButton(act('sp-signout'), async () => { forgetHome(); await api('/api/spotify/signout', { body: {} }).catch(err => toast(err.message)); await gone('Signed out of Spotify')(); });
     return;

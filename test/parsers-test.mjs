@@ -867,7 +867,7 @@ lines
       'sign-in form: the line under the heading is left out when it only says the heading again');
     check(sf.renewIn(600) === 540000 && sf.renewIn(60) === 30000 && sf.renewIn(0) === 540000 && sf.renewIn('x') === 540000 && sf.renewIn(undefined) === 540000,
       'sign-in form: the vehicle’s QR code is made again a minute before its ten minutes run out (half a minute at least)');
-    check(sf.newDevice('Hulu') === 'Hulu will see a new device and may ask if it’s you.', 'sign-in form: one line under the form');
+    check(sf.newDevice('Hulu') === 'Hulu may ask if it’s you.', 'sign-in form: one line under the form');
   }
   check(JSON.stringify(nf.boxesOf([{ x: 10.4, y: 20, w: 300, h: 50, k: 'email' }, { x: 1, y: 1, w: 2, h: 2, k: 'text' }, null, { x: 5, y: 5, w: 99999, h: 40, k: '<b>' }])) === JSON.stringify([{ x: 10, y: 20, w: 300, h: 50, k: 'email' }, { x: 5, y: 5, w: 1280, h: 40, k: 'text' }]) && nf.boxesOf('x').length === 0,
     'netflix: where its text boxes are is checked and kept inside the screen before a viewer is told');

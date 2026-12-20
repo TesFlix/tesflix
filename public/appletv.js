@@ -254,15 +254,15 @@ async function signedOut() {
   closeAppleTv();
   chrome(false);
   const mine = ++seq, title = TITLE(signedOutBy('appletv') ? 'Apple TV signed you out' : 'Sign in to Apple TV');
-  const sd = `<p class="muted nf-note nf-sd">${SD_LINE}</p>`;
-  const foot = `<p class="muted nf-note">Apple may send a code to your Apple devices.</p>${sd}`;
+  const sd = ` <span class="nf-sd">${SD_LINE}</span>`; // (one line under the form with the new-device one)
+  const foot = `<p class="muted nf-note">Apple may send a code to your Apple devices.${sd}</p>`;
   setupPage(`<div class="sc-body sc-center">${TITLE('Apple TV')}${waitLine('Getting Apple TV ready…')}</div>`, { ...opts, narrow: true });
   let r;
   try { r = await api('/api/appletv/pair', { body: {} }); }
   catch (err) { if (here() && mine === seq) fail((err && err.message) || 'Couldn’t start the sign-in.'); return; }
   if (!here() || mine !== seq) return;
   if (!isTesla) {
-    setupPage(`<div class="sc-body">${title}${formHtml('atv')}<p class="muted nf-note">${esc(newDevice('Apple'))}</p>${sd}<button class="btn ghost nfp-alt" id="atv-in" type="button">Use Apple’s page</button></div>`, { ...opts, narrow: true });
+    setupPage(`<div class="sc-body">${title}${formHtml('atv')}<p class="muted nf-note">${esc(newDevice('Apple'))}${sd}</p><button class="btn ghost nfp-alt" id="atv-in" type="button">Use Apple’s page</button></div>`, { ...opts, narrow: true });
     $('atv-in').onclick = signIn;
     ownForm({ el: formParts('atv'), url: signinUrl('appletv', r.code), name: 'Apple TV', title: (view.querySelector('.sc-title h1') || {}).textContent || '', done: () => { if (here() && mine === seq) signedInNow(); },
       stuck: 'Apple didn’t move on. Check what you typed, or use Apple’s page.', again: () => { if (here() && mine === seq) showAppleTv(); } });

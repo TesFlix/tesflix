@@ -833,6 +833,14 @@ app.post('/api/tips/seen', (req, res) => {
   if (!notices.tipSeen(req.who.key, String(b.tip || ''), b.names)) return res.status(400).json({ error: 'Bad tip' });
   res.json({ tipsSeen: notices.tipsSeen(req.who.key) });
 });
+// A service that ended someone's sign-in, removed or turned off by them in Settings: its notice goes, and the settings
+// button's tip and its row under Sources with it (lib/notices.js). Their other screens are told.
+app.post('/api/notices/clear', (req, res) => {
+  const b = req.body || {}, ids = (Array.isArray(b.ids) ? b.ids : []).filter(x => typeof x === 'string' && /^[\w.-]{1,80}$/.test(x)).slice(0, 10);
+  for (const id of ids) notices.clear(req.who.uid, id);
+  if (ids.length) remote.settingsChanged('', req.who.uid);
+  res.json({ ok: true });
+});
 const pinsOf = (w) => { const p = (config.get().pins || {})[w.key]; return Array.isArray(p) ? p : []; };
 app.post('/api/pins', (req, res) => {
   const list = Array.isArray(req.body && req.body.pins) ? [...new Set(req.body.pins.filter(x => typeof x === 'string' && x.length > 0 && x.length <= 200))] : null;

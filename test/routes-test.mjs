@@ -213,7 +213,7 @@ ok((await req('POST', '/api/tips/seen', { tip: 'other', names: [] })).status ===
     'POST watchers/remove', 'POST watchers/level', 'POST watchers/point', 'POST watchers/name', 'POST take'].map(k => k.replace(' ', ' /api/car/'));
   const svc = (base, gets, posts) => [...gets.map(a => `GET ${base}/${a}`), ...posts.map(a => `POST ${base}/${a}`)];
   const YES = new Set([
-    'GET /api/session', 'POST /api/news/seen', 'POST /api/tips/seen', 'POST /api/pins', 'POST /api/accounts/name', 'POST /api/vehicle', 'POST /api/client-error', 'POST /api/phone-keep', 'POST /api/card-art', 'GET /api/speed', 'POST /api/health', 'GET /api/avatar',
+    'GET /api/session', 'POST /api/news/seen', 'POST /api/tips/seen', 'POST /api/notices/clear', 'POST /api/pins', 'POST /api/accounts/name', 'POST /api/vehicle', 'POST /api/client-error', 'POST /api/phone-keep', 'POST /api/card-art', 'GET /api/speed', 'POST /api/health', 'GET /api/avatar',
     'GET /api/profiles', 'POST /api/profiles/ask', 'POST /api/profiles/switch', 'POST /api/pair', 'GET /api/pair/:code/status', ...car,
     ...svc('/api/remote', ['session', 'events'], ['queue', 'name', 'cmd']), ...svc('/api/watch', ['session', 'events', 'clock', 'mirror', 'art', 'view', 'subs/:sub'], ['cmd', 'leave']),
     'GET /api/sources', 'POST /api/sources/:sk', 'GET /api/sources/:sk/libraries', 'POST /api/sources/:sk/libraries', 'POST /api/sources/:sk/streams/remove', 'POST /api/sources/:sk/refresh', 'POST /api/sources/:sk/remove', // (their own Live TV's: eight hex digits)
