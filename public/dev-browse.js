@@ -96,6 +96,7 @@ $('close').addEventListener('click', () => { let ours = false; try { ours = !!do
 function onText(data) {
   let m; try { m = JSON.parse(data); } catch { return; }
   if (m.t === 'starting') note('Starting the browser on the server…');
+  else if (m.t === 'soon') note('Recently updated. Please wait while it loads.'); // (the server waits for its Chrome and carries on by itself: lib/devbrowse.js hello)
   else if (m.t === 'ready') {
     view = { w: m.w, h: m.h }; udpPort = m.udpPort;
     if (canvas.width !== m.w || canvas.height !== m.h) { canvas.width = m.w; canvas.height = m.h; }
