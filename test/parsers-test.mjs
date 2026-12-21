@@ -2285,6 +2285,12 @@ lines
       'scores: a pinned team’s card only on a day it plays: being played, or starting or ended today; not for tomorrow’s game or yesterday’s, nor with none');
     check(sc.LEAGUES.some(l => l.id === 'wnba' && l.path === 'basketball/wnba') && sv.momentOf('wnba', { id: 'g', state: 'in', teams: [{ id: '5', score: '80' }, { id: '6', score: '82' }] }, { id: 'g', state: 'in', teams: [{ id: '5', score: '84' }, { id: '6', score: '82' }] }, '5').text === 'LEAD',
       'scores: the WNBA is offered, and plays as basketball');
+    const gg = (id, state) => ({ id, state, teams: [{ id: 'a' + id }, { id: 'b' + id }] });
+    check(sv.scored([gg('1', 'post'), gg('2', 'pre'), gg('3', 'in'), gg('4', 'post'), gg('5', 'in')], 'nfl', [], false).map(x => x.id).join() === '3,5,1,4', 'scores: the moving strip has scores only: games being played, then those ended; none not yet started');
+    const mk = [{ left: 0, w: 100, id: 'nfl' }, { left: 500, w: 100, id: 'nhl' }, { left: 900, w: 100, id: 'nba' }];
+    const tt = (x) => { const r = sv.tabAt(mk, x, 1200); return `${r.id}${r.next ? `>${r.next}:${r.p.toFixed(2)}` : ''}`; };
+    check([tt(-150), tt(-490), tt(-500), tt(-550), tt(-600), tt(-650), tt(-50), tt(-1150)].join() === 'nfl,nfl,nfl,nfl>nhl:0.50,nhl,nhl,nba>nfl:0.50,nba',
+      'scores: the league box keeps its name until the next league’s marker reaches it, is pushed while the marker goes in behind it, and names it once it is wholly behind; coming round to the first');
     const opts = sc.clean({ gameDays: true, pinsOnly: 'yes', pages: 'playing' }), bad = sc.clean({ pages: 'sometimes' }, opts);
     check(sc.clean({}).gameDays === false && sc.clean({}).pinsOnly === false && sc.clean({}).pages === 'off' && opts.gameDays === true && opts.pinsOnly === false && opts.pages === 'playing' && bad.pages === 'playing',
       'scores: only on game days, pinned teams only and on pages too: off to start with; a value that isn’t one keeps what was there');

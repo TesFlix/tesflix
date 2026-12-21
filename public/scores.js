@@ -20,7 +20,7 @@
 // drains back. With spoilers off, a game in play stays blurred and the moment says only "SCORE".
 import { $, esc, onPhone, onPhoneChange } from './util.js';
 import { api, clock, pref, session, sized } from './core.js';
-import { blurred, isFav, leagueAt, loser, momentOf, ordered, pageSteps, pagesOf, playsToday, speedFor, stepOn } from './scoresview.js';
+import { blurred, isFav, loser, momentOf, ordered, pageSteps, pagesOf, playsToday, scored, speedFor, stepOn, tabAt } from './scoresview.js';
 
 const EVERY = 20e3, LIVE_EVERY = 10e3, IDLE_EVERY = 60e3, KEEP_FOR = 5 * 60e3, WAIT = 3000, PAGE_MS = 5000, SWIPE = 40;
 const motion = matchMedia('(prefers-reduced-motion: reduce)'), reduced = () => motion.matches;
@@ -76,7 +76,7 @@ function sync() {
   if (asks && !S.timer) { if (!S.every) ask(); S.every = every; S.timer = setInterval(ask, every); }
   if (!asks && S.timer) { clearInterval(S.timer); S.timer = 0; S.every = 0; }
   if (S.data && Date.now() - S.at > KEEP_FOR) S.data = null; // (nothing new for a while: nothing shown rather than old scores)
-  const games = !!S.data && S.data.on && (S.data.leagues.length > 0 || pinsToday().length > 0);
+  const games = !!S.data && S.data.on && (S.data.leagues.some(l => l.games.some(g => g.state !== 'pre')) || pinsToday().length > 0); // (scores to show, or a pinned team playing today)
   show(games ? place() : '');
 }
 async function ask() {
@@ -189,17 +189,35 @@ const said = (g) => {
   return d.toDateString() === today.toDateString() ? clock(g.start) : `${d.toLocaleDateString([], { weekday: 'short' })} ${clock(g.start)}`;
 };
 const logo = (u, cls = '') => (u ? `<img${cls ? ` class="${cls}"` : ''} src="${esc(sized(u, 96, 96))}" alt="" draggable="false">` : '');
+// A football game being played also says who has the ball (a dot by that team's score) and the down, under the clock.
+const FOOTBALL = new Set(['nfl', 'cfb', 'ufl']);
 function gameHtml(g, lg, st) {
-  const lose = loser(g), pre = g.state === 'pre';
-  const team = (t, k) => `<span class="sc-t${k === lose ? ' lose' : ''}${isFav(st.teams, lg, t) ? ' fav' : ''}">${logo(t.logo)}${esc(t.abbr)}</span>${pre ? '' : `<span class="sc-s">${esc(t.score)}</span>`}`;
-  return `<span class="sc-g${blurred(g, st.spoilers) ? ' hide' : ''}">${g.teams.map(team).join('')}<span class="sc-st${g.state === 'in' ? ' live' : ''}">${esc(said(g))}</span></span>`;
+  const lose = loser(g), pre = g.state === 'pre', field = FOOTBALL.has(lg) && g.state === 'in';
+  const team = (t, k) => `<span class="sc-t${k === lose ? ' lose' : ''}${isFav(st.teams, lg, t) ? ' fav' : ''}">${logo(t.logo)}${esc(t.abbr)}</span>${pre ? '' : `<span class="sc-s">${esc(t.score)}</span>`}${field && g.poss && g.poss === t.id ? '<span class="sc-ball" aria-label="Has the ball"></span>' : ''}`;
+  const down = field && g.down ? `<small class="sc-dn">${esc(g.down)}</small>` : '';
+  return `<span class="sc-g${blurred(g, st.spoilers) ? ' hide' : ''}">${g.teams.map(team).join('')}<span class="sc-st${g.state === 'in' ? ' live' : ''}${down ? ' two' : ''}"><span>${esc(said(g))}</span>${down}</span></span>`;
 }
 const markHtml = (l) => `${logo(l.logo)}<span>${esc(l.name)}</span>`;
 function setTab(l, page = '') {
   const tab = $('sc-tab'), k = `${l.id}|${page}`;
   if (S.lg === k) return;
   S.lg = k;
-  tab.innerHTML = `${markHtml(l)}${page ? `<small class="sc-pg">${esc(page)}</small>` : ''}`;
+  tab.innerHTML = `<span class="sc-tl">${markHtml(l)}${page ? `<small class="sc-pg">${esc(page)}</small>` : ''}</span>`;
+}
+// The push: while a league's marker goes in behind the box, the box's name is pushed out to the left by as much and the
+// marker's own comes in from the right, in step with the strip (and a drag by hand, both ways); once the marker is wholly
+// behind it, the box names that league. Nothing moves before the marker reaches the box.
+function pushTab(t) {
+  const tab = $('sc-tab'), l = S.leagues.find(x => x.id === t.id), n = t.next && S.leagues.find(x => x.id === t.next);
+  if (!l) return;
+  setTab(l);
+  const cur = tab.querySelector('.sc-tl:not(.in)');
+  let inc = tab.querySelector('.sc-tl.in');
+  if (!n || !t.p) { if (cur) { cur.style.transform = ''; cur.style.opacity = ''; } if (inc) inc.remove(); return; }
+  if (!inc || inc.dataset.l !== n.id) { if (inc) inc.remove(); inc = document.createElement('span'); inc.className = 'sc-tl in'; inc.dataset.l = n.id; inc.innerHTML = markHtml(n); tab.appendChild(inc); }
+  const w = tab.clientWidth, d = t.p * w;
+  if (cur) { cur.style.transform = `translate3d(${(-d).toFixed(1)}px, 0, 0)`; cur.style.opacity = (1 - t.p).toFixed(3); }
+  inc.style.transform = `translate3d(${(w - d).toFixed(1)}px, 0, 0)`; inc.style.opacity = t.p.toFixed(3);
 }
 
 // The tab as wide as the widest league's (with room for "2/3" in pages): the games' room doesn't change as it changes,
@@ -208,7 +226,9 @@ function fixTab(leagues, paged) {
   const tab = $('sc-tab');
   tab.style.minWidth = '';
   let w = 0;
-  for (const l of leagues) { tab.innerHTML = `${markHtml(l)}${paged ? '<small class="sc-pg">8/8</small>' : ''}`; w = Math.max(w, tab.getBoundingClientRect().width); }
+  tab.classList.add('sizing'); // (its names laid out in the box, not over it, to be measured)
+  for (const l of leagues) { tab.innerHTML = `<span class="sc-tl">${markHtml(l)}${paged ? '<small class="sc-pg">8/8</small>' : ''}</span>`; w = Math.max(w, tab.getBoundingClientRect().width); }
+  tab.classList.remove('sizing');
   tab.style.minWidth = `${Math.ceil(w)}px`;
   S.lg = '';
 }
@@ -218,7 +238,7 @@ function draw() {
   const d = S.data;
   if (!d) return;
   const st = d.settings || {}, mode = reduced() || st.move === 'page' ? 'page' : 'scroll';
-  const leagues = d.leagues.map(l => ({ ...l, games: ordered(l.games, l.id, st.teams, st.favFirst) }));
+  const leagues = d.leagues.map(l => ({ ...l, games: scored(l.games, l.id, st.teams, st.favFirst) })).filter(l => l.games.length); // (scores only; a league with none, left out)
   const sig = JSON.stringify([mode, st.spoilers, st.favFirst, st.teams, leagues, new Date().toDateString()]);
   if (sig === S.sig) return;
   S.sig = sig;
@@ -244,7 +264,7 @@ function measure() {
   if (!run) return;
   S.half = run.scrollWidth / 2;
   const divs = [...run.querySelectorAll('.sc-div')].slice(0, S.leagues.length);
-  S.marks = divs.map(el => ({ left: el.offsetLeft, id: el.dataset.l }));
+  S.marks = divs.map(el => ({ left: el.offsetLeft, w: el.offsetWidth, id: el.dataset.l }));
   S.fits = S.half <= $('sc-win').clientWidth; // (all of it fits: it stands still)
   put();
 }
@@ -253,8 +273,7 @@ function put() {
   if (!run || !S.half) return;
   if (S.fits) S.x = 0; else S.x = ((S.x % S.half) - S.half) % S.half;
   run.style.transform = `translate3d(${S.x.toFixed(1)}px, 0, 0)`;
-  const id = leagueAt(S.marks, S.x, S.half), l = S.leagues.find(x => x.id === id);
-  if (l) setTab(l);
+  pushTab(tabAt(S.marks, S.x, S.half));
 }
 function step(now) {
   const dt = Math.min(100, now - S.last); // (a tab hidden for a while doesn't jump the strip on)

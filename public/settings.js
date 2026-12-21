@@ -21,6 +21,7 @@ import { scoresChanged } from './scores.js';
 const SET_SECTIONS = [
   ['sources', 'Sources', '#30D158', '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><ellipse cx="12" cy="6" rx="8" ry="3"></ellipse><path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"></path></svg>'],
   ['playback', 'Playback', '#0A84FF', '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.2c0-.8.9-1.3 1.6-.9l10 6.4c.6.4.6 1.3 0 1.7l-10 6.4c-.7.4-1.6-.1-1.6-.9z"></path></svg>'],
+  ['scores', 'Scores', '#FF453A', '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"></rect><path d="M12 5v14M7 10v4M17 10v4"></path></svg>'],
   ['people', 'People', '#BF5AF2', '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c1-3 3.6-4.6 6.5-4.6s5.5 1.6 6.5 4.6M16 4.3a3.5 3.5 0 0 1 0 6.4M18 15.6c1.7.6 2.9 2 3.5 4.4"></path></svg>'],
   ['devices', 'Devices', '#FF9F0A', '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="14" height="10" rx="2"></rect><path d="M6 18h6"></path><rect x="15.5" y="9" width="6.5" height="11.5" rx="1.8"></rect></svg>'],
   ['display', 'Display', '#BF5AF2', '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"></path></svg>'],
@@ -28,8 +29,9 @@ const SET_SECTIONS = [
   ['about', 'About', '#636366', '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v6M12 7.5v.5"></path></svg>'],
 ];
 // A friend's car has their own sources (YouTube sign-in), playback, phones, display and about.
-const FRIEND_SECTIONS = ['sources', 'playback', 'devices', 'display', 'about'];
-const setSections = () => SET_SECTIONS.filter(s => !isFriend() || FRIEND_SECTIONS.includes(s[0]));
+const FRIEND_SECTIONS = ['sources', 'playback', 'scores', 'devices', 'display', 'about'];
+// (Scores: a section of its own where the server offers it, SCORES.)
+const setSections = () => SET_SECTIONS.filter(s => (!isFriend() || FRIEND_SECTIONS.includes(s[0])) && (s[0] !== 'scores' || session.scoresOk));
 const setNav = (active) => whoRow() + setSections().map(([k, label, color, icon]) => `<a href="#/settings/${k}" class="${k === active ? 'on' : ''}"><span class="set-ico" data-bg="${color}">${icon}</span>${label}${k === 'people' && session.friendRequests ? `<span class="nav-badge" aria-label="${session.friendRequests} waiting">${session.friendRequests}</span>` : ''}</a>`).join('');
 
 function seg(name, value, options) {
@@ -260,7 +262,7 @@ export async function showSettings(section = 'sources', arg) {
         ${toggle('autoNext', p.autoNext, 'Play the next episode')}
         ${toggle('skipIntro', p.skipIntro, 'Skip intros automatically', 'Where your server has found them')}
         ${toggle('skipCredits', p.skipCredits, 'Skip credits automatically', 'Goes on to the next episode sooner')}
-        ${session.scoresOk ? `<a class="set-row" href="#/settings/scores"><span class="set-label grow">Scores</span><span class="hint">${session.scores ? 'On' : 'Off'}</span>${CHEVRON}</a>` : ''}</div>
+</div>
       <p class="group-h">Subtitles</p>
       <div class="group"><div class="set-row col"><span class="set-label">Show</span>${seg('subMode', p.subMode, [['off', 'Off'], ['other', 'Other languages'], ['always', 'Always']])}
         <span class="hint">Other languages: subtitles for speech that isn’t in your language, and for the whole video when its sound isn’t.</span></div>
@@ -273,8 +275,7 @@ export async function showSettings(section = 'sources', arg) {
     body = `<a class="set-back" href="#/settings/playback">${BACK_SVG}Playback</a>
       <h1>Subtitle language</h1><div class="group" role="radiogroup" aria-label="Subtitle language">${langs.map(c => `<button type="button" class="set-row lang-row" role="radio" aria-checked="${c === p.subLang}" data-lang="${esc(c)}"><span class="set-label grow">${esc(langSay(c))}</span>${c === p.subLang ? CHECK : ''}</button>`).join('')}</div>`;
   } else if (section === 'scores') {
-    body = `<a class="set-back" href="#/settings/playback">${BACK_SVG}Playback</a>
-      <h1>Scores</h1><div id="sc-set"><div class="group">${'<div class="set-row"><span class="grow"><span class="sk sk-line"></span></span></div>'.repeat(3)}</div></div>`;
+    body = `<h1>Scores</h1><div id="sc-set"><div class="group">${'<div class="set-row"><span class="grow"><span class="sk sk-line"></span></span></div>'.repeat(3)}</div></div>`;
   } else if (section === 'people') {
     body = `<h1>People</h1><div id="people"><div class="group">${'<div class="set-row who"><span class="sk sk-av"></span><span class="grow"><span class="sk sk-line"></span></span></div>'.repeat(3)}</div></div>`;
   } else if (section === 'devices') {
@@ -324,7 +325,7 @@ export async function showSettings(section = 'sources', arg) {
       </div>
       ${releasesFor().length || tourFor().length ? `<p class="group-h">What’s new</p><div class="group">${tourFor().length ? `<button class="set-row" type="button" id="tour-row"><span class="grow"><span class="set-label">Welcome tour</span><span class="hint">What TesFlix can do</span></span>${CHEVRON}</button>` : ''}${releasesFor().map(r => `<button class="set-row" type="button" data-news="${esc(r.id)}"><span class="grow"><span class="set-label">${esc(r.when)}</span><span class="hint">${esc(r.names.join(' · '))}</span></span>${CHEVRON}</button>`).join('')}</div>` : ''}`;
   }
-  view.innerHTML = `<div class="settings"><nav class="set-nav glass" aria-label="Settings">${setNav(section === 'source' || section === 'device' || section === 'service' ? 'sources' : section === 'scores' || section === 'sublang' ? 'playback' : section)}</nav><div class="set-main fade-in">${body}</div></div>`;
+  view.innerHTML = `<div class="settings"><nav class="set-nav glass" aria-label="Settings">${setNav(section === 'source' || section === 'device' || section === 'service' ? 'sources' : section === 'sublang' ? 'playback' : section)}</nav><div class="set-main fade-in">${body}</div></div>`;
   wireSettings();
   fillNames();
   if (section === 'diagnostics') { runDiagnostics(); $('loc-check').onclick = checkLocation; if ($('speed-check')) $('speed-check').onclick = checkSpeed; }
@@ -391,7 +392,7 @@ async function renderScores() {
   catch (err) { if (box.isConnected) box.innerHTML = `<div class="group"><div class="set-row"><span class="hint">${esc(err.message)}</span></div></div>`; return; }
   if (!box.isConnected) return;
   const s = scSet;
-  box.innerHTML = `<div class="group">${scRow('on', s.on, 'Scores in the player', 'Adds a scoreboard button to the player; it shows a strip under the picture.')}</div>
+  box.innerHTML = `<div class="group">${scRow('on', s.on, 'Scores', 'A strip of live scores under the player’s picture, and on pages if you choose below.')}</div>
     <div class="sc-needs${s.on ? '' : ' off'}" id="sc-needs"${s.on ? '' : ' inert'}>
     <p class="group-h">Leagues</p>
     <div class="group"><div class="set-row"><div class="chips sc-chips" role="group" aria-label="Leagues">${scLeagues.map(l => `<button type="button" class="chip${s.leagues.includes(l.id) ? ' on' : ''}" data-lg="${esc(l.id)}" aria-pressed="${s.leagues.includes(l.id)}">${scLogo(l.logo)}${esc(l.name)}</button>`).join('')}</div></div></div>

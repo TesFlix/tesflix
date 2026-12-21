@@ -30,6 +30,24 @@ export function leagueAt(marks, x, half) {
   for (const m of marks) if (m.left <= edge + 4) cur = m;
   return cur.id;
 }
+/** The moving strip's games, scores only: those being played, then those ended; games not yet started are left out
+ *  (a pinned team's card still says when its game starts). Each group as `ordered` lists it. */
+export const scored = (games, league, favs, favFirst) => [...ordered((games || []).filter(g => g.state === 'in'), league, favs, favFirst), ...ordered((games || []).filter(g => g.state === 'post'), league, favs, favFirst)];
+/** The league box at the strip's left, as the games move under it (the push): {id: the league it names, next: the league
+ *  whose marker is going in behind it, p: how far, 0–1}. A marker is wholly behind the box once its back edge has passed
+ *  the box's edge; while it goes in, the old name is pushed out by as much (`marks`: [{left, w, id}] of one pass of the
+ *  run; `x`: the run's offset; `half`: one pass's width, so the run comes round). */
+export function tabAt(marks, x, half) {
+  if (!marks || !marks.length) return { id: null, next: null, p: 0 };
+  const edge = half > 0 ? ((-x % half) + half) % half : -x;
+  let id = marks[marks.length - 1].id, next = null, p = 0; // (before the first mark: the last league, coming round)
+  for (const m of marks) {
+    const w = Math.max(1, m.w || 0);
+    if (m.left + w <= edge) id = m.id;
+    else if (m.left < edge) { next = m.id; p = Math.min(1, (edge - m.left) / w); }
+  }
+  return next === id ? { id, next: null, p: 0 } : { id, next, p };
+}
 /** "A page at a time": the games' widths (px) in order, in pages of whole games that fit `avail` px: [[i, …], …]. A game
  *  wider than the strip has a page to itself (it can't be split). */
 export function pagesOf(widths, avail) {

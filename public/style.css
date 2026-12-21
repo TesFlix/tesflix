@@ -935,6 +935,11 @@ body.flat .mv-layer.dragging ~ .mv-bin.hot { background-color: var(--danger) !im
 .sc-t.fav::after { content: '★'; font-size: .7em; color: var(--star); margin-left: .1em; }
 .sc-s { font-weight: 750; font-variant-numeric: tabular-nums; }
 .sc-st { color: var(--fg-2); font-size: .86em; }
+.sc-st.two { display: flex; flex-direction: column; justify-content: center; line-height: 1.15; } /* (a football game being played: the clock over the down) */
+.sc-dn { font-size: .78em; color: var(--fg-2); font-weight: 600; }
+.sc-tab { position: relative; overflow: hidden; }
+.sc-tl { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: .5em; white-space: nowrap; will-change: transform, opacity; }
+.sc-tab.sizing .sc-tl { position: static; }
 .sc-st.live { color: #FF6166; font-weight: 650; }
 .sc-g.hide .sc-s { filter: blur(.35em); } /* (spoilers off: a game still being played) */
 /* Pinned teams (public/scores.js): a card each at the strip's left, in the team's colour, while the games move. */
