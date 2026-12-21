@@ -320,6 +320,15 @@ let mouseDown = false;
 canvas.addEventListener('mousedown', (e) => { e.preventDefault(); unlockAudio(); typeAgain(); mouseDown = true; fingers.set(0, at(e)); touch('start', null, true); });
 window.addEventListener('mousemove', (e) => { if (!mouseDown) return; fingers.set(0, at(e)); touch('move'); });
 window.addEventListener('mouseup', () => { if (!mouseDown) return; mouseDown = false; fingers.delete(0); touch('end'); });
+// A mouse's wheel (or a trackpad's two fingers): the page scrolled where the pointer is, gathered to one message a frame.
+let wheel = null;
+canvas.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  if (!view.w) return;
+  const k = e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? view.h : 1, [x, y] = at(e);
+  if (!wheel) { wheel = { x, y, dx: 0, dy: 0 }; requestAnimationFrame(() => { const w = wheel; wheel = null; input({ t: 'wheel', x: w.x, y: w.y, dx: Math.round(w.dx), dy: Math.round(w.dy) }); }); }
+  wheel.x = x; wheel.y = y; wheel.dx += e.deltaX * k; wheel.dy += e.deltaY * k;
+}, { passive: false });
 
 // ---- Typing: a real field here while one has focus there, so the vehicle's own keyboard comes up ----------------------------
 let composing = false;
