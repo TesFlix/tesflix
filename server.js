@@ -923,10 +923,10 @@ const needRemote = (req, res) => {
 // (A phone gets what it needs to browse, not whose account each is or where the owner's servers are.)
 const forPhone = ({ detail, server, streams, ...rest }) => rest;
 const phoneSources = () => [...sources.all().map(sources.publicInfo).map(forPhone),
-  ...(netflix.enabled() && netflix.kept() ? [{ id: 'netflix', kind: 'netflix', name: 'Netflix', noSearch: true, noWatched: true }] : []),
-  ...(prime.enabled() ? [{ id: 'prime', kind: 'prime', name: 'Prime Video', noWatched: true }] : []),
-  ...(appletv.on() && appletv.kept() ? [{ id: 'appletv', kind: 'appletv', name: 'Apple TV', noWatched: true }] : []),
-  ...[...WEB.values()].filter(s => s.enabled() && s.kept()).map(s => ({ id: s.id, kind: s.id, name: s.name, noSearch: true, noWatched: true }))];
+  ...(netflix.enabled() && netflix.kept() ? [{ id: 'netflix', kind: 'netflix', name: 'Netflix', noSearch: true, noWatched: true, slow: true }] : []),
+  ...(prime.enabled() ? [{ id: 'prime', kind: 'prime', name: 'Prime Video', noWatched: true, slow: true }] : []),
+  ...(appletv.on() && appletv.kept() ? [{ id: 'appletv', kind: 'appletv', name: 'Apple TV', noWatched: true, slow: true }] : []),
+  ...[...WEB.values()].filter(s => s.enabled() && s.kept()).map(s => ({ id: s.id, kind: s.id, name: s.name, noSearch: true, noWatched: true, slow: true }))]; // (`slow`: read through the server's Chrome, its Home can take seconds: public/remote.js loadSources)
 app.get('/api/remote/session', (req, res) => {
   const carId = needRemote(req, res); if (!carId) return;
   const me = req.chooser ? null : remote.phoneOf(req);

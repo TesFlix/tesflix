@@ -8,7 +8,7 @@
 // returns it to the picture. Every request says so (`choose`): the server checks its level on each one.
 import { ICONS } from './icons.js';
 import { logoAttrs, tileClass } from './pics.js'; // (pictures that fail, and Live TV logos' tiles, as on the vehicle)
-import { $, esc, enc, clean, continueOrder, LEVEL_NAME, levelChip, pretty, pulseChip, skipTally } from './util.js';
+import { $, esc, enc, clean, continueOrder, LEVEL_NAME, levelChip, pretty, pulseChip, skipTally, sleep } from './util.js';
 const CHOOSE = (new URLSearchParams(location.search).get('choose') || '').slice(0, 64);
 const chooseUrl = (p) => (CHOOSE ? `${p}${p.includes('?') ? '&' : '?'}choose=${encodeURIComponent(CHOOSE)}` : p);
 if (CHOOSE) document.body.classList.add('chooser');
@@ -734,7 +734,7 @@ let homes = [];
 let wallScroll = 0;
 function libs() {
   const out = [];
-  sections.forEach((s, i) => out.push({ key: `sec${i}`, label: s.title, via: s.title === s.source ? 'Your library' : s.source, group: s.type === 'music' ? 'music' : 'watch', kind: s.type === 'music' ? 'square' : s.type === 'live' ? 'chan' : 'poster', sec: s }));
+  sections.forEach((s) => out.push({ key: `sec:${s.sk}/${s.key}`, label: s.title, via: s.title === s.source ? 'Your library' : s.source, group: s.type === 'music' ? 'music' : 'watch', kind: s.type === 'music' ? 'square' : s.type === 'live' ? 'chan' : 'poster', sec: s }));
   if (sources.some(x => x.kind === 'youtube')) out.push({ key: 'yt', label: 'YouTube', via: 'Recommended, subscriptions', group: 'watch', kind: 'wide' });
   const live = sources.filter(s => s.live);
   if (live.length) out.push({ key: 'tv', label: 'Live TV', via: live.map(s => s.name).join(', '), group: 'watch', kind: 'chan' });
@@ -847,14 +847,38 @@ function showWalls(g) {
   renderState();
 }
 
+// Each source's Home, asked all at once. The page is drawn once the libraries have answered (at most LIBS_MS), not
+// after the slowest: a service read through the server's Chrome (`slow`: Prime Video, X, Apple TV…) can take 3 to 10 s.
+// Each Home that comes later fills in where it belongs (homeLanded), a loading row standing in for it meanwhile.
+const LIBS_MS = 4000;
+let homesLeft = 0, drawn = false, landTimer = 0, homesAsk = 0;
 async function loadSources() {
-  homes = await Promise.all(sources.map(s => api(`/api/src/${s.id}/home`).then(h => ({ s, h })).catch(() => ({ s, h: null }))));
+  const ask = ++homesAsk, list = sources.map(s => ({ s, h: null }));
+  homes = list; homesLeft = sources.length; drawn = false;
+  const asks = sources.map((s, i) => api(`/api/src/${s.id}/home`).catch(() => null).then(h => { if (ask !== homesAsk) return; list[i] = { s, h }; homesLeft--; if (drawn) homeLanded(); })); // (asked again meanwhile: the older answers let go)
+  await Promise.race([Promise.all(asks.filter((_, i) => !sources[i].slow)), sleep(LIBS_MS)]);
+  readHomes();
+  drawn = true;
+}
+function readHomes() {
   sections = [];
   for (const { s, h } of homes) if (h && h.sections) for (const sec of h.sections) sections.push({ sk: s.id, key: sec.key, title: sec.title, source: s.name, type: sec.type });
   const cont = continueOrder(homes).map(x => x.it);
   const art = cont.find(it => it.art || it.thumb);
   firstArt = art ? sized(art.art || art.thumb, 720, 405) : '';
   if (!playing()) setBackdrop(firstArt);
+}
+// A Home that came late: the libraries read again and what shows drawn again if it is made from them (Home, the walls),
+// several close together drawn once. A page opened from a card is left as it is.
+function homeLanded() {
+  clearTimeout(landTimer);
+  landTimer = setTimeout(() => {
+    readHomes();
+    if (stack.length) return;
+    if (area === 'home' && tab === 'home') showHome().catch(() => {});
+    else if ((area === 'watch' || area === 'music') && !tab) showWalls(area);
+    else renderNav();
+  }, 250);
 }
 
 const browse = () => $('browse');
@@ -868,7 +892,7 @@ async function showTab() {
     if (tab === 'search') return showSearch();
     if (tab === 'yt') return await showYt();
     if (tab.startsWith('src:')) return await showBrowse(tab.slice(4));
-    const sec = sections[Number(tab.slice(3))];
+    const sec = sections.find(s => tab === `sec:${s.sk}/${s.key}`); // (by name, not place: a library whose Home came late is put among the others)
     if (sec) return await showSection(sec);
   } catch (err) { if (err.message !== 'not paired') browse().innerHTML = `<p class="err">${esc(err.message)}</p>`; }
 }
@@ -932,7 +956,8 @@ async function showHome() {
   if (live.length) favs = (await api(`/api/src/tv/live/channels?group=${enc(':fav')}`).catch(() => ({ channels: [] }))).channels;
   const html = rail('Continue Watching', cont).replace('<section class="fade-in">', '<section class="fade-in" data-cw>')
     + rows.map(r => rail(r.title, r.items, 'wide')).join('')
-    + rail('Your Channels', favs.map(c => ({ ...c, kind: 'chan' })), 'chan');
+    + rail('Your Channels', favs.map(c => ({ ...c, kind: 'chan' })), 'chan')
+    + (homesLeft > 0 ? WAIT_HTML : ''); // (a service still being read: its rows come in its place)
   browse().innerHTML = html || '<p class="muted">Pick a library above.</p>';
   renderState();
 }
