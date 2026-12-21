@@ -433,3 +433,30 @@ body.chooser #who { pointer-events: none; }
   body.chooser .rm-rail > .c.square { flex-basis: calc((100cqw - 56px) / 5); }
   body.chooser .rm-rail > .c.chan { flex-basis: calc((100cqw - 98px) / 8); }
 }
+
+/* A follower choosing, on a tablet: the vehicle's look (storyboard of 2026-12-21). Its bar a floating dock with the names
+   beside their marks, the mini player just above it; Home opens on a billboard under the header, which then needs no title. */
+@media (min-width: 700px) {
+  body.chooser .rm-bar { left: 50%; right: auto; bottom: calc(env(safe-area-inset-bottom) + 16px); transform: translateX(-50%); padding: 5px; border: 1px solid rgba(255,255,255,.12); border-radius: 31px; background: rgba(30,30,32,.62); }
+  body.chooser .rm-bar > div { max-width: none; gap: 2px; }
+  body.chooser .rm-bar button { flex: 0 0 auto; height: 52px; padding: 0 20px; flex-direction: row; gap: 9px; border-radius: 26px; color: #9A9AA1; font: 600 16px var(--font); transition: background .2s, color .2s; }
+  body.chooser .rm-bar button.on { background: rgba(255,255,255,.16); color: var(--fg); }
+  body.chooser .rm-bar button svg { width: 20px; height: 20px; }
+  body.chooser .rm-mini { bottom: calc(env(safe-area-inset-bottom) + 90px); }
+  body.chooser.mini-on { --above-bar: 186px; }
+  body.chooser .rm-head { position: relative; z-index: 2; }
+  body.chooser.at-home .rm-h1 { visibility: hidden; }
+  body.chooser #who { margin-left: auto; }
+  .rm-bb { position: relative; height: 440px; margin: -86px -32px -40px; overflow: hidden; }
+  .rm-bb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; -webkit-mask-image: linear-gradient(180deg, #000 45%, transparent); mask-image: linear-gradient(180deg, #000 45%, transparent); }
+  .rm-bb::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(5,5,6,.72), rgba(5,5,6,0) 62%); -webkit-mask-image: linear-gradient(180deg, #000 55%, transparent); mask-image: linear-gradient(180deg, #000 55%, transparent); } /* (faded into the page's own glow below, not to a colour: no edge) */
+  .rm-bb-t { position: absolute; left: 32px; bottom: 76px; z-index: 1; max-width: 520px; }
+  body.chooser .rm-bb-t h2 { margin: 0 0 8px; font-size: 40px; line-height: 1.05; font-weight: 800; letter-spacing: -.5px; }
+  .rm-bb-t p { margin: 0 0 18px; color: #D6D6DB; font-size: 16px; }
+  .rm-bb-btns { display: flex; gap: 10px; }
+  .rm-bb-btns button { height: 48px; padding: 0 22px; border-radius: 24px; display: flex; align-items: center; gap: 8px; font: 700 16px var(--font); border: 0; }
+  .rm-bb-go { background: var(--fg); color: #050506; }
+  .rm-bb-add { background: rgba(255,255,255,.14); color: var(--fg); border: 1px solid rgba(255,255,255,.12) !important; }
+}
+.rm-bb { display: none; }
+@media (min-width: 700px) { body.chooser .rm-bb { display: block; } }

@@ -391,7 +391,7 @@ const initial = (name) => (String(name || '?').replace(/^Phone\s+/i, '').trim()[
 const avatar = (p) => `<span class="av" data-bg="${esc(p.color)}">${esc(initial(p.name))}</span>`;
 function renderPhones() {
   if (CHOOSE) { // (choosing: the main screen it picks for, and its own level there, as on its picture)
-    if (chooserMe) { $('car-label').textContent = chooserMe.main; $('avs').innerHTML = levelChip('choose'); $('who').setAttribute('aria-label', `${chooserMe.main}, Choose`); }
+    if (chooserMe) { $('car-label').textContent = `Choosing for ${chooserMe.main}`; $('avs').innerHTML = ''; $('who').setAttribute('aria-label', `Choosing for ${chooserMe.main}`); }
     return;
   }
   // (This phone's level first, as a follower's chip shows its own: Queue grey, Control cyan.)
@@ -621,6 +621,14 @@ $('browse').addEventListener('click', async (e) => {
     if (await queueOp(upNextBody(mctx.item))) toast('Added to Up Next');
     return;
   }
+  // The billboard's buttons (a follower choosing): Play for everyone (or Open, for a show), Add to Up Next.
+  const bb = e.target.closest('[data-bb]');
+  if (bb) {
+    const it = cards[Number(bb.dataset.i)]; if (!it) return;
+    if (bb.dataset.bb === 'add') return addCard(it, null);
+    if (drillable(it)) return showChildren(it, describe(it).title);
+    return limited() ? addCard(it, null) : playOrAsk(it);
+  }
   const pt = e.target.closest('[data-pl]');
   if (pt) { const it = cards[Number(pt.dataset.pl)]; if (it) showChildren(it, it.title); return; }
   // A YouTube playlist: Play (from its first video) and Shuffle, for all of it.
@@ -754,6 +762,7 @@ function renderNav() {
   const inLib = (area === 'watch' || area === 'music') && tab;
   const L = inLib ? libOf(tab) : null;
   const title = L ? L.label : AREAS[area];
+  document.body.classList.toggle('at-home', area === 'home' && !stack.length); // (a follower choosing: the billboard is Home's title)
   if ($('rm-h1').textContent !== title) $('rm-h1').textContent = title;
   $('rm-back').hidden = !(stack.length || inLib);
   $('rm-back').setAttribute('aria-label', stack.length ? 'Back' : `Back to ${AREAS[area]}`);
@@ -946,6 +955,16 @@ function shapeOf(items) {
   return 'wide';
 }
 
+// A follower choosing (a tablet): Home opens on a billboard, as the vehicle's does: the first it would go on with, and
+// what a pick does from here (it plays on the main screen, for everyone).
+const PLAY_BB = '<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5c0-.8.9-1.3 1.6-.9l11 6.9c.6.4.6 1.3 0 1.7l-11 6.9c-.7.4-1.6-.1-1.6-.9z" fill="currentColor"></path></svg>';
+function billboard(list) {
+  const it = list.find(x => x && !isMusic(x) && (x.art || x.thumb)); if (!it) return '';
+  const i = cards.push(it) - 1, { title, sub } = describe(it), open = drillable(it);
+  return `<section class="rm-bb fade-in"><img src="${esc(sized(it.art || it.thumb, 1280, 720))}" alt="" decoding="async"><div class="rm-bb-t"><h2>${esc(title)}</h2>${sub ? `<p>${esc(sub)}</p>` : ''}
+    <div class="rm-bb-btns"><button class="rm-bb-go press" type="button" data-bb="go" data-i="${i}">${open ? 'Open' : `${PLAY_BB}Play for everyone`}</button>${open ? '' : `<button class="rm-bb-add press" type="button" data-bb="add" data-i="${i}">${PLUS}Add to Up Next</button>`}</div></div></section>`;
+}
+
 async function showHome() {
   if (!sources.length) { setBrowse('<p class="muted">No media yet. Add some from the vehicle’s Settings.</p>'); return; }
   cards = [];
@@ -954,7 +973,8 @@ async function showHome() {
   const live = sources.filter(s => s.live);
   let favs = [];
   if (live.length) favs = (await api(`/api/src/tv/live/channels?group=${enc(':fav')}`).catch(() => ({ channels: [] }))).channels;
-  const html = rail('Continue Watching', cont).replace('<section class="fade-in">', '<section class="fade-in" data-cw>')
+  const html = (CHOOSE ? billboard(cont.length ? cont : rows.flatMap(r => r.items || [])) : '')
+    + rail('Continue Watching', cont).replace('<section class="fade-in">', '<section class="fade-in" data-cw>')
     + rows.map(r => rail(r.title, r.items, 'wide')).join('')
     + rail('Your Channels', favs.map(c => ({ ...c, kind: 'chan' })), 'chan')
     + (homesLeft > 0 ? WAIT_HTML : ''); // (a service still being read: its rows come in its place)
