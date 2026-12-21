@@ -886,7 +886,7 @@ app.get('/api/session', wrap(async (req, res) => {
   out.newsSeen = String((config.get().newsSeen || {})[w.key] || ''); // the newest "what's new" this person has dealt with (public/news.js)
   out.tipsSeen = notices.tipsSeen(w.key); // what the settings button's tips named when this person put them away (public/signedout.js)
   out.profile = s ? { id: s.profile || null, chosen: !!s.profileChosen, ask: !!s.profileAsk } : null;
-  if (s) res.on('finish', () => warm.present(w)); // (a signed-in page of the person's: their likeliest services warmed behind, after this answer; lib/warm.js)
+  if (s) res.on('finish', () => { warm.present(w); devbrowse.present(w); }); // (a signed-in page of the person's: their likeliest services warmed behind, after this answer, lib/warm.js; and their Browser kept ready, lib/devbrowse.js)
   res.json(out);
 }));
 // A service's account name for the person asking, read now when it wasn't at the sign-in (public/settings.js asks).

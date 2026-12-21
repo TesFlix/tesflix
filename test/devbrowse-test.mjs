@@ -91,8 +91,24 @@ process.env.DEVMODE = '1';
   ok(!/example\.com|password|secret/.test(lines.join('\n')) && !('kbps' in line), '…without an address or anything typed, and only numbers where numbers go');
 }
 ok(JSON.stringify(devbrowse.fit(1280, 748)) === '{"w":1280,"h":748}' && devbrowse.fit(2560, 1496).w === 1280 && devbrowse.fit(2560, 1496).h === 748 && devbrowse.fit(1281, 801).w % 2 === 0, 'the page’s size: kept up to 1280 wide, larger ones made smaller in shape');
-ok(devbrowse.toUrl('example.com') === 'https://example.com/' && devbrowse.toUrl('http://a.example/x') === 'http://a.example/x' && devbrowse.toUrl('cat videos').startsWith('https://duckduckgo.com/?q=cat%20videos')
-  && devbrowse.toUrl('file:///etc/passwd').startsWith('https://duckduckgo.com/') && devbrowse.toUrl('3.14').startsWith('https://duckduckgo.com/'), 'the address box: an address as written, a name with a dot, else words searched for (never a file)');
+ok(devbrowse.toUrl('example.com') === 'https://example.com/' && devbrowse.toUrl('http://a.example/x') === 'http://a.example/x' && devbrowse.toUrl('cat videos').startsWith('https://www.google.com/search?q=cat%20videos')
+  && devbrowse.toUrl('file:///etc/passwd').startsWith('https://www.google.com/search?') && devbrowse.toUrl('3.14').startsWith('https://www.google.com/search?'), 'the address box: an address as written, a name with a dot, else words searched for on Google (never a file)');
+{
+  // Each person's start page (Settings → Browser) and last page, kept in their own Chrome profile.
+  const g0 = JSON.parse((await req('GET', '/api/dev/browse/start')).text);
+  const set = await req('POST', '/api/dev/browse/start', { start: 'teslamotorsclub.com/forums' });
+  const words = await req('POST', '/api/dev/browse/start', { start: 'cat videos' });
+  const file = await req('POST', '/api/dev/browse/start', { start: 'file:///etc/passwd' });
+  const g1 = JSON.parse((await req('GET', '/api/dev/browse/start')).text);
+  devbrowse.keep('owner', { last: 'https://example.com/page' });
+  const kept = devbrowse.keptOf('owner');
+  const back = JSON.parse((await req('POST', '/api/dev/browse/start', { start: '' })).text);
+  const out = await req('GET', '/api/dev/browse/start', null, { auth: false });
+  ok(g0.start === 'https://www.google.com/' && !g0.set && set.status === 200 && g1.start === 'https://teslamotorsclub.com/forums' && g1.set === true && words.status === 400 && file.status === 400,
+    `the start page: Google until one is set; an address or a name with a dot kept, words or a file refused (${[set.status, words.status, file.status].join(',')})`);
+  ok(kept.start === 'https://teslamotorsclub.com/forums' && kept.last === 'https://example.com/page' && back.start === 'https://www.google.com/' && !back.set && devbrowse.keptOf('owner').last === 'https://example.com/page'
+    && devbrowse.startOf('owner') === 'https://www.google.com/' && out.status === 401, '…kept with the page last on in the person’s own profile; Use Google puts it back and leaves the last page; signed out, refused');
+}
 
 // ---- The proxy ------------------------------------------------------------------------------------------------------
 // A stand-in for the name lookup: names that stand for home-network numbers, and this machine.

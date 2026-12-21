@@ -22,6 +22,7 @@ const SET_SECTIONS = [
   ['sources', 'Sources', '#30D158', '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><ellipse cx="12" cy="6" rx="8" ry="3"></ellipse><path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"></path></svg>'],
   ['playback', 'Playback', '#0A84FF', '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.2c0-.8.9-1.3 1.6-.9l10 6.4c.6.4.6 1.3 0 1.7l-10 6.4c-.7.4-1.6-.1-1.6-.9z"></path></svg>'],
   ['scores', 'Scores', '#FF453A', '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"></rect><path d="M12 5v14M7 10v4M17 10v4"></path></svg>'],
+  ['browser', 'Browser', '#64D2FF', '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><path d="M3 12h18"></path><path d="M12 3c2.6 2.6 3.8 5.6 3.8 9s-1.2 6.4-3.8 9c-2.6-2.6-3.8-5.6-3.8-9S9.4 5.6 12 3z"></path></svg>'],
   ['people', 'People', '#BF5AF2', '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c1-3 3.6-4.6 6.5-4.6s5.5 1.6 6.5 4.6M16 4.3a3.5 3.5 0 0 1 0 6.4M18 15.6c1.7.6 2.9 2 3.5 4.4"></path></svg>'],
   ['devices', 'Devices', '#FF9F0A', '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="14" height="10" rx="2"></rect><path d="M6 18h6"></path><rect x="15.5" y="9" width="6.5" height="11.5" rx="1.8"></rect></svg>'],
   ['display', 'Display', '#BF5AF2', '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"></path></svg>'],
@@ -29,9 +30,9 @@ const SET_SECTIONS = [
   ['about', 'About', '#636366', '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v6M12 7.5v.5"></path></svg>'],
 ];
 // A friend's car has their own sources (YouTube sign-in), playback, phones, display and about.
-const FRIEND_SECTIONS = ['sources', 'playback', 'scores', 'devices', 'display', 'about'];
+const FRIEND_SECTIONS = ['sources', 'playback', 'scores', 'browser', 'devices', 'display', 'about'];
 // (Scores: a section of its own where the server offers it, SCORES.)
-const setSections = () => SET_SECTIONS.filter(s => (!isFriend() || FRIEND_SECTIONS.includes(s[0])) && (s[0] !== 'scores' || session.scoresOk));
+const setSections = () => SET_SECTIONS.filter(s => (!isFriend() || FRIEND_SECTIONS.includes(s[0])) && (s[0] !== 'scores' || session.scoresOk) && (s[0] !== 'browser' || session.browser));
 const setNav = (active) => whoRow() + setSections().map(([k, label, color, icon]) => `<a href="#/settings/${k}" class="${k === active ? 'on' : ''}"><span class="set-ico" data-bg="${color}">${icon}</span>${label}${k === 'people' && session.friendRequests ? `<span class="nav-badge" aria-label="${session.friendRequests} waiting">${session.friendRequests}</span>` : ''}</a>`).join('');
 
 function seg(name, value, options) {
@@ -276,6 +277,8 @@ export async function showSettings(section = 'sources', arg) {
       <h1>Subtitle language</h1><div class="group" role="radiogroup" aria-label="Subtitle language">${langs.map(c => `<button type="button" class="set-row lang-row" role="radio" aria-checked="${c === p.subLang}" data-lang="${esc(c)}"><span class="set-label grow">${esc(langSay(c))}</span>${c === p.subLang ? CHECK : ''}</button>`).join('')}</div>`;
   } else if (section === 'scores') {
     body = `<h1>Scores</h1><div id="sc-set"><div class="group">${'<div class="set-row"><span class="grow"><span class="sk sk-line"></span></span></div>'.repeat(3)}</div></div>`;
+  } else if (section === 'browser') {
+    body = `<h1>Browser</h1><div id="br-set"><div class="group">${'<div class="set-row"><span class="grow"><span class="sk sk-line"></span></span></div>'.repeat(2)}</div></div>`;
   } else if (section === 'people') {
     body = `<h1>People</h1><div id="people"><div class="group">${'<div class="set-row who"><span class="sk sk-av"></span><span class="grow"><span class="sk sk-line"></span></span></div>'.repeat(3)}</div></div>`;
   } else if (section === 'devices') {
@@ -357,6 +360,7 @@ export async function showSettings(section = 'sources', arg) {
   }
   if (section === 'people') renderPeople();
   if (section === 'scores') renderScores();
+  if (section === 'browser') renderBrowserSet();
   if (section === 'sublang') view.querySelectorAll('.lang-row').forEach(b => b.addEventListener('click', () => { pref.set('subLang', b.dataset.lang); if (history.length > 1) history.back(); else goTo('#/settings/playback', true); })); // (back to Playback, not a second Playback on top of it)
   if ($('fs-set')) { $('fs-set').onclick = goFullscreen; renderFs(); }
   if (section === 'display') wireThisScreen();
@@ -384,6 +388,24 @@ const scLogo = (u) => (u ? `<img src="${esc(sized(u, 96, 96))}" alt="">` : '');
 const scName = (id) => (scLeagues.find(l => l.id === id) || {}).name || '';
 function scRow(key, on, label, hint) {
   return `<label class="set-row"><span><span class="set-label">${esc(label)}</span><span class="hint">${esc(hint)}</span></span><input type="checkbox" class="switch" data-sc="${key}" aria-label="${esc(label)}" ${on ? 'checked' : ''}></label>`;
+}
+// Browser's start page (lib/devbrowse.js): where it opens fresh and where its Home goes; Google until one is set.
+async function renderBrowserSet() {
+  const box = $('br-set');
+  if (!box) return;
+  let r; try { r = await api('/api/dev/browse/start'); }
+  catch (err) { if (box.isConnected) box.innerHTML = `<div class="group"><div class="set-row"><span class="hint">${esc(err.message)}</span></div></div>`; return; }
+  if (!box.isConnected) return;
+  const shown = (u) => String(u || '').replace(/^https:\/\//, '').replace(/\/$/, '');
+  box.innerHTML = `<p class="group-h">Start page</p>
+    <div class="group"><form class="set-row br-start" id="br-form"><input class="field-s grow" id="br-start" type="text" inputmode="url" enterkeyhint="done" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Start page" value="${esc(shown(r.start))}"><button class="btn-s" type="submit">Save</button></form>
+      <div class="set-row"><span class="hint wrap grow">Where Browser opens fresh, and where its Home goes. Words typed in its address box are searched on Google.</span>${r.set ? '<button class="btn-s" type="button" id="br-google">Use Google</button>' : ''}</div></div>`;
+  const save = async (start) => {
+    try { await api('/api/dev/browse/start', { body: { start } }); toast(start ? 'Start page saved' : 'Start page is Google'); renderBrowserSet(); }
+    catch (err) { toast(err.message); }
+  };
+  $('br-form').onsubmit = (e) => { e.preventDefault(); $('br-start').blur(); save($('br-start').value.trim()); };
+  if ($('br-google')) $('br-google').onclick = () => save('');
 }
 async function renderScores() {
   const box = $('sc-set');

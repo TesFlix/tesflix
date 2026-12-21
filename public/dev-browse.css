@@ -19,6 +19,16 @@ html, body { margin: 0; height: 100%; background: #050506; color: var(--fg); ove
 #note p { margin: 0; max-width: 560px; padding: 14px 20px; border-radius: 18px; background: rgba(36,36,40,.86); border: 1px solid var(--glass-line); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); text-align: center; font-weight: 600; }
 #note button { pointer-events: auto; min-width: 140px; height: 52px; padding: 0 24px; border: 0; border-radius: 26px; background: var(--fg); color: #050506; font: 600 17px var(--font); }
 .note-row { display: flex; gap: 10px; }
+/* The bar's More: a small menu under it, the app's glass (Make this my start page, Clear cookies). */
+#menu { position: fixed; top: 76px; right: 82px; z-index: 5; width: min(340px, calc(100vw - 32px)); padding: 6px; border-radius: 18px; background: rgba(36,36,40,.92); border: 1px solid var(--glass-line); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); box-shadow: 0 20px 50px rgba(0,0,0,.55); }
+#menu button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 10px 14px; border: 0; border-radius: 12px; background: none; color: var(--fg); font: 600 17px var(--font); text-align: left; touch-action: manipulation; }
+#menu button + button { border-top: 1px solid var(--line); border-radius: 0 0 12px 12px; }
+#menu button:active { background: rgba(255,255,255,.1); }
+#menu button:disabled { color: rgba(255,255,255,.35); }
+#menu button:focus-visible { outline: 2px solid var(--fg); outline-offset: -2px; }
+#menu svg { flex: none; }
+#menu small { display: block; color: var(--fg-2); font-weight: 500; font-size: 14px; }
+@media (max-width: 560px) { #menu { right: 16px; } }
 #note button.ghost { background: rgba(255,255,255,.14); color: var(--fg); border: 1px solid var(--glass-line); }
 #bar button:focus-visible, #note button:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
 #stats { flex: 0 1 auto; max-width: 46%; font: 12px/1.25 ui-monospace, Menlo, Consolas, monospace; color: #9fb3c8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

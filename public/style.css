@@ -1442,6 +1442,7 @@ button.set-row:last-child, a.set-row:last-child { border-bottom: 0; }
 .btn-s.primary { background: var(--fg); color: var(--bg); border-color: var(--fg); }
 .btn-s.danger-txt { color: #FF6961; }
 .set-row .field-s { width: auto; border: 0; background: transparent; padding: 10px 0; font-size: 18px; }
+.br-start { gap: 12px; } .br-start .field-s { flex: 1 1 auto; min-width: 0; }
 .rename .field-s { flex: 1; border: 1px solid var(--line); background: rgba(0,0,0,.3); padding: 10px 12px; }
 .set-main .row-btns { margin: 0 0 16px; }
 

@@ -67,8 +67,23 @@ function switchTo(v) {
 $('via').addEventListener('click', () => switchTo(via === 'ws' ? 'webrtc' : 'ws'));
 // The figures and the way it is carried, for testing (?debug=1); ✕ back to TesFlix, where it was opened from.
 if (q.get('debug') === '1') { $('stats').hidden = false; $('via').hidden = false; }
+// Home: the person's start page. More: make the page showing their start page, or clear cookies.
+$('home').addEventListener('click', () => { closeMenu(); send({ t: 'home' }); });
+let pageUrl = '';
+const menu = $('menu');
+function closeMenu() { menu.hidden = true; $('more').setAttribute('aria-expanded', 'false'); }
+$('more').addEventListener('click', (e) => {
+  e.stopPropagation();
+  if (!menu.hidden) return closeMenu();
+  let host = ''; try { host = new URL(pageUrl).hostname.replace(/^www\./, ''); } catch {}
+  $('make-start').disabled = !host; $('make-start-at').textContent = host || 'Open a page first';
+  menu.hidden = false; $('more').setAttribute('aria-expanded', 'true');
+});
+document.addEventListener('pointerdown', (e) => { if (!menu.hidden && !menu.contains(e.target) && !$('more').contains(e.target)) closeMenu(); }, true);
+$('make-start').addEventListener('click', () => { closeMenu(); send({ t: 'make-start' }); });
 // Clear cookies: asked first (every site here signs out), then done on the server, and said.
 $('clear').addEventListener('click', () => {
+  closeMenu();
   const n = $('note'); n.hidden = false; $('note-socket').hidden = true;
   $('note-text').textContent = 'Clear cookies? Every site you’re signed in to here signs you out.';
   const row = document.createElement('div'); row.className = 'note-row';
@@ -90,7 +105,8 @@ function onText(data) {
   } else if (m.t === 'offer') rtcOffer(m.sdp).catch((err) => note(`WebRTC couldn’t start here (${err.message}).`, true));
   else if (m.t === 'rtc-failed') note(m.reason, true);
   else if (m.t === 'busy') { note(m.reason); via = 'ws'; $('via').textContent = 'Use WebRTC'; }
-  else if (m.t === 'url') { if (document.activeElement !== addr) addr.value = m.url || ''; $('back').disabled = !m.back; $('fwd').disabled = !m.fwd; }
+  else if (m.t === 'url') { pageUrl = m.url || ''; if (document.activeElement !== addr) addr.value = m.url || ''; $('back').disabled = !m.back; $('fwd').disabled = !m.fwd; }
+  else if (m.t === 'start-set') { let host = m.url; try { host = new URL(m.url).hostname.replace(/^www\./, ''); } catch {} note(`${host} is your start page`); setTimeout(() => note(''), 2500); }
   else if (m.t === 'focus') { if (m.on) showType(m); else hideType(); }
   else if (m.t === 'srv') st.srv = m;
   else if (m.t === 'pong') { st.pings.push(performance.now() - m.c); if (st.pings.length > 5) st.pings.shift(); }
