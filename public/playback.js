@@ -892,7 +892,7 @@ function renderMarkers(t, d) {
   if (!touchWired) { touchWired = true; document.addEventListener('pointerdown', stopNextCount, true); document.addEventListener('keydown', () => { touchedAt = Date.now(); }, true); }
   if (!current || current.live || !d) { skip.hidden = true; counting = null; return; }
   const m = (current.markers || []).find(k => t >= k.start && t < k.end - 1);
-  if (nextCard && !nextCard.yt && player && player.state !== 'ended') hideNextCard(); // (the card belongs to an episode that has ended: gone back into, it goes)
+  if (nextCard && !nextCard.yt && !nextCard.web && player && player.state !== 'ended') hideNextCard(); // (an episode's card belongs to its end: gone back into, it goes. YouTube's and X's come before the end: autoTick, webTick)
   // Skip intros (or credits) automatically, each its own choice in Settings → Playback, both off to begin
   // with: the button shows a ring that counts 3 s first. Tapping the button skips now; a tap anywhere else
   // stops the count (stopCount). Once each, so stopping it or seeking back into it stays put. Skipping the last
