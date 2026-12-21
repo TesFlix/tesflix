@@ -20,11 +20,11 @@
 // drains back. With spoilers off, a game in play stays blurred and the moment says only "SCORE".
 import { $, esc, onPhone, onPhoneChange } from './util.js';
 import { api, clock, pref, session, sized } from './core.js';
-import { blurred, isFav, loser, momentOf, ordered, pageSteps, pagesOf, playsToday, scored, speedFor, stepOn, tabAt } from './scoresview.js';
+import { blurred, isFav, loser, momentOf, ordered, pageSteps, pagesOf, pinKey, pinsShown, playsToday, scored, speedFor, stepOn, tabAt } from './scoresview.js';
 
 const EVERY = 20e3, LIVE_EVERY = 10e3, IDLE_EVERY = 60e3, KEEP_FOR = 5 * 60e3, WAIT = 3000, PAGE_MS = 5000, SWIPE = 40;
 const motion = matchMedia('(prefers-reduced-motion: reduce)'), reduced = () => motion.matches;
-const S = { data: null, at: 0, timer: 0, asking: false, sig: '', mode: '', raf: 0, page: null, held: null, x: 0, half: 0, marks: [], holdUntil: 0, last: 0, lg: '', every: 0, pinSig: '', pinWas: new Map(), tdAt: new Map() };
+const S = { data: null, at: 0, timer: 0, asking: false, sig: '', mode: '', raf: 0, page: null, held: null, x: 0, half: 0, marks: [], holdUntil: 0, last: 0, lg: '', every: 0, pinSig: '', pinKeys: '', pinTurn: 0, pinHold: null, pinWas: new Map(), tdAt: new Map() };
 
 /** Offered on this server and turned on by this person: the button shows. */
 const offered = () => !!session.scoresOk && !!session.scores;
@@ -135,29 +135,67 @@ function pinHtml(p, st, one, only) {
     ${op ? `<span class="sc-t sc-op">${logo(op.logo)}<span>${esc(nameOf(op))}</span></span>${score(op)}${ball(op)}` : ''}
     <span class="sc-slot"><span class="sc-st${live ? ' live' : ''}">${esc(say)}</span><span class="sc-what"></span></span>${down ? `<span class="sc-down">${esc(down)}</span>` : ''}</div>`;
 }
-// Drawn again when what they show changes; then each pinned team's moment since the last answer, if it had one.
+// Drawn again when what they show changes; then each pinned team's moment since the last answer, if it had one. Two cards
+// at most: more pinned teams playing today take turns, the next two pushing the shown ones out every 10 s, as the league's
+// name is pushed (pinsShown); a team that scores comes in at once and stays through its moment.
+const TURN_MS = 10e3, HOLD_MS = 4500;
 function drawPins() {
   const box = $('sc-pins'), d = S.data;
   if (!box) return;
-  const pins = pinsToday(), st = (d && d.settings) || {}, only = $('sc-strip').classList.contains('only');
-  const sig = JSON.stringify([pins, st.spoilers, only, new Date().toDateString()]);
-  if (sig === S.pinSig) return;
-  S.pinSig = sig;
-  box.hidden = !pins.length;
-  box.classList.toggle('many', pins.length > 1);
-  box.innerHTML = pins.map(p => pinHtml(p, st, pins.length === 1, only)).join('');
-  box.querySelectorAll('[data-c]').forEach(el => el.style.setProperty('--c', el.dataset.c)); // (its colour, set here: the page takes no style written in it)
-  for (const p of pins) {
-    const k = `${p.league}|${p.id}`, was = S.pinWas.get(k), g = p.game;
+  const all = pinsToday(), st = (d && d.settings) || {}, only = $('sc-strip').classList.contains('only');
+  const moments = [];
+  for (const p of all) { // (every pinned team's, shown or not: one not showing comes in for it)
+    const k = pinKey(p), was = S.pinWas.get(k), g = p.game;
     S.pinWas.set(k, g ? JSON.parse(JSON.stringify(g)) : null);
     if (!g || !was) continue;
     const m = momentOf(p.league, was, g, p.id, { tdAt: S.tdAt.get(g.id) || 0, hide: blurred(g, st.spoilers) });
     if (!m) continue;
     if (m.text === 'TOUCHDOWN' || (m.text === 'SCORE' && /^(nfl|cfb)$/.test(p.league))) S.tdAt.set(g.id, Date.now());
-    const card = box.querySelector(`[data-pin="${CSS.escape(k)}"]`);
-    if (card) flood(card, m);
+    moments.push({ k, m });
   }
+  if (moments.length) S.pinHold = { keys: moments.map(x => x.k).slice(0, 2), until: Date.now() + HOLD_MS };
+  const held = S.pinHold && S.pinHold.until > Date.now() ? S.pinHold.keys : [];
+  const pins = pinsShown(all, S.pinTurn, held);
+  const sig = JSON.stringify([pins, st.spoilers, only, new Date().toDateString()]);
+  if (sig === S.pinSig && !moments.length) return;
+  S.pinSig = sig;
+  const keys = pins.map(pinKey).join(), moved = !!S.pinKeys && keys !== S.pinKeys && !box.hidden;
+  S.pinKeys = keys;
+  box.hidden = !pins.length;
+  box.classList.toggle('many', pins.length > 1);
+  const pg = putPins(box, pins.map(p => pinHtml(p, st, pins.length === 1, only)).join(''), moved, only);
+  pg.querySelectorAll('[data-c]').forEach(el => el.style.setProperty('--c', el.dataset.c)); // (its colour, set here: the page takes no style written in it)
+  for (const { k, m } of moments) { const card = pg.querySelector(`[data-pin="${CSS.escape(k)}"]`); if (card) flood(card, m); }
 }
+// The cards in a holder of their own; `moved` (other teams now): the new holder pushes the old one out to the left, the
+// box as wide as the wider of them meanwhile (380 ms, the league name's easing).
+function putPins(box, html, moved, only) {
+  const old = box.querySelector('.sc-pinset'), pg = document.createElement('div');
+  pg.className = 'sc-pinset'; pg.innerHTML = html;
+  if (!moved || !old || reduced() || !box.offsetWidth) { box.replaceChildren(pg); return pg; }
+  for (const a of old.getAnimations()) a.finish();
+  const w0 = old.offsetWidth;
+  box.appendChild(pg);
+  const w1 = pg.offsetWidth;
+  box.style.width = `${Math.max(w0, w1)}px`; box.style.overflow = 'hidden';
+  for (const el of [old, pg]) { el.style.position = 'absolute'; el.style.top = '0'; el.style.bottom = '0'; el.style.left = '0'; if (only) el.style.right = '0'; }
+  const ease = 'cubic-bezier(.3,0,.2,1)';
+  old.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-100%)' }], { duration: 380, easing: ease, fill: 'forwards' });
+  pg.animate([{ transform: 'translateX(100%)' }, { transform: 'translateX(0)' }], { duration: 380, easing: ease }).onfinish = () => {
+    old.remove();
+    for (const p of ['position', 'top', 'bottom', 'left', 'right']) pg.style[p] = '';
+    box.style.width = ''; box.style.overflow = '';
+  };
+  return pg;
+}
+// Their turns: every 10 s while more than two play today, unless a moment is showing.
+setInterval(() => {
+  if (pinsToday().length <= 2 || (S.pinHold && S.pinHold.until > Date.now()) || document.hidden) return;
+  const strip = $('sc-strip');
+  if (!strip || strip.hidden) return;
+  S.pinTurn++;
+  drawPins();
+}, TURN_MS);
 // The colour flood: from the team's logo across the card, its words turning white and the moment's name in the clock's
 // place, held, and drained back the way it came. With reduced motion, the colour and the name only, at once.
 function flood(card, m) {

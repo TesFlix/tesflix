@@ -63,6 +63,19 @@ export function pagesOf(widths, avail) {
 /** Every league's pages in turn, as [{league, page, of}]: `counts` is [{id, pages}]. */
 export const pageSteps = (counts) => (counts || []).flatMap(c => Array.from({ length: c.pages }, (_, page) => ({ league: c.id, page, of: c.pages })));
 /** The step `d` on from `i` of `n`, coming round at either end. */
+/** Which pinned teams' cards show (two at most, the owner's choice of 2026-12-21: any favourite may be pinned): those
+ *  playing today in play first, then about to start (the soonest first), then finished, each kept in the person's order
+ *  otherwise. More than two take turns, two at a time from `turn` × 2 (wrapping round); `held` (keys, `league|id`): ones
+ *  whose moment is showing come first, whatever the turn. */
+const PIN_ORDER = { in: 0, pre: 1, post: 2 };
+export const pinKey = (p) => `${p.league}|${p.id}`;
+export function pinsShown(pins, turn = 0, held = []) {
+  const all = [...(pins || [])].sort((a, b) => (PIN_ORDER[a.game.state] - PIN_ORDER[b.game.state]) || (a.game.state === 'pre' ? a.game.start - b.game.start : 0));
+  if (all.length <= 2) return all;
+  const at = ((turn * 2) % all.length + all.length) % all.length, page = [all[at], all[(at + 1) % all.length]];
+  const first = all.filter(p => held.includes(pinKey(p)));
+  return [...first, ...page.filter(p => !first.includes(p))].slice(0, 2);
+}
 export const stepOn = (i, d, n) => (n > 0 ? (((i + d) % n) + n) % n : 0);
 /** How fast the strip moves, px a millisecond: about 60 px a second on a screen 1920 wide, in step with its width. */
 export const speedFor = (width) => 0.06 * Math.max(320, Number(width) || 1920) / 1920;

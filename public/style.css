@@ -950,6 +950,8 @@ body.flat .mv-layer.dragging ~ .mv-bin.hot { background-color: var(--danger) !im
 .sc-g.hide .sc-s { filter: blur(.35em); } /* (spoilers off: a game still being played) */
 /* Pinned teams (public/scores.js): a card each at the strip's left, in the team's colour, while the games move. */
 .sc-pins { flex: none; display: flex; align-items: stretch; background: #1d1d20; border-right: 1px solid rgba(255,255,255,.16); position: relative; z-index: 1; }
+.sc-pinset { display: flex; align-items: stretch; } /* (the cards showing: a new two push the old out, public/scores.js putPins) */
+.sc-strip.only .sc-pinset { flex: 1; min-width: 0; }
 .sc-pin { position: relative; display: flex; align-items: center; gap: .45em; padding: 0 .9em 0 1.1em; border-right: 1px solid rgba(255,255,255,.08); overflow: hidden; white-space: nowrap; }
 .sc-pin:last-child { border-right: 0; }
 .sc-pin::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--c); z-index: 2; }

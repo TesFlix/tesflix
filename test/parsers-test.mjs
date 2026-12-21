@@ -2308,12 +2308,18 @@ lines
   ] };
   const b = sc.parseBoard(board, NFL);
   {
-    // Pinned teams (two at most), a team's colour, who has the ball and the down; a pinned team's game; its moments.
+    // Pinned teams (two shown at a time), a team's colour, who has the ball and the down; a pinned team's game; its moments.
     const one = sc.parseBoard({ events: [{ id: '700', date: '2026-12-20T18:00Z', competitions: [{ status: { type: { state: 'in', shortDetail: 'Q3 4:12' } }, situation: { possession: '3', shortDownDistanceText: '2nd & 7 at CHI 34', lastPlay: { text: 'Pass for 12 yards' } },
       competitors: [{ homeAway: 'away', score: '17', team: team('3', 'CHI', 'Chicago Bears', { color: 'C83803' }) }, { homeAway: 'home', score: '14', team: team('9', 'GB', 'Green Bay', { color: 'nothex' }) }] }] }] }, NFL).games[0];
     check(one.teams[0].color === 'c83803' && one.teams[1].color === '' && one.poss === '3' && one.down === '2nd & 7 at CHI 34' && one.last === 'Pass for 12 yards', 'scores: a team’s colour (only one that is a colour), who has the ball, the down and the last play');
     const kept = sc.clean({ teams: ['1', '2', '3'].map(id => ({ league: 'nfl', id, abbr: 'T' + id, name: 'Team ' + id, pin: true })) });
-    check(kept.teams.map(t => t.pin).join() === 'true,true,false', 'scores: two teams pinned at most, the first two marked');
+    check(kept.teams.map(t => t.pin).join() === 'true,true,true', 'scores: any favourite may be pinned');
+    const pin = (id, state, start = 0) => ({ league: 'nfl', id, game: { state, start } });
+    const four = [pin('1', 'post'), pin('2', 'pre', 300), pin('3', 'in'), pin('4', 'pre', 100)];
+    const shownAt = (turn, held) => sv.pinsShown(four, turn, held).map(p => p.id).join();
+    check(shownAt(0) === '3,4' && shownAt(1) === '2,1' && shownAt(2) === '3,4' && sv.pinsShown(four.slice(0, 2)).map(p => p.id).join() === '2,1' && shownAt(0, ['nfl|1']) === '1,3'
+      && sv.pinsShown([pin('1', 'in'), pin('2', 'in'), pin('3', 'in')], 1).map(p => p.id).join() === '3,1',
+      'scores: two pinned cards at a time, in play first, then the soonest to start, then finished; more take turns, two at a time, wrapping round; one with a moment first, whatever the turn');
     const day = new Date('2026-12-20T15:00:00');
     check(sv.playsToday({ state: 'in', start: 0 }, day) && sv.playsToday({ state: 'pre', start: new Date('2026-12-20T19:00:00').getTime() }, day) && sv.playsToday({ state: 'post', start: new Date('2026-12-20T09:00:00').getTime() }, day)
       && !sv.playsToday({ state: 'pre', start: new Date('2026-12-21T19:00:00').getTime() }, day) && !sv.playsToday({ state: 'post', start: new Date('2026-12-19T19:00:00').getTime() }, day) && !sv.playsToday(null, day),
