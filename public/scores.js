@@ -33,7 +33,7 @@ const visible = () => wanted() && !$('player').hidden && !onPhone() && !document
 // A page of the app, not the player (On pages too): with its bar showing, on a screen of its own, not an upright phone.
 const onPages = () => offered() && $('player').hidden && !onPhone() && !document.body.classList.contains('following') && !document.hidden && !!$('bar') && !$('bar').hidden;
 const setting = () => (S.data && S.data.settings) || {};
-// A favourite team's game today (Only on game days): one being played, or one starting or ended today here.
+// A favorite team's game today (Only on game days): one being played, or one starting or ended today here.
 const favToday = () => ((S.data && S.data.fav) || []).some(g => g.state === 'in' || (g.start && new Date(g.start).toDateString() === new Date().toDateString()));
 const favLive = () => ((S.data && S.data.fav) || []).some(g => g.state === 'in');
 // The pinned teams shown: only those playing today (a card for a team with no game today says nothing worth its room).
@@ -69,7 +69,7 @@ export const scoresSync = () => sync();
 function sync() {
   const pressed = wanted();
   for (const b of buttons()) { b.hidden = !offered(); b.classList.toggle('on', pressed); b.setAttribute('aria-pressed', String(pressed)); }
-  // Asked while it shows; on a page with On pages too (or not yet known), now and then, to learn when a favourite plays.
+  // Asked while it shows; on a page with On pages too (or not yet known), now and then, to learn when a favorite plays.
   const at = place(), asks = visible() || (onPages() && (!S.data || setting().pages !== 'off'));
   const every = !at ? IDLE_EVERY : S.data && (S.data.pins || []).some(p => p.game && p.game.state === 'in') ? LIVE_EVERY : EVERY; // (a pinned team playing: asked twice as often)
   if (asks && S.timer && S.every !== every) { clearInterval(S.timer); S.timer = 0; }

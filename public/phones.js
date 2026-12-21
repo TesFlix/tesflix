@@ -156,7 +156,7 @@ function playerState() {
   return {
     view: 'player', hash: routeNow(), sk: current.sk, id: current.id,
     title: current.title || $('p-title').textContent, sub: current.subtitle || $('p-sub').textContent, thumb: current.thumb || null,
-    live: !!(current.live || player.live), relay: !!current.relay, onAir: !!current.onAir, fav: current.canFav ? !!current.fav : null, state: player.state, // (fav null: nothing to keep a favourite in, no star)
+    live: !!(current.live || player.live), relay: !!current.relay, onAir: !!current.onAir, fav: current.canFav ? !!current.fav : null, state: player.state, // (fav null: nothing to keep a favorite in, no star)
     chan: hasChannels(), // (a live channel opened from a list: the phone's previous and next go along it)
     more: !!(listNext() || ytPick()) && !adding(), // (a YouTube playlist with a video after this one, or YouTube's own pick: the phone's next goes to it)
     time: Math.round(player.currentTime * 10) / 10, duration: player.duration || 0,

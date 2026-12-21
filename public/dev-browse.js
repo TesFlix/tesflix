@@ -376,7 +376,7 @@ $('back').addEventListener('click', () => send({ t: 'back' }));
 $('fwd').addEventListener('click', () => send({ t: 'forward' }));
 $('reload').addEventListener('click', () => send({ t: 'reload' }));
 addr.addEventListener('focus', () => { addr.select(); openFavs(); });
-// ---- Favourites ----------------------------------------------------------------------------------------------------------
+// ---- Favorites ----------------------------------------------------------------------------------------------------------
 // The star pins the page showing (or unpins it); tapping the address box opens the panel of them under it: a tile opens
 // its site. Edit: a tile's ✕ removes it, its name is tapped to rename it (20 characters), and a tile held and moved
 // changes the order. Kept on the server, in the person's own Browser profile (lib/devbrowse.js).
@@ -387,7 +387,7 @@ const isFav = () => !!pageUrl && favs.some(f => f.url === pageUrl);
 function starNow() {
   const s = $('star'), on = isFav();
   s.disabled = !pageUrl; s.classList.toggle('on', on); s.setAttribute('aria-pressed', String(on));
-  s.setAttribute('aria-label', on ? 'Remove from favourites' : 'Add to favourites');
+  s.setAttribute('aria-label', on ? 'Remove from favorites' : 'Add to favorites');
 }
 function setFavs(list, added) { favs = Array.isArray(list) ? list : []; if (!favs.length) editing = false; starNow(); drawFavs(added); }
 const letter = (f) => esc((f.name || '?').trim()[0] || '?').toUpperCase();
@@ -398,10 +398,10 @@ function drawFavs(added) {
   fvGrid.innerHTML = favs.length ? favs.map(f => `<button class="fv${f.url === added ? ' new' : ''}" type="button" data-fu="${esc(f.url)}">
     <span class="ic">${f.icon ? `<img src="${esc(f.icon)}" alt="">` : letter(f)}</span><span class="nm">${esc(f.name)}</span>
     <span class="x" data-fx="${esc(f.url)}" aria-label="Remove ${esc(f.name)}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></span></button>`).join('')
-    : '<p>No favourites yet. Tap the star in the address box to pin the page you’re on.</p>';
+    : '<p>No favorites yet. Tap the star in the address box to pin the page you’re on.</p>';
 }
 // ---- Filling in the address box ---------------------------------------------------------------------------------------
-// As words are typed the server says what to fill in (an address they begin, from the person's own favourites and sites)
+// As words are typed the server says what to fill in (an address they begin, from the person's own favorites and sites)
 // and what to offer; the rest of the address is put after what was typed, selected, so typing on replaces it and Enter
 // goes there. Never as something is rubbed out. The panel then lists the offers in place of its tiles; empty, the tiles.
 let typed = '', sugId = 0, rubbing = false;
@@ -427,7 +427,7 @@ function suggested(m) {
   }
   const rows = [...(m.items || []).map(x => ({ ...x, own: true })), ...(m.words || []).map(w => ({ kind: 'word', text: w }))];
   $('fv-list').innerHTML = rows.map(x => `<div class="sg ${x.kind}" role="option" data-sk="${x.kind}" data-su="${esc(x.url || '')}" data-st="${esc(x.text)}" data-sh="${esc(x.sub || '')}">${ICONS[x.kind]}
-    <span class="tx">${esc(x.text)}${x.sub && x.sub !== x.text ? `<small>${esc(x.sub)}</small>` : ''}</span>${x.own ? `<button type="button" data-sx aria-label="${x.kind === 'fav' ? 'Remove from favourites' : 'Remove from suggestions'}">${X_ICON}</button>` : ''}</div>`).join('');
+    <span class="tx">${esc(x.text)}${x.sub && x.sub !== x.text ? `<small>${esc(x.sub)}</small>` : ''}</span>${x.own ? `<button type="button" data-sx aria-label="${x.kind === 'fav' ? 'Remove from favorites' : 'Remove from suggestions'}">${X_ICON}</button>` : ''}</div>`).join('');
   showList(rows.length > 0);
 }
 function showList(on) {
@@ -439,7 +439,7 @@ $('fv-list').addEventListener('pointerdown', (e) => e.preventDefault()); // (the
 $('fv-list').addEventListener('click', (e) => {
   const row = e.target.closest('.sg');
   if (!row) return;
-  if (e.target.closest('[data-sx]')) { // (its ✕: a favourite removed, a site not offered again until it is gone to again)
+  if (e.target.closest('[data-sx]')) { // (its ✕: a favorite removed, a site not offered again until it is gone to again)
     if (row.dataset.sk === 'fav') send({ t: 'fav-remove', url: row.dataset.su }); else send({ t: 'site-forget', host: row.dataset.sh });
     row.remove(); return;
   }
@@ -470,6 +470,7 @@ fvGrid.addEventListener('click', (e) => {
   const t = e.target.closest('[data-fu]');
   if (!t) return;
   if (editing) { if (e.target.closest('.nm')) rename(t); return; }
+  if (Date.now() - heldAt < 800) return; // (the tap that ends a hold opens nothing: the hold renames)
   send({ t: 'fav-go', url: t.dataset.fu }); addr.blur(); closeFavs();
 });
 function rename(tile) {
@@ -484,6 +485,25 @@ function rename(tile) {
   box.addEventListener('blur', save);
   box.addEventListener('click', (e) => e.stopPropagation());
 }
+// Out of Edit, a tile held still (half a second) is renamed: Edit opens with its name in a box, as a phone's home screen
+// does. Moved first, it is a scroll or a tap, not a hold.
+let heldAt = 0, hold = null;
+fvGrid.addEventListener('pointerdown', (e) => {
+  if (editing || hold) return;
+  const t = e.target.closest('[data-fu]');
+  if (!t) return;
+  const url = t.dataset.fu, x = e.clientX, y = e.clientY;
+  const stop = () => { clearTimeout(hold && hold.timer); hold = null; removeEventListener('pointermove', moved); removeEventListener('pointerup', stop); removeEventListener('pointercancel', stop); };
+  const moved = (m) => { if (Math.hypot(m.clientX - x, m.clientY - y) > 10) stop(); };
+  hold = { timer: setTimeout(() => {
+    stop(); heldAt = Date.now();
+    editing = true; drawFavs();
+    const now = [...fvGrid.querySelectorAll('[data-fu]')].find(n => n.dataset.fu === url);
+    if (now) rename(now);
+  }, 500) };
+  addEventListener('pointermove', moved); addEventListener('pointerup', stop); addEventListener('pointercancel', stop);
+});
+fvGrid.addEventListener('contextmenu', (e) => { if (e.target.closest('[data-fu]')) e.preventDefault(); });
 // In Edit, a tile held and moved goes where it is let go; the new order is kept.
 let dragged = null, dragFrom = null;
 fvGrid.addEventListener('pointerdown', (e) => {

@@ -531,7 +531,7 @@ export async function openPlayer(sk, id, here = false, opened = false) {
     current.unreached = !!meta.unreached;
     if (meta.error) { $('p-title').textContent = 'Couldn’t load this'; failed(meta.error, true, meta.code); return; }
     current.live = !!meta.live;
-    current.relay = !!meta.relay; // (live as it plays, but a title, not a channel: no LIVE badge and no favourite star)
+    current.relay = !!meta.relay; // (live as it plays, but a title, not a channel: no LIVE badge and no favorite star)
     current.onAir = !!meta.onAir; // (relayed, but on the air: a live channel or event of a service's own, with the LIVE badge and still no star)
     current.top = Number(meta.top) || 0;
     current.srcHeight = Number(meta.srcHeight) || 0;
@@ -541,7 +541,7 @@ export async function openPlayer(sk, id, here = false, opened = false) {
       current.level = current.quality === 'auto' ? fit(current.level) : Number(current.quality);
     }
     current.fav = !!meta.fav;
-    current.canFav = typeof meta.fav === 'boolean'; // (a source that keeps favourites says whether this one is: only then is there a star)
+    current.canFav = typeof meta.fav === 'boolean'; // (a source that keeps favorites says whether this one is: only then is there a star)
     takeTracks(meta);
     // (`about`: the line under the title without the service's name, which the line shows and the session report already
     // carries as its service: Admin → Sessions read "Reuters World News · Spotify" and then "Spotify".)
@@ -727,7 +727,7 @@ function renderLive() {
   $('p-seek').disabled = live && !back;
   const relay = !!(current && current.relay);
   $('p-live').hidden = !live || (relay && !current.onAir);
-  $('p-fav').hidden = !live || !(current && current.canFav); // (a Twitch follow, a YouTube TV favourite, are made on their own service: no star here)
+  $('p-fav').hidden = !live || !(current && current.canFav); // (a Twitch follow, a YouTube TV favorite, are made on their own service: no star here)
   if (!back) { $('p-golive').textContent = 'LIVE'; $('p-golive').classList.remove('behind'); } // (nothing to go back in: always at live)
   if (current) { $('p-fav').textContent = current.fav ? '★' : '☆'; $('p-fav').setAttribute('aria-pressed', String(!!current.fav)); }
   $('p-cc').hidden = !current || (!inBrowser(current.sk) && !current.tracks.subs.length); // (a service played on the server: its own player's subtitles)

@@ -379,7 +379,7 @@ export async function showSettings(section = 'sources', arg) {
 }
 
 // ---- Settings → Playback → Scores: each person's own (lib/scores.js), saved as each control changes ----------------------------
-// The switch; the leagues as chips; favourite teams found by name in the chosen leagues' team lists (each asked for once,
+// The switch; the leagues as chips; favorite teams found by name in the chosen leagues' team lists (each asked for once,
 // when the search is first used) and kept as chips, a tap on one taking it off; how the strip moves; spoilers.
 let scSet = null, scLeagues = [];
 const scTeams = new Map(); // league id -> its teams (a promise), for the search and the chosen teams' logos
@@ -400,9 +400,9 @@ async function renderBrowserSet() {
   box.innerHTML = `<p class="group-h">Start page</p>
     <div class="group"><form class="set-row br-start" id="br-form"><input class="field-s grow" id="br-start" type="text" inputmode="url" enterkeyhint="done" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Start page" value="${esc(shown(r.start))}"><button class="btn-s" type="submit">Save</button></form>
       <div class="set-row"><span class="hint wrap grow">Where Browser opens fresh, and where its Home goes. Words typed in its address box are searched on Google.</span>${r.set ? '<button class="btn-s" type="button" id="br-google">Use Google</button>' : ''}</div></div>
-    <p class="group-h">Favourites</p>
-    <div class="group" id="br-favs">${(r.favs || []).length ? r.favs.map(f => `<div class="set-row"><span class="grow"><span class="set-label">${esc(f.name)}</span><span class="hint">${esc(shown(f.url))}</span></span><button class="btn-s" type="button" data-br-rm="${esc(f.url)}">Remove</button></div>`).join('')
-      : '<div class="set-row"><span class="hint wrap">Pin a site with the star in Browser’s address box. Rename and order them in Browser, from its Favourites’ Edit.</span></div>'}</div>
+    <p class="group-h">Favorites</p>
+    <div class="group" id="br-favs">${(r.favs || []).length ? r.favs.map(f => `<div class="set-row"><span class="grow"><span class="set-label">${esc(f.name)}</span><span class="hint">${esc(shown(f.url))}</span></span><button class="btn-s" type="button" data-br-mv="${esc(f.url)}">Rename</button><button class="btn-s" type="button" data-br-rm="${esc(f.url)}">Remove</button></div>`).join('')
+      : '<div class="set-row"><span class="hint wrap">Pin a site with the star in Browser’s address box. Order them in Browser: hold one, or Edit.</span></div>'}</div>
     <p class="group-h">Suggestions</p>
     <div class="group"><div class="set-row"><span class="grow"><span class="set-label">Sites you’ve been to</span><span class="hint wrap">Browser fills in the address box from them. Clear cookies forgets them too.</span></span>${r.sites ? `<button class="btn-s" type="button" id="br-forget">Forget ${r.sites === 1 ? 'one site' : `${r.sites} sites`}</button>` : '<span class="hint">None yet</span>'}</div></div>`;
   const save = async (start) => {
@@ -413,9 +413,28 @@ async function renderBrowserSet() {
   if ($('br-google')) $('br-google').onclick = () => save('');
   if ($('br-forget')) $('br-forget').onclick = async () => { try { await api('/api/dev/browse/sites/forget', { body: {} }); toast('Sites forgotten'); renderBrowserSet(); } catch (err) { toast(err.message); } };
   $('br-favs').onclick = async (e) => {
+    const mv = e.target.closest('[data-br-mv]');
+    if (mv) { // (its name becomes a box in its place: Enter or leaving it saves, Escape doesn't)
+      const row = mv.closest('.set-row'), label = row.querySelector('.set-label'), f = (r.favs || []).find(x => x.url === mv.dataset.brMv);
+      if (!f || !label) return;
+      const box = document.createElement('input');
+      box.className = 'field-s'; box.maxLength = 20; box.value = f.name; box.enterKeyHint = 'done'; box.setAttribute('aria-label', `New name for ${f.name}`);
+      label.replaceWith(box); mv.hidden = true; box.focus(); box.select();
+      let done = false;
+      const save = async () => {
+        if (done) return; done = true;
+        const name = box.value.trim();
+        if (!name || name === f.name) { renderBrowserSet(); return; }
+        try { await api('/api/dev/browse/favs/rename', { body: { url: f.url, name } }); toast('Favorite renamed'); } catch (err) { toast(err.message); }
+        renderBrowserSet();
+      };
+      box.addEventListener('keydown', (k) => { if (k.key === 'Enter') { k.preventDefault(); save(); } if (k.key === 'Escape') { done = true; renderBrowserSet(); } });
+      box.addEventListener('blur', save);
+      return;
+    }
     const b = e.target.closest('[data-br-rm]');
     if (!b) return;
-    try { await api('/api/dev/browse/favs/remove', { body: { url: b.dataset.brRm } }); toast('Favourite removed'); renderBrowserSet(); } catch (err) { toast(err.message); }
+    try { await api('/api/dev/browse/favs/remove', { body: { url: b.dataset.brRm } }); toast('Favorite removed'); renderBrowserSet(); } catch (err) { toast(err.message); }
   };
 }
 async function renderScores() {
@@ -429,20 +448,20 @@ async function renderScores() {
     <div class="sc-needs${s.on ? '' : ' off'}" id="sc-needs"${s.on ? '' : ' inert'}>
     <p class="group-h">Leagues</p>
     <div class="group"><div class="set-row"><div class="chips sc-chips" role="group" aria-label="Leagues">${scLeagues.map(l => `<button type="button" class="chip${s.leagues.includes(l.id) ? ' on' : ''}" data-lg="${esc(l.id)}" aria-pressed="${s.leagues.includes(l.id)}">${scLogo(l.logo)}${esc(l.name)}</button>`).join('')}</div></div></div>
-    <p class="group-h">Favourite teams</p>
+    <p class="group-h">Favorite teams</p>
     <div class="group"><div class="set-row col"><input class="field-s sc-find" id="sc-find" type="search" placeholder="Find a team" aria-label="Find a team" autocomplete="off" spellcheck="false" enterkeyhint="search">
-      <div class="chips sc-chips" id="sc-found" role="group" aria-label="Teams found" hidden></div><div class="chips sc-chips" id="sc-favs" role="group" aria-label="Favourite teams"></div></div>
+      <div class="chips sc-chips" id="sc-found" role="group" aria-label="Teams found" hidden></div><div class="chips sc-chips" id="sc-favs" role="group" aria-label="Favorite teams"></div></div>
       <div class="set-row col" id="sc-pinrow" hidden><span><span class="set-label">Pinned in the strip</span><span class="hint">On a day they play, they stay at the strip’s left in their own colour, and a score shows the moment it lands. Two show at a time; more take turns.</span></span>
         <div class="chips sc-chips" id="sc-pinsel" role="group" aria-label="Pinned teams"></div></div>
-      ${scRow('favFirst', s.favFirst, 'Favourites first', 'Their games lead each league.')}</div>
+      ${scRow('favFirst', s.favFirst, 'Favorites first', 'Their games lead each league.')}</div>
     <p class="group-h">The strip</p>
     <div class="group"><div class="set-row"><span><span class="set-label">Movement</span><span class="hint">Scrolling can be dragged; it waits a few seconds after you let go.</span></span>
       <div class="seg sc-seg" role="radiogroup" aria-label="Movement" data-sc="move">${[['scroll', 'Scrolling'], ['page', 'A page at a time']].map(([v, label]) => `<button type="button" role="radio" aria-checked="${v === s.move}" class="${v === s.move ? 'on' : ''}" data-v="${v}">${label}</button>`).join('')}</div></div>
       ${scRow('spoilers', s.spoilers, 'Show spoilers', 'Off blurs the scores of games still being played.')}
-      ${scRow('gameDays', s.gameDays, 'Only on game days', 'Shows on a day one of your favourite teams plays.')}
+      ${scRow('gameDays', s.gameDays, 'Only on game days', 'Shows on a day one of your favorite teams plays.')}
       ${scRow('pinsOnly', s.pinsOnly, 'Pinned teams only', 'Hides the other games: your pinned teams fill the strip.')}
       <div class="set-row"><span><span class="set-label">On pages too</span><span class="hint">At the foot of every page, not only in the player.</span></span>
-        <div class="seg sc-seg" role="radiogroup" aria-label="On pages too" data-sc="pages">${[['off', 'Off'], ['playing', 'While a favourite plays'], ['always', 'Always']].map(([v, label]) => `<button type="button" role="radio" aria-checked="${v === s.pages}" class="${v === s.pages ? 'on' : ''}" data-v="${v}">${label}</button>`).join('')}</div></div></div>
+        <div class="seg sc-seg" role="radiogroup" aria-label="On pages too" data-sc="pages">${[['off', 'Off'], ['playing', 'While a favorite plays'], ['always', 'Always']].map(([v, label]) => `<button type="button" role="radio" aria-checked="${v === s.pages}" class="${v === s.pages ? 'on' : ''}" data-v="${v}">${label}</button>`).join('')}</div></div></div>
     </div>`;
   drawFavs();
   for (const id of new Set(s.teams.map(t => t.league))) teamsOf(id).then(() => drawFavs()); // (their logos)

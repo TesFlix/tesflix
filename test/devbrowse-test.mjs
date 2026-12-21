@@ -139,15 +139,16 @@ ok(devbrowse.toUrl('example.com') === 'https://example.com/' && devbrowse.toUrl(
 }
 
 {
-  // Favourites (the address box's star): kept in the person's own profile, a short name each, only a picture as an icon.
+  // Favorites (the address box's star): kept in the person's own profile, a short name each, only a picture as an icon.
   const png = 'data:image/png;base64,iVBORw0KGgo=';
   devbrowse.keep('owner', { favs: [{ url: 'https://espn.com/', name: 'ESPN', icon: png }, { url: 'https://espn.com/', name: 'Again' }, { url: 'file:///etc/passwd', name: 'x' },
     { url: 'https://weather.gov/', name: 'A name far longer than twenty characters', icon: 'data:text/html;base64,PHNjcmlwdD4=' }, ...Array.from({ length: 40 }, (_, i) => ({ url: `https://s${i}.example/`, name: `S${i}` }))] });
   const f = devbrowse.keptOf('owner').favs;
   ok(f.length === devbrowse.MAX_FAVS && f[0].icon === png && f[1].url === 'https://weather.gov/' && f[1].name.length === 20 && f[1].icon === '' && !f.some(x => x.name === 'Again' || x.url.startsWith('file:')),
-    `favourites: each site once, web addresses only, a name of 20 characters at most, an icon only as a picture, ${devbrowse.MAX_FAVS} at most`);
+    `favorites: each site once, web addresses only, a name of 20 characters at most, an icon only as a picture, ${devbrowse.MAX_FAVS} at most`);
   ok(devbrowse.favName('Tesla Motors Club', 'Forums | Tesla Motors Club', 'https://teslamotorsclub.com/') === 'Tesla Motors Club' && devbrowse.favName('', 'ESPN - Serving Sports Fans', 'https://www.espn.com/') === 'ESPN'
     && devbrowse.favName('', 'A very very very long page title without breaks', 'https://www.weather.gov/x') === 'Weather', '…named first by the site’s own name, else its title to its first “ - ”, else its address');
+  ok(devbrowse.favName('X (formerly Twitter)', 'Home / X', 'https://x.com/home') === 'X', '…a site name’s bracketed aside left out (“X (formerly Twitter)” is X)');
   const listed = JSON.parse((await req('GET', '/api/dev/browse/start')).text).favs;
   const after = JSON.parse((await req('POST', '/api/dev/browse/favs/remove', { url: 'https://espn.com/' })).text).favs;
   ok(listed[0].name === 'ESPN' && !('icon' in listed[0]) && after.length === devbrowse.MAX_FAVS - 1 && after[0].url === 'https://weather.gov/' && (await req('POST', '/api/dev/browse/favs/remove', { url: 'x' }, { auth: false })).status === 401,
@@ -155,7 +156,7 @@ ok(devbrowse.toUrl('example.com') === 'https://example.com/' && devbrowse.toUrl(
   devbrowse.keep('owner', { favs: [] });
 }
 {
-  // Filling in the address box: from the person's favourites, then the sites they go to most; never across a space.
+  // Filling in the address box: from the person's favorites, then the sites they go to most; never across a space.
   devbrowse.keep('owner', { sites: [] });
   for (let i = 0; i < 3; i++) devbrowse.visited('owner', 'https://www.youtube.com/', 'YouTube');
   devbrowse.visited('owner', 'https://yourstore.example/shop', 'A shop page');
@@ -167,7 +168,7 @@ ok(devbrowse.toUrl('example.com') === 'https://example.com/' && devbrowse.toUrl(
   ok(k.sites[0].host === 'youtube.com' && k.sites[0].n === 3 && k.sites[0].title === 'YouTube' && k.sites.find(x => x.host === 'yourstore.example').title === '' && k.sites.find(x => x.host === 'old.example').scheme === 'http:'
     && r.inline === 'youtube.com' && r.items.map(x => x.sub).join() === 'youtube.com' && f.inline === 'espn.com' && f.items[0].kind === 'fav' && www.inline === 'youtube.com'
     && devbrowse.suggest('cat videos', k).inline === '' && devbrowse.suggest('', k).items.length === 0 && devbrowse.suggest('yo', { sites: k.sites }).items.map(x => x.sub).join() === 'youtube.com,yourstore.example',
-    'the address box filled in: an address what was typed begins, a favourite first, then the sites gone to most; words with a space are searched');
+    'the address box filled in: an address what was typed begins, a favorite first, then the sites gone to most; words with a space are searched');
   const listed = JSON.parse((await req('GET', '/api/dev/browse/start')).text).sites;
   const forgot = JSON.parse((await req('POST', '/api/dev/browse/sites/forget', {})).text).forgot;
   ok(listed === 3 && forgot === 3 && devbrowse.keptOf('owner').sites.length === 0 && (await req('POST', '/api/dev/browse/sites/forget', {}, { auth: false })).status === 401, '…the sites it fills in from forgotten from Settings → Browser; signed out, refused');

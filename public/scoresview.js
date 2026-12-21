@@ -2,9 +2,9 @@
 // which games lead a league, whose score is blurred, which league is at the strip's left edge, and which games go on which
 // page in "A page at a time".
 
-/** Is this team one of the person's favourites (`favs`: [{league, id}])? */
+/** Is this team one of the person's favorites (`favs`: [{league, id}])? */
 export const isFav = (favs, league, team) => !!team && (favs || []).some(f => f.league === league && String(f.id) === String(team.id));
-/** A league's games as the strip lists them: as they came, or with "Favourites first" a favourite's games first (each
+/** A league's games as the strip lists them: as they came, or with "Favorites first" a favorite's games first (each
  *  group in the order it came). */
 export function ordered(games, league, favs, favFirst) {
   const list = Array.isArray(games) ? games : [];
@@ -63,7 +63,7 @@ export function pagesOf(widths, avail) {
 /** Every league's pages in turn, as [{league, page, of}]: `counts` is [{id, pages}]. */
 export const pageSteps = (counts) => (counts || []).flatMap(c => Array.from({ length: c.pages }, (_, page) => ({ league: c.id, page, of: c.pages })));
 /** The step `d` on from `i` of `n`, coming round at either end. */
-/** Which pinned teams' cards show (two at most, the owner's choice of 2026-12-21: any favourite may be pinned): those
+/** Which pinned teams' cards show (two at most, the owner's choice of 2026-12-21: any favorite may be pinned): those
  *  playing today in play first, then about to start (the soonest first), then finished, each kept in the person's order
  *  otherwise. More than two take turns, two at a time from `turn` × 2 (wrapping round); `held` (keys, `league|id`): ones
  *  whose moment is showing come first, whatever the turn. */

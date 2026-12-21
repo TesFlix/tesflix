@@ -2197,7 +2197,7 @@ lines
   const iptvM = await import('../lib/iptv.js');
   check(JSON.stringify(iptvM.airsOf(more, (T + 1800) * 1000, (T + 9000) * 1000)) === JSON.stringify([{ b: (T + 1800) * 1000, e: (T + 7200) * 1000, t: 'Late Film', y: 1999 }, { b: (T + 7200) * 1000, e: (T + 9000) * 1000, t: 'The Show', se: 5, ep: 12 }]),
     'live tv: the grid’s programmes for a stretch, those overlapping it, with what is said under each name');
-  // Each person's own: their token, their favourites; nothing of the token in what the page is sent; failures said by side and step.
+  // Each person's own: their token, their favorites; nothing of the token in what the page is sent; failures said by side and step.
   const was = config.settings.configDir, realFetch = globalThis.fetch;
   config.settings.configDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tesflix-plexlive-'));
   config.load();
@@ -2257,7 +2257,7 @@ lines
   check(far.channels.length === 1 && asks.slice(before2).filter(a => a.path === '/grid').length <= spAsks.length + 4, 'plex channels: a stretch is two days at most an ask, from a day back at most');
   whoM.run(owner, () => pl.toggleFavorite(ids[0], true));
   const favs = [await whoM.run(owner, () => pl.liveGroups(pl.source())), await whoM.run(friend, () => pl.liveGroups(pl.source()))];
-  check(favs[0].favorites === 1 && favs[1].favorites === 0, 'plex channels: favourites are each person’s own');
+  check(favs[0].favorites === 1 && favs[1].favorites === 0, 'plex channels: favorites are each person’s own');
   const sent = JSON.stringify([og, fg, list, gd, again, favs, await whoM.run(owner, () => pl.search('channel 1'))]);
   check(!/tok-(owner|friend)/.test(sent) && !sent.includes('X-Plex-Token'), 'plex channels: nothing the page is sent carries a token');
   // Only within the guide's window: a moment far off asks Plex for nothing (and keeps nothing).
@@ -2333,7 +2333,7 @@ lines
       competitors: [{ homeAway: 'away', score: '17', team: team('3', 'CHI', 'Chicago Bears', { color: 'C83803' }) }, { homeAway: 'home', score: '14', team: team('9', 'GB', 'Green Bay', { color: 'nothex' }) }] }] }] }, NFL).games[0];
     check(one.teams[0].color === 'c83803' && one.teams[1].color === '' && one.poss === '3' && one.down === '2nd & 7 at CHI 34' && one.last === 'Pass for 12 yards', 'scores: a team’s colour (only one that is a colour), who has the ball, the down and the last play');
     const kept = sc.clean({ teams: ['1', '2', '3'].map(id => ({ league: 'nfl', id, abbr: 'T' + id, name: 'Team ' + id, pin: true })) });
-    check(kept.teams.map(t => t.pin).join() === 'true,true,true', 'scores: any favourite may be pinned');
+    check(kept.teams.map(t => t.pin).join() === 'true,true,true', 'scores: any favorite may be pinned');
     const pin = (id, state, start = 0) => ({ league: 'nfl', id, game: { state, start } });
     const four = [pin('1', 'post'), pin('2', 'pre', 300), pin('3', 'in'), pin('4', 'pre', 100)];
     const shownAt = (turn, held) => sv.pinsShown(four, turn, held).map(p => p.id).join();
@@ -2385,12 +2385,12 @@ lines
   const c = sc.clean({ on: 'yes', leagues: ['mls', 'xfl', 'nfl', 'nfl', 7], move: 'sideways', spoilers: false, teams: [{ league: 'nfl', id: '16', abbr: 'MIN', name: 'Minnesota Vikings', extra: 1 }, { league: 'nfl', id: '16', abbr: 'MIN' }, { league: 'xfl', id: '1' }, { league: 'nba', id: '../1' }, 'x'] }, { ...sc.DEFAULTS, on: true });
   check(c.on === true && c.leagues.join() === 'nfl,mls' && c.move === 'scroll' && c.spoilers === false && JSON.stringify(c.teams) === '[{"league":"nfl","id":"16","abbr":"MIN","name":"Minnesota Vikings","pin":false}]',
     `scores settings: only known leagues (in the strip’s order) and well-formed teams, each once; a field that isn’t right keeps what was there (${JSON.stringify(c)})`);
-  check(sc.clean({ teams: Array.from({ length: 50 }, (_, i) => ({ league: 'nba', id: String(i), abbr: 'X' })) }).teams.length === 30 && sc.clean({ move: 'page' }).move === 'page', 'scores settings: thirty favourite teams at most; the page movement');
+  check(sc.clean({ teams: Array.from({ length: 50 }, (_, i) => ({ league: 'nba', id: String(i), abbr: 'X' })) }).teams.length === 30 && sc.clean({ move: 'page' }).move === 'page', 'scores settings: thirty favorite teams at most; the page movement');
   // What the strip works out.
   const favs = [{ league: 'nfl', id: '12' }, { league: 'nba', id: '16' }];
   check(sv.ordered(b.games, 'nfl', favs, true).map(g => g.id).join() === '402,401,403,406' && sv.ordered(b.games, 'nfl', favs, false).map(g => g.id).join() === '401,402,403,406' && sv.ordered(b.games, 'nba', favs, true).map(g => g.id).join() === '401,402,403,406',
-    'scores strip: with Favourites first a favourite’s games lead its own league (a team of that id in another league doesn’t count); off, as they came');
-  check(sv.isFav(favs, 'nfl', { id: '12' }) && !sv.isFav(favs, 'nba', { id: '12' }) && !sv.isFav([], 'nfl', { id: '12' }), 'scores strip: a favourite is a team of that league');
+    'scores strip: with Favorites first a favorite’s games lead its own league (a team of that id in another league doesn’t count); off, as they came');
+  check(sv.isFav(favs, 'nfl', { id: '12' }) && !sv.isFav(favs, 'nba', { id: '12' }) && !sv.isFav([], 'nfl', { id: '12' }), 'scores strip: a favorite is a team of that league');
   check(sv.blurred({ state: 'in' }, false) && !sv.blurred({ state: 'post' }, false) && !sv.blurred({ state: 'pre' }, false) && !sv.blurred({ state: 'in' }, true), 'scores strip: spoilers off blurs only games still being played');
   check(sv.loser(b.games[0]) === 1 && sv.loser(b.games[1]) === -1 && sv.loser({ state: 'post', teams: [{ score: '2' }, { score: '2' }] }) === -1 && sv.loser({ state: 'post', teams: [{ score: '' }, { score: '3' }] }) === -1, 'scores strip: the team that lost a game that is over (none for a draw, a game on, a missing score)');
   const marks = [{ left: 0, id: 'nfl' }, { left: 900, id: 'nba' }, { left: 1500, id: 'nhl' }];

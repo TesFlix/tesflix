@@ -19,7 +19,7 @@ html, body { margin: 0; height: 100%; background: #050506; color: var(--fg); ove
 #note p { margin: 0; max-width: 560px; padding: 14px 20px; border-radius: 18px; background: rgba(36,36,40,.86); border: 1px solid var(--glass-line); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); text-align: center; font-weight: 600; }
 #note button { pointer-events: auto; min-width: 140px; height: 52px; padding: 0 24px; border: 0; border-radius: 26px; background: var(--fg); color: #050506; font: 600 17px var(--font); }
 .note-row { display: flex; gap: 10px; }
-/* Favourites: the star at the address box's end pins the page showing; the panel under the box, as it is tapped, holds
+/* Favorites: the star at the address box's end pins the page showing; the panel under the box, as it is tapped, holds
    them (public/dev-browse.js). Motion as the app's approved values: the star's bloom 200 ms and grow 380 ms, the panel
    growing down out of the box, a new tile growing in; the way back the same reversed. */
 #addr { padding-right: 56px; }

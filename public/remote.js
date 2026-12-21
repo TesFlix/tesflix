@@ -206,7 +206,7 @@ function renderState() {
     const ch = !!s.live && !!s.chan; // (a live channel opened from a list: previous and next channel in place of -10 s and Up Next)
     $('r-rew').hidden = !!s.live && !ch;
     $('r-fwd').hidden = !!s.live || musicOn(); // (music has next and previous instead)
-    $('r-fav').hidden = !s.live || !!s.relay || typeof s.fav !== 'boolean' || !!CHOOSE; // (choosing: Control's and Choose's, not the person's stars)(a title played live from the server is not a channel: no star and no LIVE; fav null: nothing keeps a favourite)
+    $('r-fav').hidden = !s.live || !!s.relay || typeof s.fav !== 'boolean' || !!CHOOSE; // (choosing: Control's and Choose's, not the person's stars)(a title played live from the server is not a channel: no star and no LIVE; fav null: nothing keeps a favorite)
     $('live-pill').hidden = !s.live || (!!s.relay && !s.onAir); // (a relayed channel or event is on the air: LIVE, as on the vehicle)
     $('r-fav').classList.toggle('on', !!s.fav);
     $('r-fav').setAttribute('aria-pressed', String(!!s.fav));
