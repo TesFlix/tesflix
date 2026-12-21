@@ -215,6 +215,8 @@ body.scrolled:has(#bb) .bar { background: linear-gradient(var(--bg) 30%, rgba(5,
 .card.chan { flex-basis: 160px; }
 .card.short { flex-basis: 200px; }
 .card.short .art { aspect-ratio: 9/16; border-radius: 18px; }
+.vgrid.shorts-grid, #yt-body .vgrid.shorts-grid { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 20px 16px; } /* (the Shorts tab: upright tiles) */
+.shorts-grid .card.short .t:empty, .shorts-grid .card.short .s:empty, .row .card.short .t:empty, .row .card.short .s:empty { display: none; } /* (a Short from YouTube's Shorts feed: its title comes as it plays) */
 .shorts-ico { display: inline-flex; }
 .card.chan .art { aspect-ratio: 1; background: #fff; border-radius: 22px; }
 .card.chan .art.on-dark, .sd-thumb.chan.on-dark { background: #232327; } /* (a logo drawn for a dark page: pics.js) */
@@ -1151,6 +1153,7 @@ button.live-badge { border: 0; font-family: inherit; }
   .card.chan { flex-basis: 110px; }
   .grid { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 18px 12px; }
   .vgrid { grid-template-columns: 1fr; gap: 18px; }
+  .vgrid.shorts-grid, #yt-body .vgrid.shorts-grid { grid-template-columns: repeat(2, 1fr); gap: 16px 10px; } /* (Shorts: two upright tiles across) */
   .chips { gap: 6px; margin-bottom: 16px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-right: -14px; padding-right: 14px; }
   .chip { min-height: 40px; padding: 0 14px; font-size: 15px; white-space: nowrap; }
   .count { font-size: 20px; }

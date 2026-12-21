@@ -4,7 +4,7 @@ import { goTo, routeNow } from './util.js';
 import { backdrop, chrome, codeTiles, lastArt } from './app.js';
 import { allSections, api, prefs, reloadSession, toast, view } from './core.js';
 import { BRAND, ICONS } from './icons.js';
-import { card, liveCard, shortsRow, skeletonVideos } from './cards.js';
+import { card, liveCard, shortsGrid, shortsRow, skeletonVideos } from './cards.js';
 import { setupPage, waitLine } from './setup.js';
 import { stopWatchingEnd, watchEnd } from './library.js';
 import { mzPlayButtons } from './music.js';
@@ -38,7 +38,7 @@ export async function showYouTube(tab = 'home', arg) {
   chrome(true, 'yt');
   backdrop(lastArt);
   const st = await api('/api/yt/status');
-  const chips = [['home', 'Home'], ['live', '<i class="yl-dot"></i>Live'], ['subs', 'Subscriptions'], ['library', 'Library'], ['history', 'History']]
+  const chips = [['home', 'Home'], ['shorts', `<span class="shorts-ico" aria-hidden="true">${ICONS.shorts}</span>Shorts`], ['live', '<i class="yl-dot"></i>Live'], ['subs', 'Subscriptions'], ['library', 'Library'], ['history', 'History']]
     .map(([k, l]) => `<a class="chip${k === tab ? ' on' : ''}" href="#/yt/${k}">${l}</a>`).join('');
   const signinCard = st.signedIn ? '' : `<div class="yt-signin glass"><div><b>Sign in to YouTube</b><span>See your Home, subscriptions, history and playlists. Search works without signing in.</span></div><a class="btn" href="#/yt-signin">Sign in</a></div>`;
   // (No search box of its own: the one at the top searches YouTube while a YouTube page is open.)
@@ -78,6 +78,14 @@ export async function showYouTube(tab = 'home', arg) {
       if (!st.signedIn) { body.innerHTML = '<p class="muted">Sign in to see your playlists.</p>'; return; }
       const r = await api('/api/yt/feed/library');
       body.innerHTML = `<div class="pl-grid">${r.playlists.map(pl => `<a class="pl-tile glass" href="#/yt/pl/${enc(pl.id)}">${ICONS.yt}<b>${esc(pl.title)}</b></a>`).join('')}</div>`;
+    } else if (tab === 'shorts') {
+      // Shorts: YouTube's own for the person, as upright tiles; one tapped plays, and goes on to more Shorts as it ends.
+      const r = await api('/api/yt/feed/shorts');
+      if (!$('yt-body') || !routeNow().startsWith('#/yt/shorts')) return;
+      body.innerHTML = (r.shorts || []).length ? `${shortsGrid(r.shorts)}<div id="yt-end" class="grid-end"></div>` : '<p class="muted">YouTube has no Shorts for you right now.</p>';
+      ytGlow(r.shorts);
+      ytWarm((r.shorts || []).slice(0, 2));
+      endless(r, 'shorts');
     } else if ((tab === 'subs' || tab === 'history') && !st.signedIn) {
       body.innerHTML = '<p class="muted">Sign in to see this.</p>';
     } else {
@@ -113,7 +121,7 @@ function endless(first, kind) {
       const fresh = (r.items || []).filter(v => !seen.has(v.id));
       const shorts = (r.shorts || []).filter(v => !seen.has(v.id));
       [...fresh, ...shorts].forEach(v => seen.add(v.id));
-      const html = (fresh.length ? `<div class="vgrid">${fresh.map(i => card(i, true)).join('')}</div>` : '') + shortsRow(shorts);
+      const html = (fresh.length ? `<div class="vgrid">${fresh.map(i => card(i, true)).join('')}</div>` : '') + (kind === 'shorts' ? shortsGrid(shorts) : shortsRow(shorts)); // (the Shorts tab: more tiles in its grid)
       $('yt-end').insertAdjacentHTML('beforebegin', html);
       if (!fresh.length && !shorts.length && next) next = ''; // nothing new: stop asking
     } catch { next = ''; }

@@ -91,6 +91,8 @@ function shortCard(it) {
   return `<a class="card short" href="${playHref(it)}"><div class="art"><img loading="lazy" src="${sized(it.thumb, 300, 534)}" alt=""></div>
     <div class="t">${esc(it.title)}</div><div class="s">${esc(it.channel || '')}</div></a>`;
 }
+/** The Shorts tab's page: upright tiles, more added as it scrolls (public/youtube.js). */
+export const shortsGrid = (list) => (list.length ? `<div class="vgrid shorts-grid">${list.map(shortCard).join('')}</div>` : '');
 export const shortsRow = (list) => list.length ? `<h2><span class="shorts-ico" aria-hidden="true">${ICONS.shorts}</span>Shorts</h2><div class="row">${list.map(shortCard).join('')}</div>` : '';
 
 export function channelTile(c) {
