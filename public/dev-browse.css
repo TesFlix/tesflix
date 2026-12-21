@@ -8,7 +8,7 @@ html, body { margin: 0; height: 100%; background: #050506; color: var(--fg); ove
 #bar button:disabled { color: rgba(255,255,255,.3); }
 #bar button svg { display: block; }
 #bar #via { flex: 0 0 auto; width: auto; border-radius: 26px; padding: 0 16px; font: 600 14px var(--font); white-space: nowrap; }
-#bar #close { margin-left: 2px; }
+#bar #close { margin-right: 12px; }
 #go { flex: 1 1 auto; min-width: 120px; margin: 0; position: relative; display: flex; align-items: center; }
 #go .go-ico { position: absolute; left: 18px; color: var(--fg-2); display: grid; pointer-events: none; }
 #addr { width: 100%; height: 52px; box-sizing: border-box; border: 1px solid var(--glass-line); border-radius: 26px; padding: 0 20px 0 46px; background: rgba(255,255,255,.1); color: var(--fg); font: 500 18px var(--font); outline: none; }
@@ -68,7 +68,7 @@ html, body { margin: 0; height: 100%; background: #050506; color: var(--fg); ove
 @media (max-width: 700px) { #favs { left: 8px; right: 8px; } }
 @media (prefers-reduced-motion: reduce) { #favs, #favs.closing, .fv.new, #bar #star.pop svg, #bar #star.pop .bloom, .editing .fv .ic { animation: none; } #favs.closing { opacity: 0; } }
 /* The bar's More: a small menu under it, the app's glass (Make this my start page, Clear cookies). */
-#menu { position: fixed; top: 76px; right: 82px; z-index: 5; width: min(340px, calc(100vw - 32px)); padding: 6px; border-radius: 18px; background: rgba(36,36,40,.92); border: 1px solid var(--glass-line); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); box-shadow: 0 20px 50px rgba(0,0,0,.55); }
+#menu { position: fixed; top: 76px; right: 16px; z-index: 5; width: min(340px, calc(100vw - 32px)); padding: 6px; border-radius: 18px; background: rgba(36,36,40,.92); border: 1px solid var(--glass-line); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); box-shadow: 0 20px 50px rgba(0,0,0,.55); }
 #menu button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 10px 14px; border: 0; border-radius: 12px; background: none; color: var(--fg); font: 600 17px var(--font); text-align: left; touch-action: manipulation; }
 #menu button + button { border-top: 1px solid var(--line); border-radius: 0 0 12px 12px; }
 #menu button:active { background: rgba(255,255,255,.1); }
@@ -76,7 +76,6 @@ html, body { margin: 0; height: 100%; background: #050506; color: var(--fg); ove
 #menu button:focus-visible { outline: 2px solid var(--fg); outline-offset: -2px; }
 #menu svg { flex: none; }
 #menu small { display: block; color: var(--fg-2); font-weight: 500; font-size: 14px; }
-@media (max-width: 560px) { #menu { right: 16px; } }
 #note button.ghost { background: rgba(255,255,255,.14); color: var(--fg); border: 1px solid var(--glass-line); }
 #bar button:focus-visible, #note button:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
 #stats { flex: 0 1 auto; max-width: 46%; font: 12px/1.25 ui-monospace, Menlo, Consolas, monospace; color: #9fb3c8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
