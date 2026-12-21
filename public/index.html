@@ -58,6 +58,14 @@
   <div id="perror" class="perror" hidden></div>
   <button id="p-skip" class="p-skip glass" type="button" hidden><span class="p-skip-ring" id="p-skip-ring" hidden><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="13"></circle><circle cx="16" cy="16" r="13" id="p-skip-arc"></circle></svg><b id="p-skip-n"></b></span><span id="p-skip-t">Skip Intro</span></button>
   <div id="p-upnext" class="p-upnext glass" hidden></div>
+  <!-- A Short, as YouTube's app plays them (public/shorts.js, public/playback.js renderShorts): tall in the middle over a blur of
+       itself, the ones before and after it peeking above and below, Like and Dislike beside it, arrows to move on. -->
+  <div id="p-shorts" class="p-shorts" hidden>
+    <img id="ps-bg" class="ps-bg" alt="" aria-hidden="true">
+    <div class="ps-lane" id="ps-lane"><img class="ps-peek ps-prev" id="ps-prev" alt="" aria-hidden="true"><img class="ps-peek ps-next" id="ps-next" alt="" aria-hidden="true"><div class="ps-cap" id="ps-cap"></div><span class="ps-prog" aria-hidden="true"><i></i></span><span class="ps-paused" id="ps-paused" aria-hidden="true" hidden></span></div>
+    <div class="ps-acts"><button class="ps-act" id="ps-like" type="button" aria-label="Like" aria-pressed="false"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M7 11v9H4v-9zM7 11l4-7c1.5 0 2.5 1 2.2 2.6L12.6 10H19c1.1 0 2 1 1.8 2.1l-1.2 6.4c-.2.9-1 1.5-1.9 1.5H7"></path></svg><span>Like</span></button><button class="ps-act" id="ps-dis" type="button" aria-label="Dislike" aria-pressed="false"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true" class="ps-down-ico"><path d="M7 11v9H4v-9zM7 11l4-7c1.5 0 2.5 1 2.2 2.6L12.6 10H19c1.1 0 2 1 1.8 2.1l-1.2 6.4c-.2.9-1 1.5-1.9 1.5H7"></path></svg><span>Dislike</span></button></div>
+    <div class="ps-nav"><button class="ps-arrow" id="ps-up" type="button" aria-label="The Short before"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"></path></svg></button><button class="ps-arrow" id="ps-down" type="button" aria-label="The next Short"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button></div>
+  </div>
   <div id="controls" class="controls">
     <div class="shade" aria-hidden="true"></div>
     <button class="glass-btn round-60 p-close" id="p-back" aria-label="Close player"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>

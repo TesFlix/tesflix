@@ -27,6 +27,7 @@ import { epCard, epCode } from './cards.js';
 import { closeMore, initMore, moreFor, moreOpen, moreReady, openMore } from './morelike.js';
 import { there, wireDoubleTap } from './dtap.js';
 import { ICONS } from './icons.js';
+import { inShorts, isShort, markShort, playShorts, rateShort, shortAt, shortsRun, stepShorts } from './shorts.js';
 import { EP_SPEEDS, music, spotifySeek, stopMusic } from './music.js';
 import { carId, carQueue, isRear, lastPublish, playNext, pointFollower, publishState, removeWatcher, renderNext, setWatcherLevel, watchers, watchingLine, wirePhoneButton } from './phones.js';
 
@@ -193,6 +194,7 @@ function renderTime() {
   } else if (!seeking && !current.live) {
     setText($('p-time'), fmt(t));
     setText($('p-dur'), d ? `−${fmt(d - t)}` : '');
+    if (d && shortsOn) $('player').style.setProperty('--sp', `${Math.min(100, t / d * 100)}%`);
     if (d) { const pct = t / d * 100; $('p-seek').value = String(Math.round(pct * 10)); setPct($('p-seek'), pct); if (current.mini && $('mini-prog')) { setPct($('mini-prog'), pct, 'width'); miniAria(t, d); } }
   }
   // How long a live stream has been live, beside the LIVE key (a programme's times take its place: renderProg).
@@ -412,7 +414,7 @@ export async function openPlayer(sk, id, here = false, opened = false) {
   // A following screen, allowed to choose: for everyone (the main screen plays it and this screen follows), or just here.
   // A channel switch (channelStep) is not asked: it plays here, where the channel before it was playing. Nor is a title a
   // service has opened here already (`opened`, Netflix's 'film'): it was asked before that.
-  const stepped = !!stepTo && stepTo.sk === sk && stepTo.id === String(id) && Date.now() - stepTo.at < 120e3;
+  const stepped = (!!stepTo && stepTo.sk === sk && stepTo.id === String(id) && Date.now() - stepTo.at < 120e3) || (sk === 'youtube' && inShorts(String(id)) && shortsRun().stepped); // (a Short gone on to: where the one before it played)
   if (stepped) stepTo = null;
   const multi = sk === 'multi'; // (a multi-view, public/multiview.js: plays on this screen, the one that started it)
   const small = openSmall; openSmall = false; // (straight into the small player: openViewSmall, openListed)
@@ -460,6 +462,7 @@ export async function openPlayer(sk, id, here = false, opened = false) {
   player = multi ? new MultiPlayer($('screen'), streamUrl) : new Player($('screen'), streamUrl, { liveSeek: sk === 'spotify' ? spotifySeek : inBrowser(sk) ? netflixSeek : null });
   const me = player;
   $('player').classList.toggle('multi', multi); // (its tiles' controls only: style.css #player.multi)
+  renderShorts(sk === 'youtube' && !multi && !small && inShorts(String(id)));
   if (small) { current.pipWanted = true; current.mini = true; if (multi) current.live = true; renderVmini(); }
   nfAt = null; nfWas = null; nfOff = 0; nfSaw = null; nfLine = ''; nfStill = 0; webShift = 0; webDiffs = []; showAd(null);
   // The car's play/pause button works on a video too.
@@ -467,8 +470,8 @@ export async function openPlayer(sk, id, here = false, opened = false) {
   // A live channel opened from a list: the next and previous channel in it (channelStep).
   // (A multi-view: the tile heard, public/multiview.js.)
   wheel = mediaButtons(multi ? multiMedia() : { isPaused: () => !player || player.paused, play: () => player && player.play(), pause: () => player && player.pause(),
-    next: () => { if (channelStep(1)) return; if (!carQueue.length && current && current.nextEp && !inList()) goNextEp(); else playNext(false); },
-    prev: () => { if (channelStep(-1) || listBack()) return; if (player && current && !current.live) player.seek(0); },
+    next: () => { if (shortsOn) { stepShorts(1); return; } if (channelStep(1)) return; if (!carQueue.length && current && current.nextEp && !inList()) goNextEp(); else playNext(false); },
+    prev: () => { if (shortsOn) { stepShorts(-1); return; } if (channelStep(-1) || listBack()) return; if (player && current && !current.live) player.seek(0); },
     now: () => (player ? player.currentTime : 0), seekTo: (t) => { if (player && current && !current.live) player.seek(t); } });
   keepMedia('video', true); // (the page counts as playing media, so the steering wheel's buttons reach it: util.js)
   player.addEventListener('state', (e) => {
@@ -489,6 +492,7 @@ export async function openPlayer(sk, id, here = false, opened = false) {
   player.addEventListener('info', () => { renderTime(); renderLive(); });
   player.addEventListener('ended', async () => {
     report('stopped');
+    if (player === me && shortsOn && current && !current.mini) { stepShorts(1); return; } // (a Short never plays again by itself: on to the next)
     if (player === me && current && current.mini) {
       if (current.sk !== 'multi' && !adding()) { // (Up Next, then the playlist: on in the small player)
         goingOn = true;
@@ -754,13 +758,20 @@ function goNextEp() {
 // come first. No "Still watching?": it goes on until the switch is turned off. What this tab has played lately is never
 // offered again, so two videos don't take turns.
 let autoKnown = null; // (the person's switch, as last heard: shown at once on the next video, then asked again)
-const SEEN = 'tc-ytseen', SHORTS = 'tc-ytshorts';
+const SEEN = 'tc-ytseen';
 const listOf = (k) => { try { const a = JSON.parse(sessionStorage.getItem(k) || '[]'); return Array.isArray(a) ? a : []; } catch { return []; } };
 const seenNow = () => listOf(SEEN);
-// A Short: opened from a Shorts card, gone on to from one, or a picture taller than wide of three minutes at most.
-const isShort = (id) => listOf(SHORTS).includes(id);
-function markShort(id) { try { sessionStorage.setItem(SHORTS, JSON.stringify([...listOf(SHORTS).filter(x => x !== id), id].slice(-60))); } catch {} }
-document.addEventListener('click', (e) => { const a = e.target.closest && e.target.closest('a.card.short[href^="#/play/youtube/"]'); if (a) markShort(decodeURIComponent(a.getAttribute('href').split('/').pop())); }, true);
+// A Short: opened from a Shorts card, gone on to from one, or a picture taller than wide of three minutes at most (isShort,
+// markShort: public/shorts.js). A Short tapped in a row or grid opens a run of them there, as YouTube's app does: the ones
+// after it in the row first, then the person's feed (public/shorts.js).
+document.addEventListener('click', (e) => {
+  const a = e.target.closest && e.target.closest('a.card.short[href^="#/play/youtube/"]');
+  if (!a || e.defaultPrevented) return;
+  const box = a.closest('.row, .vgrid') || a.parentElement, cards = [...box.querySelectorAll('a.card.short[href^="#/play/youtube/"]')];
+  const text = (c, sel) => ((c.querySelector(sel) || {}).textContent || '').trim();
+  const list = cards.map(c => ({ id: decodeURIComponent(c.getAttribute('href').split('/').pop()), title: text(c, '.t'), channel: text(c, '.s'), thumb: (c.querySelector('img') && c.querySelector('img').getAttribute('src')) || '' }));
+  if (playShorts(list, cards.indexOf(a), '')) e.preventDefault();
+}, true);
 function askPick(id) {
   const c = current, seen = [...seenNow().filter(x => x !== id), id].slice(-30);
   try { sessionStorage.setItem(SEEN, JSON.stringify(seen)); } catch {}
@@ -888,6 +899,94 @@ function stopNextCount(e) {
   clearInterval(nextCard.timer); nextCard.timer = 0;
   if ($('un-play')) $('un-play').textContent = 'Play now';
 }
+// ---- Shorts, as YouTube's app plays them (public/shorts.js) ---------------------------------------------------------
+// The Short tall in the middle over a blur of its own picture; the ones before and after peek above and below. A swipe
+// follows the finger: past a third of the height, or a flick, it carries on to the next (up) or the one before (down) in
+// 380 ms; short of that it springs back the same way. A tap pauses or plays. The arrows beside it, the arrow keys, a
+// mouse wheel and the steering wheel's next and previous move on too; at its end the next starts (never again by itself).
+let shortsOn = false, psTap = 0;
+const psThumb = (v) => (v && (v.thumb || `/api/src/youtube/img?id=${enc(v.id)}&t=short`)) || '';
+function renderShorts(on) {
+  shortsOn = !!on;
+  const pl = $('player');
+  pl.classList.toggle('shorts', shortsOn);
+  pl.classList.remove('ps-anim', 'ps-drag');
+  pl.style.setProperty('--sy', '0px'); pl.style.setProperty('--sp', '0%');
+  $('p-shorts').hidden = !shortsOn;
+  if (!shortsOn) return;
+  const v = shortAt(0), prev = shortAt(-1), next = shortAt(1);
+  $('ps-bg').src = psThumb(v);
+  const peek = (el, x) => { el.hidden = !x; if (x) el.src = psThumb(x); };
+  peek($('ps-prev'), prev); peek($('ps-next'), next);
+  $('ps-cap').innerHTML = `${v.channel ? `<b>${esc(v.channel)}</b>` : ''}${v.title ? `<span>${esc(v.title)}</span>` : ''}`;
+  $('ps-up').disabled = !prev;
+  renderRated();
+  $('ps-paused').hidden = true;
+}
+function renderRated() {
+  const v = shortAt(0);
+  for (const [b, r] of [[$('ps-like'), 'like'], [$('ps-dis'), 'dislike']]) { const on = !!v && v.rated === r; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
+}
+// On to the next (1) or back (-1), the column sliding the way the finger went; none before: it springs back.
+function psGo(d) {
+  const pl = $('player');
+  if (d < 0 && !shortAt(-1)) { pl.classList.add('ps-anim'); pl.style.setProperty('--sy', '0px'); return; }
+  pl.classList.add('ps-anim');
+  pl.style.setProperty('--sy', `${-d * (pl.clientHeight + 24)}px`);
+  setTimeout(() => { if (shortsOn) stepShorts(d); }, 380);
+}
+function psToggle() {
+  if (!player) return;
+  unlockAudio();
+  const play = player.state === 'paused' || player.state === 'ended';
+  if (play) player.play(); else player.pause();
+  $('ps-paused').hidden = play;
+}
+(() => {
+  const pl = $('player');
+  let d = null;
+  pl.addEventListener('pointerdown', (e) => {
+    if (!shortsOn || !e.isPrimary || e.target.closest('button, input, a, .menu, .perror')) return;
+    e.stopImmediatePropagation(); // (not the player's own swipe down to the small player, nor More like this)
+    d = { id: e.pointerId, y: e.clientY, x: e.clientX, t: performance.now(), dy: 0, on: false };
+    pl.classList.remove('ps-anim');
+  }, true);
+  pl.addEventListener('pointermove', (e) => {
+    if (!d || e.pointerId !== d.id) return;
+    d.dy = e.clientY - d.y;
+    if (!d.on && Math.abs(d.dy) > 10 && Math.abs(d.dy) > Math.abs(e.clientX - d.x)) { d.on = true; pl.classList.add('ps-drag'); }
+    if (d.on) pl.style.setProperty('--sy', `${d.dy < 0 || shortAt(-1) ? d.dy : d.dy / 3}px`); // (nothing before: it gives, then comes back)
+  }, true);
+  const end = (e) => {
+    if (!d || (e && e.pointerId !== d.id)) return;
+    const g = d; d = null;
+    pl.classList.remove('ps-drag');
+    psTap = Date.now();
+    if (!g.on) { if (e.type === 'pointerup' && performance.now() - g.t < 400) psToggle(); return; }
+    const fast = Math.abs(g.dy) > 30 && Math.abs(g.dy) / Math.max(1, performance.now() - g.t) > 0.6;
+    if (e.type === 'pointerup' && (Math.abs(g.dy) > pl.clientHeight / 3 || fast)) psGo(g.dy < 0 ? 1 : -1);
+    else { pl.classList.add('ps-anim'); pl.style.setProperty('--sy', '0px'); }
+  };
+  pl.addEventListener('pointerup', end, true);
+  pl.addEventListener('pointercancel', end, true);
+  // (The tap that paused, or the end of a swipe, opens nothing else: the player's own controls stay as they were.)
+  pl.addEventListener('click', (e) => { if (shortsOn && Date.now() - psTap < 500 && !e.target.closest('button, input, a')) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+  let wheelAt = 0;
+  pl.addEventListener('wheel', (e) => { if (!shortsOn || Math.abs(e.deltaY) < 30 || Date.now() - wheelAt < 700) return; wheelAt = Date.now(); e.preventDefault(); psGo(e.deltaY > 0 ? 1 : -1); }, { passive: false });
+  document.addEventListener('keydown', (e) => {
+    if (!shortsOn || pl.hidden || e.target.closest && e.target.closest('input, textarea')) return;
+    const k = { ArrowDown: 1, PageDown: 1, ArrowUp: -1, PageUp: -1 }[e.key];
+    if (!k) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    psGo(k);
+  }, true);
+  $('ps-up').onclick = (e) => { e.stopPropagation(); psGo(-1); };
+  $('ps-down').onclick = (e) => { e.stopPropagation(); psGo(1); };
+  const rate = (r) => (e) => { e.stopPropagation(); rateShort(r).then(renderRated, (err) => { renderRated(); toast(err.message); }); renderRated(); };
+  $('ps-like').onclick = rate('like');
+  $('ps-dis').onclick = rate('dislike');
+})();
+
 const SKIP_IN = 3; // seconds of an intro shown before it's skipped by itself
 let counting = null; // the intro (its start) being counted down to its skip
 // A tap anywhere on the video but the button stops the count: the intro plays, the button stays.
@@ -1581,6 +1680,7 @@ function reportHealth(done = true) {
     sid: current.sid, done, title: current.title || '', sub: current.about ?? current.subtitle ?? '', tl: current.tl, build: myBuild() } }).catch(() => {});
 }
 export function closePlayer(silent, nextSk = '') {
+  if (shortsOn) renderShorts(false); // (a Short's own look goes with it: renderShorts)
   if (scrub != null) { scrub = null; scrubOver = true; seeking = false; $('p-bubble').hidden = true; }
   endMiniSeek(); // (held on the small player's line as it went: the next film's time and bar aren't held still)
   pipUndoOff();

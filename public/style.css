@@ -3420,3 +3420,39 @@ body.flat.mv-adding :is(.card, .ep) > .art::after { backdrop-filter: none; -webk
 #player.more-open #controls, #player.more-open .p-upnext, #player.more-open .p-skip { visibility: hidden; }
 @media (prefers-reduced-motion: reduce) { .ms { transition: none; } }
 @media (max-width: 640px) { #player .p-more { display: none; } } /* (an upright phone: the list is under the picture instead) */
+
+/* A Short, as YouTube's app plays them (public/playback.js renderShorts, public/shorts.js): tall in the middle over a blur of
+   its own picture, the ones before and after peeking above and below, Like and Dislike beside it, arrows on the right.
+   --sy: how far the column is moved (a swipe), --sp: how much of it has played. Only the ✕ of the player's controls stays. */
+#player.shorts { --sh: min(94vh, calc((100vw - 48px) * 16 / 9)); --sw: calc(var(--sh) * 9 / 16); --sy: 0px; }
+#player.shorts #screen { left: 50%; top: 50%; width: var(--sw); height: var(--sh); transform: translate(-50%, calc(-50% + var(--sy))); border-radius: 20px; }
+.p-shorts { position: absolute; inset: 0; pointer-events: none; }
+.ps-bg { position: absolute; left: -60px; top: -60px; width: calc(100% + 120px); height: calc(100% + 120px); object-fit: cover; filter: blur(60px) saturate(130%); opacity: .5; z-index: -1; }
+.ps-lane { position: absolute; left: 50%; top: 50%; width: var(--sw); height: var(--sh); transform: translate(-50%, calc(-50% + var(--sy))); }
+.ps-peek { position: absolute; left: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 20px; }
+.ps-prev { bottom: calc(100% + 24px); }
+.ps-next { top: calc(100% + 24px); }
+.ps-cap { position: absolute; left: 0; right: 0; bottom: 0; padding: 80px 18px 24px; border-radius: 0 0 20px 20px; background: linear-gradient(180deg, transparent, rgba(0,0,0,.72)); display: flex; flex-direction: column; gap: 6px; font-size: 16px; }
+.ps-cap:empty { display: none; }
+.ps-cap b { font-size: 17px; }
+.ps-cap span { line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.ps-prog { position: absolute; left: 14px; right: 14px; bottom: 9px; height: 3px; border-radius: 2px; background: rgba(255,255,255,.25); }
+.ps-prog i { display: block; height: 100%; width: var(--sp, 0%); border-radius: 2px; background: #fff; }
+.ps-paused { position: absolute; left: 50%; top: 45%; width: 92px; height: 92px; margin: -46px; border-radius: 50%; background: rgba(0,0,0,.45); }
+.ps-paused::after { content: ""; position: absolute; left: 36px; top: 28px; border-style: solid; border-width: 18px 0 18px 30px; border-color: transparent transparent transparent #fff; }
+.ps-acts { position: absolute; left: calc(50% + var(--sw) / 2 + 20px); bottom: calc(50% - var(--sh) / 2 + 70px); display: flex; flex-direction: column; gap: 18px; pointer-events: auto; }
+.ps-act { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 0; border: 0; background: none; color: var(--fg); font: 600 14px var(--font); touch-action: manipulation; }
+.ps-act svg { box-sizing: content-box; padding: 16px; border-radius: 50%; background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.12); transition: background .2s, color .2s; }
+.ps-act.on svg { background: var(--fg); color: #050506; }
+.ps-act .ps-down-ico { rotate: 180deg; } /* (Dislike: the Like thumb turned over) */
+.ps-nav { position: absolute; right: 32px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 14px; pointer-events: auto; }
+.ps-arrow { width: 64px; height: 64px; padding: 0; border-radius: 50%; border: 1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.12); color: var(--fg); display: grid; place-items: center; touch-action: manipulation; }
+.ps-arrow:disabled { opacity: .35; }
+.ps-act:active svg, .ps-arrow:active { transform: scale(.94); }
+#player.shorts.ps-anim #screen, #player.shorts.ps-anim .ps-lane { transition: transform 380ms cubic-bezier(.2,.8,.2,1); }
+#player.shorts .controls { opacity: 1 !important; pointer-events: none; }
+#player.shorts .controls > :not(#p-back) { display: none !important; }
+#player.shorts #p-back { pointer-events: auto; }
+#player.shorts :is(#p-upnext, #p-skip, #p-stats, .ms) { display: none !important; }
+@media (max-width: 700px) { .ps-acts { left: auto; right: 20px; } .ps-nav { display: none; } }
+@media (prefers-reduced-motion: reduce) { #player.shorts.ps-anim #screen, #player.shorts.ps-anim .ps-lane { transition: none; } }

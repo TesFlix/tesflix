@@ -1732,6 +1732,7 @@ app.post('/api/yt/autoplay', (req, res) => { youtube.setAutoplay((req.body || {}
 // More like this: the videos YouTube suggests beside one, page after page (public/morelike.js).
 app.get('/api/yt/related/:id', wrap(async (req, res) => res.json(await youtube.related(String(req.params.id), String(req.query.page || '')))));
 app.get('/api/yt/music-rate/:id', wrap(async (req, res) => res.json(await ytmusic.rating(String(req.params.id)))));
+app.post('/api/yt/rate', wrap(async (req, res) => { await youtube.rate(String((req.body || {}).id), String((req.body || {}).rating)); res.json({ ok: true }); })); // (a Short's Like and Dislike: public/shorts.js)
 app.post('/api/yt/music-rate', wrap(async (req, res) => res.json(await ytmusic.rate(String((req.body || {}).id), String((req.body || {}).rating)))));
 app.post('/api/yt/music-warm', (req, res) => { ytmusic.warm((Array.isArray((req.body || {}).ids) ? req.body.ids : []).slice(0, 2).map(String)); res.status(204).end(); });
 // GeForce NOW (lib/games/gfn.js): signing in, the account, its games, and the wait for a rig. The car holds the stream itself (/api/gfn/signal).

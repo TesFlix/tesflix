@@ -374,6 +374,8 @@ function titleApp(kind, sk) {
 }
 /** The page the player was opened over (where leaving it goes back to). */
 export const pageBehind = () => (trail.length && trail[trail.length - 1].hash) || '#/';
+/** A page that hands over to the player at once (YouTube's Shorts tab) taken off the trail, so the player's ✕ goes to the one before it. */
+export function forgetPage(hash) { const i = trail.map(t => t.hash).lastIndexOf(hash); if (i < 0) return; trail.splice(i, 1); if (trailNow === hash) trailNow = null; }
 export function leavePlayer() {
   // (A player opened over its own page, as Netflix's film, YouTube TV's channel and Prime Video's and Apple TV's titles are, has that page still there underneath: it is closed, and there is no page to go back to.
   // One put into the small player carries on there instead.)

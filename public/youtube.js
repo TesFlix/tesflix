@@ -1,7 +1,7 @@
 // YouTube: Home, subscriptions, history, playlists and search, and signing in.
 import { $, esc, enc } from './util.js';
 import { goTo, routeNow } from './util.js';
-import { HELD, backdrop, chrome, codeTiles } from './app.js';
+import { HELD, backdrop, chrome, codeTiles, forgetPage } from './app.js';
 import { allSections, api, prefs, reloadSession, toast, view } from './core.js';
 import { BRAND, ICONS } from './icons.js';
 import { card, liveCard, shortsGrid, shortsRow, skeletonVideos } from './cards.js';
@@ -10,6 +10,7 @@ import { stopWatchingEnd, watchEnd } from './library.js';
 import { mzPlayButtons } from './music.js';
 import { unlockAudio } from './player.js';
 import { handPlaylist } from './playlist.js';
+import { playShorts } from './shorts.js';
 
 // ---- YouTube --------------------------------------------------------------------------
 // Signed in like a TV: a code you approve at google.com/device on your phone.
@@ -79,13 +80,12 @@ export async function showYouTube(tab = 'home', arg) {
       const r = await api('/api/yt/feed/library');
       body.innerHTML = `<div class="pl-grid">${r.playlists.map(pl => `<a class="pl-tile glass" href="#/yt/pl/${enc(pl.id)}">${ICONS.yt}<b>${esc(pl.title)}</b></a>`).join('')}</div>`;
     } else if (tab === 'shorts') {
-      // Shorts: YouTube's own for the person, as upright tiles; one tapped plays, and goes on to more Shorts as it ends.
+      // Shorts: as YouTube's app has them, no list first: the first of the person's own plays at once, in this page's place
+      // (Back leaves the player for the page before), and a swipe moves through the rest (public/shorts.js).
       const r = await api('/api/yt/feed/shorts');
       if (!$('yt-body') || !routeNow().startsWith('#/yt/shorts')) return;
-      body.innerHTML = (r.shorts || []).length ? `${shortsGrid(r.shorts)}<div id="yt-end" class="grid-end"></div>` : '<p class="muted">YouTube has no Shorts for you right now.</p>';
-      ytGlow(r.shorts);
-      ytWarm((r.shorts || []).slice(0, 2));
-      endless(r, 'shorts');
+      if ((r.shorts || []).length) { forgetPage(routeNow()); if (playShorts(r.shorts, 0, r.next || null, true)) return; }
+      body.innerHTML = '<p class="muted">YouTube has no Shorts for you right now.</p>';
     } else if ((tab === 'subs' || tab === 'history') && !st.signedIn) {
       body.innerHTML = '<p class="muted">Sign in to see this.</p>';
     } else {
