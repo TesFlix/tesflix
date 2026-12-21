@@ -154,6 +154,24 @@ ok(devbrowse.toUrl('example.com') === 'https://example.com/' && devbrowse.toUrl(
     '…listed in Settings → Browser and removed there; signed out, refused');
   devbrowse.keep('owner', { favs: [] });
 }
+{
+  // Filling in the address box: from the person's favourites, then the sites they go to most; never across a space.
+  devbrowse.keep('owner', { sites: [] });
+  for (let i = 0; i < 3; i++) devbrowse.visited('owner', 'https://www.youtube.com/', 'YouTube');
+  devbrowse.visited('owner', 'https://yourstore.example/shop', 'A shop page');
+  devbrowse.visited('owner', 'http://old.example/', 'Old');
+  const k = devbrowse.keptOf('owner');
+  const r = devbrowse.suggest('yout', { favs: [{ url: 'https://espn.com/', name: 'ESPN' }], sites: k.sites });
+  const f = devbrowse.suggest('es', { favs: [{ url: 'https://www.espn.com/', name: 'ESPN' }], sites: k.sites });
+  const www = devbrowse.suggest('www.you', { sites: k.sites });
+  ok(k.sites[0].host === 'youtube.com' && k.sites[0].n === 3 && k.sites[0].title === 'YouTube' && k.sites.find(x => x.host === 'yourstore.example').title === '' && k.sites.find(x => x.host === 'old.example').scheme === 'http:'
+    && r.inline === 'youtube.com' && r.items.map(x => x.sub).join() === 'youtube.com' && f.inline === 'espn.com' && f.items[0].kind === 'fav' && www.inline === 'youtube.com'
+    && devbrowse.suggest('cat videos', k).inline === '' && devbrowse.suggest('', k).items.length === 0 && devbrowse.suggest('yo', { sites: k.sites }).items.map(x => x.sub).join() === 'youtube.com,yourstore.example',
+    'the address box filled in: an address what was typed begins, a favourite first, then the sites gone to most; words with a space are searched');
+  const listed = JSON.parse((await req('GET', '/api/dev/browse/start')).text).sites;
+  const forgot = JSON.parse((await req('POST', '/api/dev/browse/sites/forget', {})).text).forgot;
+  ok(listed === 3 && forgot === 3 && devbrowse.keptOf('owner').sites.length === 0 && (await req('POST', '/api/dev/browse/sites/forget', {}, { auth: false })).status === 401, '…the sites it fills in from forgotten from Settings → Browser; signed out, refused');
+}
 
 // ---- The proxy ------------------------------------------------------------------------------------------------------
 // A stand-in for the name lookup: names that stand for home-network numbers, and this machine.

@@ -24,7 +24,7 @@ html, body { margin: 0; height: 100%; background: #050506; color: var(--fg); ove
    growing down out of the box, a new tile growing in; the way back the same reversed. */
 #addr { padding-right: 56px; }
 #bar #star { position: absolute; right: 5px; top: 5px; flex: none; width: 42px; height: 42px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--fg-2); display: grid; place-items: center; touch-action: manipulation; cursor: pointer; }
-#bar #star:disabled { opacity: 0; pointer-events: none; }
+#bar #star:disabled, #bar #star.typing { opacity: 0; pointer-events: none; }
 #bar #star:active { transform: none; background: rgba(255,255,255,.1); }
 #bar #star svg { transition: color .2s; }
 #bar #star.on { color: #FFD60A; }
@@ -55,6 +55,16 @@ html, body { margin: 0; height: 100%; background: #050506; color: var(--fg); ove
 .editing .fv .ic { animation: fv-jig 1.2s ease-in-out infinite; }
 .fv.drag { opacity: .6; }
 @keyframes fv-jig { 0%, 100% { transform: rotate(-1.5deg); } 50% { transform: rotate(1.5deg); } }
+/* What is typed: the panel's suggestions in place of its tiles (the person's own, each with a ✕ to take it out; then Google's). */
+.fv-list { display: flex; flex-direction: column; margin: -6px -6px 0; }
+.sg { display: flex; align-items: center; gap: 14px; min-height: 56px; padding: 6px 8px 6px 14px; border-radius: 14px; cursor: pointer; touch-action: manipulation; }
+.sg:active, .sg.on { background: rgba(255,255,255,.08); }
+.sg > svg { flex: none; color: var(--fg-2); }
+.sg.fav > svg { color: #FFD60A; }
+.sg .tx { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 17px; font-weight: 600; }
+.sg .tx small { margin-left: 10px; color: var(--fg-2); font-weight: 500; font-size: 15px; }
+.sg button { flex: none; width: 44px; height: 44px; border: 0; border-radius: 50%; background: none; color: var(--fg-2); display: grid; place-items: center; touch-action: manipulation; }
+.sg button:active { background: rgba(255,255,255,.1); }
 @media (max-width: 700px) { #favs { left: 8px; right: 8px; } }
 @media (prefers-reduced-motion: reduce) { #favs, #favs.closing, .fv.new, #bar #star.pop svg, #bar #star.pop .bloom, .editing .fv .ic { animation: none; } #favs.closing { opacity: 0; } }
 /* The bar's More: a small menu under it, the app's glass (Make this my start page, Clear cookies). */

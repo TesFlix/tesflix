@@ -108,7 +108,9 @@ function onText(data) {
   else if (m.t === 'rtc-failed') note(m.reason, true);
   else if (m.t === 'busy') { note(m.reason); via = 'ws'; $('via').textContent = 'Use WebRTC'; }
   else if (m.t === 'url') { pageUrl = m.url || ''; starNow(); if (document.activeElement !== addr) addr.value = m.url || ''; $('back').disabled = !m.back; $('fwd').disabled = !m.fwd; }
-  else if (m.t === 'favs') setFavs(m.favs, m.added);
+  else if (m.t === 'favs') { setFavs(m.favs, m.added); if (typed) ask(typed); }
+  else if (m.t === 'suggest') suggested(m);
+  else if (m.t === 'site-forgot') { if (typed) ask(typed); }
   else if (m.t === 'start-set') { let host = m.url; try { host = new URL(m.url).hostname.replace(/^www\./, ''); } catch {} note(`${host} is your start page`); setTimeout(() => note(''), 2500); }
   else if (m.t === 'focus') { if (m.on) showType(m); else hideType(); }
   else if (m.t === 'srv') st.srv = m;
@@ -398,10 +400,56 @@ function drawFavs(added) {
     <span class="x" data-fx="${esc(f.url)}" aria-label="Remove ${esc(f.name)}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></span></button>`).join('')
     : '<p>No favourites yet. Tap the star in the address box to pin the page you’re on.</p>';
 }
+// ---- Filling in the address box ---------------------------------------------------------------------------------------
+// As words are typed the server says what to fill in (an address they begin, from the person's own favourites and sites)
+// and what to offer; the rest of the address is put after what was typed, selected, so typing on replaces it and Enter
+// goes there. Never as something is rubbed out. The panel then lists the offers in place of its tiles; empty, the tiles.
+let typed = '', sugId = 0, rubbing = false;
+const ICONS = { fav: '<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"></path></svg>',
+  site: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>',
+  word: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"></circle><path d="M15.5 15.5L20 20"></path></svg>' };
+const X_ICON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>';
+const ask = (q) => send({ t: 'suggest', q, id: ++sugId });
+addr.addEventListener('beforeinput', (e) => { rubbing = /^delete/.test(e.inputType || ''); });
+addr.addEventListener('input', () => {
+  const s = addr.selectionStart, v = addr.value;
+  typed = s === v.length ? v : v.slice(0, s); // (with a filled-in part still selected and rubbed out: what was typed)
+  $('star').classList.toggle('typing', !!typed.trim()); // (the star is the page's: away while an address is typed, as in Chrome)
+  if (!typed.trim()) { typed = ''; showList(false); return; }
+  openFavs(); ask(typed);
+});
+function suggested(m) {
+  if (m.id !== sugId || m.q !== typed || document.activeElement !== addr) return;
+  const bare = typed.toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '');
+  if (!rubbing && m.inline && m.inline.startsWith(bare) && m.inline.length > bare.length && addr.value === typed) {
+    addr.value = typed + m.inline.slice(bare.length);
+    addr.setSelectionRange(typed.length, addr.value.length);
+  }
+  const rows = [...(m.items || []).map(x => ({ ...x, own: true })), ...(m.words || []).map(w => ({ kind: 'word', text: w }))];
+  $('fv-list').innerHTML = rows.map(x => `<div class="sg ${x.kind}" role="option" data-sk="${x.kind}" data-su="${esc(x.url || '')}" data-st="${esc(x.text)}" data-sh="${esc(x.sub || '')}">${ICONS[x.kind]}
+    <span class="tx">${esc(x.text)}${x.sub && x.sub !== x.text ? `<small>${esc(x.sub)}</small>` : ''}</span>${x.own ? `<button type="button" data-sx aria-label="${x.kind === 'fav' ? 'Remove from favourites' : 'Remove from suggestions'}">${X_ICON}</button>` : ''}</div>`).join('');
+  showList(rows.length > 0);
+}
+function showList(on) {
+  $('fv-list').hidden = !on; fvGrid.hidden = on;
+  fvPanel.querySelector('.fv-h').hidden = on;
+  if (!on) $('fv-list').innerHTML = '';
+}
+$('fv-list').addEventListener('pointerdown', (e) => e.preventDefault()); // (the address box keeps the keyboard up)
+$('fv-list').addEventListener('click', (e) => {
+  const row = e.target.closest('.sg');
+  if (!row) return;
+  if (e.target.closest('[data-sx]')) { // (its ✕: a favourite removed, a site not offered again until it is gone to again)
+    if (row.dataset.sk === 'fav') send({ t: 'fav-remove', url: row.dataset.su }); else send({ t: 'site-forget', host: row.dataset.sh });
+    row.remove(); return;
+  }
+  send({ t: 'go', q: row.dataset.sk === 'word' ? row.dataset.st : row.dataset.su });
+  typed = ''; addr.blur(); closeFavs();
+});
 function openFavs() { if (!fvPanel.hidden && !fvPanel.classList.contains('closing')) return; closeMenu(); fvPanel.classList.remove('closing'); fvPanel.hidden = false; drawFavs(); }
 function closeFavs() {
   if (fvPanel.hidden || fvPanel.classList.contains('closing')) return;
-  editing = false;
+  editing = false; typed = ''; showList(false); $('star').classList.remove('typing');
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) { fvPanel.hidden = true; return; }
   fvPanel.classList.add('closing');
   fvPanel.addEventListener('animationend', () => { if (fvPanel.classList.contains('closing')) { fvPanel.hidden = true; fvPanel.classList.remove('closing'); } }, { once: true });
