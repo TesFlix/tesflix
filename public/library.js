@@ -1,7 +1,7 @@
 // Library pages: a library's grid, a film, a show and its seasons, collections, and Search.
 import { $, esc, enc, onPhone } from './util.js';
 import { goTo } from './util.js';
-import { backdrop, chrome, gameAttrs, gameSub, gamesIndex, lastArt, matchGames, route } from './app.js';
+import { HELD, backdrop, chrome, gameAttrs, gameSub, gamesIndex, matchGames, route } from './app.js';
 import { PLAY_DARK, allSections, api, left, refreshing, sectionCache, sized, smooth, sourceName, sources, toast, versionChoice, view } from './core.js';
 import { hevcDepth } from './player.js';
 import { card, channelTile, epCard, epCode, itemAttr, itemKey, itemsByKey, leftLong, pageArt, playHref, skeletonGrid, skeletonRows, skeletonShow } from './cards.js';
@@ -39,7 +39,7 @@ export async function showSection(sk, key, a, b, c) {
   const src = sources().find(x => x.id === sk) || {};
   if (src.kind !== 'plex' && src.kind !== 'jellyfin') return showGrid(sk, key, a);
   chrome(true, `${sk}/${key}`);
-  backdrop(lastArt);
+  backdrop(HELD);
   const sec = (sectionCache || []).find(x => x.sk === sk && String(x.key) === String(key)) || { title: 'Library' };
   const tab = ['rec', 'all', 'genres', 'collections', 'genre'].includes(a) ? a : 'rec';
   const tabs = [['rec', 'Recommended'], ['all', 'Library'], ['genres', 'Genres'], ...(src.kind === 'plex' ? [['collections', 'Collections']] : [])];
@@ -248,7 +248,7 @@ async function showGrid(sk, key, group) {
 export async function showCollection(sk, id) {
   await allSections();
   chrome(true, '');
-  backdrop(lastArt);
+  backdrop(HELD);
   view.innerHTML = skeletonGrid();
   const r = await api(`/api/src/${sk}/children/${enc(id)}`);
   view.innerHTML = `<h1>${esc(r.title || 'Collection')} <span class="count">${r.items.length}</span></h1><div class="grid fade-in">${r.items.map(i => card(i)).join('')}</div>`;

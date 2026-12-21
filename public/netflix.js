@@ -5,7 +5,7 @@
 // look around and pick something. When a film is playing, "Watch here" hands it to the
 // vehicle's own player (a clean recording of Netflix's player, which plays in Drive too).
 import { $, esc, goTo, isTesla, leaveOnClose, routeNow } from './util.js';
-import { backdrop, chrome, lastArt } from './app.js';
+import { HELD, backdrop, chrome } from './app.js';
 import { api, hooks, refreshing, reloadSession, signedOutBy, toast, view as page } from './core.js';
 import { closePlayer, current, netflixSync, openPlayer } from './playback.js';
 import { readyLine, setupPage, waitLine } from './setup.js';
@@ -33,7 +33,7 @@ const opts = { close: '#/settings/sources' };
 
 export async function showNetflix(onScreen) {
   chrome(false);
-  backdrop(lastArt);
+  backdrop(HELD);
   closeNetflix();
   setupPage(`<div class="sc-body sc-center">${waitLine('Getting Netflix ready…')}</div>`, { ...opts, narrow: true });
   let st;
@@ -108,7 +108,7 @@ async function ours(tab = tabNow, fresh = false) {
   fresh = fresh || refreshing(); // (pulled down to refresh: public/pullrefresh.js)
   tabNow = tab; searchShown = ''; searchSeq++;
   chrome(true, 'netflix');
-  backdrop(lastArt);
+  backdrop(HELD);
   if (fresh) keptPages.clear();
   const had = keptPages.get(tab);
   if (had && Date.now() - had.at < 20 * 60e3) {

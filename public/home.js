@@ -1,7 +1,7 @@
 // Home: the billboard and its rows.
 import { $, continueOrder, esc, enc, routeNow } from './util.js';
 import { serviceOfKind } from './services.js';
-import { backdrop, chrome, lastArt, rememberArt } from './app.js';
+import { HELD, backdrop, chrome, rememberArt } from './app.js';
 let missTimer = null; // asks a source that didn't answer again (below)
 import { PLAY_DARK, allSections, api, buildSections, homeCache, homeKeepKey, homeRefreshed, homeShown, keptHome, left, liveSources, loadHomes, pref, sectionCache, sized, smooth, sourceName, sources, startHome, view } from './core.js';
 import { card, channelTile, epCode, liveCard, playHref, skeletonHome, skeletonRows, skeletonWideCards } from './cards.js';
@@ -56,10 +56,13 @@ function bbText(it) {
       ${it.showId ? `<a class="btn ghost" href="#/show/${it.sk}/${enc(it.showId)}">Episodes</a>` : ''}
     </div>`;
 }
+// The glow behind the page is the title showing, kept as the one a page with no picture of its own opens on.
+function bbGlow() { const it = bbItems[bbIdx]; if (!it) return; rememberArt(bbBg(it)); backdrop(bbBg(it)); }
 function bbShow(i, byHand) {
   const bb = $('bb');
   if (!bb || !bbItems.length) return;
   bbIdx = (i + bbItems.length) % bbItems.length;
+  bbGlow();
   if (bbTurn) bbTurn.restart();
   bb.querySelectorAll('.bb-slide').forEach((s, j) => {
     s.classList.toggle('on', j === bbIdx);
@@ -130,11 +133,10 @@ export async function showHome(quiet) {
   const shown = bbCards.map(i => cont[i]);
   const live = liveSources();
   const many = sources().filter(x => x.kind !== 'youtube').length > 1; // YouTube has its own tab
-  const top = shown[0];
-  if (top) rememberArt(bbBg(top));
-  backdrop(top ? bbBg(top) : lastArt);
+  const top = shown[0], bbHtml = top ? billboard(shown) : ''; // (billboard() sets bbItems, and bbIdx to one of them)
+  if (top) bbGlow(); else backdrop(HELD);
   view.innerHTML = `
-    ${top ? billboard(shown) : ''}
+    ${bbHtml}
     <div data-upnext hidden><h2>Up Next <button class="btn-s un-clear" type="button" data-un-clear>Clear</button></h2><div class="row"></div></div>
     ${cont.length > 1 ? `<h2>Continue Watching</h2><div class="row" data-cw>${cont.map(i => card(i, true, true)).join('')}</div>` : ''}
     ${ytSignedIn() ? `<h2><a href="#/yt">Recommended on YouTube</a></h2><div class="row" data-yt-home>${skeletonWideCards()}</div>` : ''}

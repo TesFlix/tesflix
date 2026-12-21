@@ -4,7 +4,7 @@ import { askWhere, serverNow } from './follow.js';
 import { cardMeta, keepMedia, keepPlaying, keepPosition, mediaButtons, skipTally } from './util.js';
 import { goTo, routeNow } from './util.js';
 import { Player, unlockAudio, audioContext, pageSpeed, soundHeard } from './player.js';
-import { backdrop, chrome, lastArt, route } from './app.js';
+import { HELD, backdrop, chrome, route } from './app.js';
 import { PLAY_DARK, allSections, api, myBuild, sectionCache, sized, sources, toast, view } from './core.js';
 import { itemHref, pageArt, skeletonRows, skeletonShow } from './cards.js';
 import { watchEnd } from './library.js';
@@ -56,7 +56,7 @@ export async function showMusic(sk, key, tab = 'foryou') {
   if (tab === 'foryou' || tab === 'playlists') {
     const h = await api(`/api/src/${sk}/music/${enc(key)}`);
     const first = [...h.rows.flatMap(r => r.items), ...h.artists].find(x => x.cover || x.thumb);
-    backdrop(first ? first.cover || first.thumb : lastArt);
+    backdrop(first ? first.cover || first.thumb : HELD);
     if (tab === 'playlists') {
       view.innerHTML = head + (h.playlists.length ? `<div class="mz-grid fade-in">${h.playlists.map(mzCard).join('')}</div>` : `<p class="muted">${h.signedOut ? 'Sign in to YouTube in Settings to see your playlists.' : h.refused ? 'YouTube Music isn’t showing your library to TesFlix yet. Search, albums and artists work.' : `No playlists yet. Make them in ${{ jellyfin: 'Jellyfin', ytmusic: 'YouTube Music', spotify: 'Spotify' }[(sources().find(x => x.id === sk) || {}).kind] || 'Plex'}.`}</p>`);
       return;
@@ -169,7 +169,7 @@ export async function showPod(sk, id) {
   view.innerHTML = skeletonShow();
   const r = await api(`/api/src/${sk}/children/${enc(id)}`);
   const m = r.show || { title: r.title }, eps = r.items.filter(t => t.type === 'track');
-  backdrop(m.cover || m.thumb || lastArt);
+  backdrop(m.cover || m.thumb || HELD);
   view.innerHTML = `<div class="mz-head">
       <div class="mz-head-art">${m.cover || m.thumb ? `<img src="${sized(m.cover || m.thumb, 600, 600)}" alt="">` : ''}</div>
       <div class="txt"><h1>${esc(m.title || 'Podcast')}</h1>
@@ -190,7 +190,7 @@ export async function showMpl(sk, id) {
   const r = await api(`/api/src/${sk}/mpl/${enc(id)}`);
   const tracks = r.items.filter(t => t.type === 'track');
   const hero = (tracks.find(t => t.hero) || {}).hero;
-  backdrop((tracks.find(t => t.cover) || {}).cover || lastArt);
+  backdrop((tracks.find(t => t.cover) || {}).cover || HELD);
   view.innerHTML = `${pageArt(hero)}
     <div class="show-head"><div class="txt"><h1>${esc(r.title || 'Playlist')}</h1><div class="meta">${r.total > tracks.length ? `First ${tracks.length} of ${Number(r.total).toLocaleString()} songs` : `${tracks.length} songs`}</div>${mzButtons()}</div></div>
     ${trackList(tracks, true)}`;

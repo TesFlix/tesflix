@@ -3,7 +3,7 @@ import { $, esc, enc } from './util.js';
 import { openNews, openTour, releasesFor, tourFor } from './news.js';
 import { LEVEL_SAY, followerRows, goTo, levelChip, levelSaid, levelSeg, ringedInitial, rowLevel, rowSay } from './util.js';
 import { runDiagnostics, checkSpeed, checkLocation, setup as diagSetup } from './diagnostics.js';
-import { MAX_PINS, backdrop, chrome, dockApps, goFullscreen, isTesla, lastArt, pins, renderFs, togglePin } from './app.js';
+import { HELD, MAX_PINS, backdrop, chrome, dockApps, goFullscreen, isTesla, pins, renderFs, togglePin } from './app.js';
 import { GAME_QUALITY, SUB_LANGS, allSections, api, forgetHome, myBuild, pref, prefs, reloadSession, session, signedOutBy, sized, sourceName, sources, toast, undoable, view } from './core.js';
 import { BRAND, ICONS } from './icons.js';
 import { nameLogo } from './mark.js'; // (each imports the other: neither uses the other's until a page is drawn)
@@ -139,7 +139,7 @@ export async function showSettings(section = 'sources', arg) {
   }
   await allSections().catch(() => {});
   chrome(true, 'settings');
-  backdrop(lastArt);
+  backdrop(HELD);
   if (section === 'car') section = 'about'; // old link
   if (section === 'source' && (!sources().some(x => x.id === arg) || sources().find(x => x.id === arg).shared || (isFriend() && !['youtube', 'ytmusic', 'spotify', 'twitch', 'stremio'].includes(arg) && !sources().find(x => x.id === arg).live))) section = 'sources'; // (a friend opens what is their own: their sign-ins, and the Live TV they added)
   if (section === 'service' && !SERVICES.some(v => v.id === arg && ((v.signout && session[v.flag]) || (signedOutBy(v.id) && !(isFriend() && v.owner))))) section = 'sources'; // (a service signed in to, with a page here: Netflix, YouTube TV; or one that signed the person out, to sign in again or remove)
@@ -762,7 +762,7 @@ export function holdButton(btn, action) {
 export async function showGroups(sk) {
   await allSections().catch(() => {});
   chrome(true, 'settings');
-  backdrop(lastArt);
+  backdrop(HELD);
   const g = await api(`/api/src/${sk}/live/groups`);
   view.innerHTML = `<div class="settings"><nav class="set-nav glass" aria-label="Settings">${setNav('sources')}</nav>
     <div class="set-main fade-in"><a class="set-back" href="#/settings/source/${esc(sk)}">${BACK_SVG}${esc(sourceName(sk))}</a><h1>Channel groups</h1>

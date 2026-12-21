@@ -2,7 +2,7 @@
 // wait for a rig once a game is asked for on the Games page (the queue and, on the free
 // membership, its advertisements). The games themselves are on the Games page (games.js).
 import { $, autoGameLevel, esc, goTo, routeNow } from './util.js';
-import { backdrop, chrome, codeTiles, lastArt } from './app.js';
+import { HELD, backdrop, chrome, codeTiles } from './app.js';
 import { nameCard, endCard, onQuiet, quietNow, setQuiet, soundBtn } from './gamesound.js';
 import { GAME_QUALITY, allSections, api, pref, reloadSession, toast, view } from './core.js';
 import { PAD_SVG, glAccount, glRows, openGame } from './games.js';
@@ -13,7 +13,7 @@ let timer = null;
 export async function showGfn() {
   await allSections();
   chrome(false);
-  backdrop(lastArt);
+  backdrop(HELD);
   clearTimeout(timer);
   const opts = { close: '#/settings/sources' };
   setupPage(`<div class="sc-body sc-center">${waitLine('Checking GeForce NOW…')}</div>`, { ...opts, narrow: true });
@@ -81,7 +81,7 @@ addEventListener('message', (e) => { if (onAdMessage && e.data && e.data.tcAds =
 export async function showGfnPlay(id, name) {
   await allSections();
   chrome(false);
-  backdrop(lastArt);
+  backdrop(HELD);
   clearTimeout(timer);
   const at = routeNow(), opts = { close: '#/games' };
   const leave = () => { if (routeNow() === at) goTo('#/games', true); };

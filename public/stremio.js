@@ -3,7 +3,7 @@
 // first stream that can play here plays (lib/stremio.js).
 import { $, esc, enc } from './util.js';
 import { goTo, routeNow } from './util.js';
-import { backdrop, chrome, codeTiles, lastArt } from './app.js';
+import { HELD, backdrop, chrome, codeTiles } from './app.js';
 import { allSections, api, reloadSession, signedOutBy, toast, view } from './core.js';
 import { BRAND } from './icons.js';
 import { setupPage, waitLine } from './setup.js';
@@ -12,7 +12,7 @@ import { card, skeletonRows } from './cards.js';
 export async function showStremio() {
   await allSections();
   chrome(true, 'stremio');
-  backdrop(lastArt);
+  backdrop(HELD);
   const here = routeNow();
   view.innerHTML = `<div class="lib-head"><h1>Stremio</h1></div><div id="st-body">${skeletonRows(3)}</div>`;
   try {

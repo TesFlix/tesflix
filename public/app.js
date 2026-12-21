@@ -288,14 +288,26 @@ export function chrome(show, active) {
 }
 
 export let lastArt = pref.get('lastArt', null); // (kept on the car, so a page opened directly has it too)
-// The picture behind pages that have none of their own: the last one Home showed.
+// The last picture Home's billboard showed: the glow of a page with no picture of its own, opened with no page before it.
 export function rememberArt(url) { if (url !== lastArt) pref.set('lastArt', url); lastArt = url; }
+/** backdrop(HELD): the page has no picture of its own, so the glow stays as the page before left it (Settings opened
+ *  from a film keeps the film's, 2026-12-21). It used to go back to Home's first title, which tinted every such page. */
+export const HELD = Symbol('held');
+// The glow behind the page: a big blurred copy of a picture (style.css .backdrop); none for a falsy url. A new picture
+// fades in over the one showing once it has come, never a blank between them.
 export function backdrop(url) {
-  const b = $('backdrop');
-  if (!url) { b.hidden = true; b.removeAttribute('src'); return; }
+  const b = $('backdrop'), [x, y] = b.children;
+  if (url === HELD) { if (!b.hidden && b.dataset.src) return; url = lastArt; }
+  if (!url) { b.hidden = true; b.dataset.src = ''; x.classList.remove('on'); y.classList.remove('on'); return; }
   const src = url.startsWith('/') ? sized(url, 480, 270) : url; // our image proxy, or art straight from its store (Steam)
-  if (b.getAttribute('src') !== src) b.src = src;
+  if (b.dataset.src === src && !b.hidden) return;
+  b.dataset.src = src;
   b.hidden = false;
+  const old = x.classList.contains('on') ? x : y.classList.contains('on') ? y : null, img = old === x ? y : x;
+  const show = () => { if (b.dataset.src !== src) return; img.classList.add('on'); if (old && old.getAttribute('src') !== src) old.classList.remove('on'); };
+  if (old && old.getAttribute('src') === src) { img.classList.remove('on'); return; } // (back to the one still showing)
+  img.onload = show;
+  if (img.getAttribute('src') === src && img.complete) show(); else img.src = src;
 }
 
 export function message(title, text, buttons = '') {

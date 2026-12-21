@@ -8,7 +8,7 @@ import { goTo, routeNow } from './util.js';
 import { touchController } from './touchpad.js';
 import { hevcSupported, playGame } from './game.js';
 import { pcInput } from './pcinput.js';
-import { backdrop, chrome, lastArt, route } from './app.js';
+import { HELD, backdrop, chrome, route } from './app.js';
 import { GAME_QUALITY, PLAY_DARK, api, pref, session, smooth, toast, view } from './core.js';
 import { BRAND, ICONS } from './icons.js';
 import { SERVICES } from './services.js';
@@ -129,7 +129,7 @@ let shelfTurn = null;
 const SHELF_SECS = 5; // each source's turn (Home's billboard: the same)
 export async function showGames(focus) {
   chrome(true, 'games');
-  backdrop(lastArt);
+  backdrop(HELD);
   view.innerHTML = skeletonRows(1);
   const friend = session.role === 'friend'; // (a friend has cloud services only: PCs and consoles are the owner's)
   const none = { signedIn: false, games: [] };
@@ -242,7 +242,7 @@ export async function showGames(focus) {
     if (!logo && art && art.dataset.drawn) { art.className = `g-dev-art g-art ${art.dataset.drawn}`; art.replaceChildren(); delete art.dataset.art; }
   };
   const lead = pcs.map(featuredGame).find(Boolean) || pcs.flatMap(pc => pc.games).find(withArt);
-  backdrop(lead ? lead.art : lastArt);
+  backdrop(lead ? lead.art : HELD);
   // Pulled out to begin with: the source you played last (else the first). One found playing
   // is pulled out when its status comes in, unless you have picked one yourself by then.
   const devs = view.querySelector('.g-devs');
@@ -366,7 +366,7 @@ export async function showGameLib(pcId, focusKey) {
   const extras = pc.games.filter(g => !isGame(g));
   const games = orderGames(pc, pc.games.filter(isGame), by);
   const lead = featuredGame(pc) || games.find(withArt);
-  backdrop(lead ? lead.art : lastArt);
+  backdrop(lead ? lead.art : HELD);
   view.innerHTML = `<h1>Games on ${esc(pc.name)} <span class="count">${games.length}</span></h1>
     <div class="lib-tools"><div class="chips" role="radiogroup" aria-label="Sort">${[['recent', 'Recently played'], ['title', 'A–Z']].map(([v, l]) => `<button class="chip${by === v ? ' on' : ''}" role="radio" aria-checked="${by === v}" data-gsort="${v}">${l}</button>`).join('')}</div></div>
     <div class="vgrid g-grid fade-in" id="grid">${[...extras, ...games].map(g => gameCard(pc.id, g)).join('')}</div>

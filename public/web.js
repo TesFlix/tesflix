@@ -4,7 +4,7 @@
 // own page (a live picture of it, in a Chrome on the server) for anything they don't cover. A film that starts
 // is handed to the vehicle's own player.
 import { $, esc, goTo, isTesla, leaveOnClose as watchClose, routeNow } from './util.js';
-import { backdrop, chrome, lastArt } from './app.js';
+import { HELD, backdrop, chrome } from './app.js';
 import { api, dropHome, hooks, refreshing, reloadSession, signedOutBy, toast, view as page } from './core.js';
 import { closePlayer, current, netflixSync, openPlayer } from './playback.js';
 import { readyLine, setupPage, waitLine } from './setup.js';
@@ -44,7 +44,7 @@ export async function showWeb(id, onScreen) {
   svc = id;
   const name = s.name, sd = s.sd ? ` <span class="nf-sd">${SD_LINE}</span>` : ''; // (one line under the form with the new-device one)
   chrome(false);
-  backdrop(lastArt);
+  backdrop(HELD);
   closeWeb();
   setupPage(`<div class="sc-body sc-center">${waitLine(`Getting ${esc(name)} ready…`)}</div>`, { ...opts, narrow: true });
   let st;
@@ -203,7 +203,7 @@ async function ours(tab = tabNow, fresh = false, cat = '') {
   fresh = fresh || refreshing(); // (pulled down to refresh: public/pullrefresh.js)
   tabNow = tab; searchShown = ''; searchSeq++;
   chrome(true, svc);
-  backdrop(lastArt);
+  backdrop(HELD);
   const k = `${svc}|${tab}|${cat}`, had = !fresh && keptPages.get(k);
   if (had && Date.now() - had.at < 20 * 60e3) { render(had.data, tab, cat); watchLoop(() => back(() => ours(tab, false, cat))); return; }
   waiting(tab);

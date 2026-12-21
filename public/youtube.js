@@ -1,7 +1,7 @@
 // YouTube: Home, subscriptions, history, playlists and search, and signing in.
 import { $, esc, enc } from './util.js';
 import { goTo, routeNow } from './util.js';
-import { backdrop, chrome, codeTiles, lastArt } from './app.js';
+import { HELD, backdrop, chrome, codeTiles } from './app.js';
 import { allSections, api, prefs, reloadSession, toast, view } from './core.js';
 import { BRAND, ICONS } from './icons.js';
 import { card, liveCard, shortsGrid, shortsRow, skeletonVideos } from './cards.js';
@@ -36,7 +36,7 @@ const span = (s) => { const m = Math.round(s / 60), h = Math.floor(m / 60); retu
 export async function showYouTube(tab = 'home', arg) {
   await allSections();
   chrome(true, 'yt');
-  backdrop(lastArt);
+  backdrop(HELD);
   const st = await api('/api/yt/status');
   const chips = [['home', 'Home'], ['shorts', `<span class="shorts-ico" aria-hidden="true">${ICONS.shorts}</span>Shorts`], ['live', '<i class="yl-dot"></i>Live'], ['subs', 'Subscriptions'], ['library', 'Library'], ['history', 'History']]
     .map(([k, l]) => `<a class="chip${k === tab ? ' on' : ''}" href="#/yt/${k}">${l}</a>`).join('');
