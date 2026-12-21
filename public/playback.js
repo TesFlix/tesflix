@@ -493,6 +493,7 @@ export async function openPlayer(sk, id, here = false, opened = false) {
   player.addEventListener('ended', async () => {
     report('stopped');
     if (player === me && shortsOn && current && !current.mini) { stepShorts(1); return; } // (a Short never plays again by itself: on to the next)
+    if (player === me && current && current.sk === 'xfile' && !current.mini && current.nextEp && current.nextEp.web && current.ytAuto) { goNextEp(); return; } // (an X video from its own file: on through its row, the card having counted to its end: webNext)
     if (player === me && current && current.mini) {
       if (current.sk !== 'multi' && !adding()) { // (Up Next, then the playlist: on in the small player)
         goingOn = true;

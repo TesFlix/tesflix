@@ -271,7 +271,8 @@ const of = (rects, slot) => rects.find(r => r.slot === slot);
   // Every other call of the player: the view itself, or a title a service has already opened (asked before its open), or what played coming back.
   const calls = [];
   for (const f of files) src(f).split('\n').forEach((l, i) => { for (const m of l.matchAll(/openPlayer\(([^)]*)\)/g)) if (!/function openPlayer|import /.test(l)) calls.push({ f, line: i + 1, args: m[1] }); });
-  const fine = (c) => c.f === 'playback.js' || /^'multi'/.test(c.args) || /'film'/.test(c.args) || /, (false|true), true$/.test(c.args.trim()) || c.f === 'app.js';
+  // ('xfile': an X video from its own file, opened as a library's video is: openPlayer's own first step, takeTile, asks for it. public/web.js playFile)
+  const fine = (c) => c.f === 'playback.js' || /^'multi'/.test(c.args) || /'film'/.test(c.args) || /^'xfile'/.test(c.args) || /, (false|true), true$/.test(c.args.trim()) || c.f === 'app.js';
   check(calls.every(fine), `every call of openPlayer is one that has been asked about already: ${calls.filter(c => !fine(c)).map(c => `${c.f}:${c.line} ${c.args}`).join('; ') || 'yes'} (${calls.length} calls)`);
   // A link that plays something is taken before the page moves.
   const add = src('mvadd.js');

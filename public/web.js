@@ -113,7 +113,7 @@ function head(tab) {
   <span class="grow"></span>
   <button class="chip" type="button" data-w-own>${esc(name)}’s page</button>${whoButton(me, 'data-w-who')}</div>`;
 }
-const tile = (t) => `<a class="card${t.tall ? '' : ' wide'} nfh-card${svc === 'xcom' ? ' wv-post' : ''}" href="#/w/${esc(svc)}" data-w-play="${esc(t.id)}" aria-label="${esc(t.title)}">
+const tile = (t) => `<a class="card${t.tall ? '' : ' wide'} nfh-card${svc === 'xcom' ? ' wv-post' : ''}" href="#/w/${esc(svc)}" data-w-play="${esc(t.id)}"${t.file ? ' data-w-file="1"' : ''} aria-label="${esc(t.title)}">
   <div class="art">${t.art ? `<img loading="lazy" src="${esc(t.art)}" alt="">` : `<span class="noart">${esc(t.title)}</span>`}${t.at > 0 && t.len > 0 ? `<div class="prog"><i data-w="${Math.min(100, t.at / t.len * 100)}"></i></div>` : ''}</div>
   ${t.sub ? `<div class="t">${esc(t.title)}</div><div class="s">${esc(t.sub)}</div>` : t.title ? `<div class="s">${esc(t.title)}</div>` : ''}</a>`;
 function wire(root) {
@@ -125,7 +125,7 @@ function wire(root) {
     if (g) { e.preventDefault(); turn(g.closest('.wv-paged'), Number(g.dataset.wPg)); return; }
     if (!p && !t && !o && !c) return;
     e.preventDefault();
-    if (p) { goOnFrom(p); begin(p.dataset.wPlay, p.getAttribute('aria-label') || ''); }
+    if (p) { goOnFrom(p); if (p.dataset.wFile) playFile(p.dataset.wPlay); else begin(p.dataset.wPlay, p.getAttribute('aria-label') || ''); }
     else if (c) ours(tabNow, false, c.dataset.wCat);
     else if (t) ours(t.dataset.wTab);
     else live(false);
@@ -168,7 +168,7 @@ function heroHtml(list) {
 // the service's already read, else by searching the service (shown, and dropped if the page is left meanwhile).
 async function playHero(h) {
   if (!h) return;
-  if (h.id) return begin(h.id, h.title);
+  if (h.id) return h.file ? playFile(h.id) : begin(h.id, h.title);
   const want = h.title.toLowerCase(), same = (t) => String(t.title).toLowerCase() === want;
   for (const [k, { data }] of keptPages) {
     if (!k.startsWith(`${svc}|`)) continue;
@@ -292,7 +292,7 @@ function goOnFrom(el) {
   if (!GOES_ON.has(svc)) return;
   const row = el.closest('.row, .nfh-grid, .wv-paged') || el.parentElement;
   const tiles = [...row.querySelectorAll('[data-w-play]')], at = tiles.indexOf(el);
-  const item = (t) => ({ id: t.dataset.wPlay, title: t.getAttribute('aria-label') || '', art: (t.querySelector('img') || {}).src || '', sub: ((t.querySelector('.s') || {}).textContent || '').trim() });
+  const item = (t) => ({ id: t.dataset.wPlay, title: t.getAttribute('aria-label') || '', art: (t.querySelector('img') || {}).src || '', sub: ((t.querySelector('.s') || {}).textContent || '').trim(), file: !!t.dataset.wFile });
   goOn = { svc, list: tiles.slice(at + 1).map(item), seen: new Set([el.dataset.wPlay]), asked: false };
 }
 function goOnNow(s) {
@@ -308,7 +308,19 @@ function goOnNow(s) {
 function goOnTo(next) {
   if (!goOn) return;
   goOn.seen.add(next.id); goOn.asked = false;
-  begin(next.id, next.title, true, true);
+  if (next.file) playFile(next.id, true); else begin(next.id, next.title, true, true);
+}
+// An X video whose own file X listed (lib/xfiles.js): played straight from that file by the vehicle's player, as any
+// library's video is, not recorded off X's page. Up Next goes on through the row as before (the card in its last ten
+// seconds, then the next at its end: public/playback.js webNext, the ended handler).
+async function playFile(id, gone = false) {
+  const post = (/\/status\/(\d{5,25})\/video\/1$/.exec(String(id)) || [])[1];
+  if (!post) return begin(id, '', gone, gone);
+  const was = goOn;
+  await openPlayer('xfile', post, gone);
+  if (goOn !== was || !current || current.sk !== 'xfile' || current.id !== post) return;
+  const next = goOn ? goOn.list.find(x => !goOn.seen.has(x.id)) || null : null;
+  webNext(next ? { id: next.id, title: next.title, art: next.art, name: next.sub ? (next.sub.split(' · ').find(p => !/^\d+:\d{2}|^\d+[mhd]$/.test(p)) || '') : '', go: () => goOnTo(next) } : null, null);
 }
 /** A title picked elsewhere (a phone, Up Next, a following screen's "Play for everyone"): the service opens it, then the
  *  vehicle's player takes it (replacing a film playing here, as for any other source). */

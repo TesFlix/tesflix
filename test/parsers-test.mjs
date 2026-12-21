@@ -1453,7 +1453,11 @@ lines
     const vm = await import('node:vm');
     const user = (sn, name) => ({ user_results: { result: { core: { screen_name: sn, name } } } });
     const vid = (id, sn, name, text, w, h, ms) => ({ __typename: 'Tweet', rest_id: id, core: user(sn, name), legacy: { full_text: `${text} https://t.co/abc123`, created_at: 'Sun Dec 20 19:24:58 +0000 2026',
-      extended_entities: { media: [{ type: 'video', media_url_https: `https://pbs.twimg.com/amplify_video_thumb/${id}/img/a.jpg`, original_info: { width: w, height: h }, video_info: { duration_millis: ms } }] } } });
+      extended_entities: { media: [{ type: 'video', media_url_https: `https://pbs.twimg.com/amplify_video_thumb/${id}/img/a.jpg`, original_info: { width: w, height: h }, video_info: { duration_millis: ms, variants: [
+      { content_type: 'application/x-mpegURL', url: `https://video.twimg.com/amplify_video/${id}/pl/a.m3u8` },
+      { content_type: 'video/mp4', bitrate: 14000000, url: `https://video.twimg.com/amplify_video/${id}/vid/avc1/3840x2160/k.mp4` },
+      { content_type: 'video/mp4', bitrate: 2176000, url: `https://video.twimg.com/amplify_video/${id}/vid/avc1/1280x720/m.mp4` },
+      { content_type: 'video/mp4', bitrate: 10368000, url: `https://video.twimg.com/amplify_video/${id}/vid/avc1/1920x1080/h.mp4?tag=16` }] } }] } } });
     const entry = (eid, result) => ({ entryId: eid, content: { itemContent: { tweet_results: { result } } } });
     const answer = (entries) => ({ data: { home: { home_timeline_urt: { instructions: [{ entries }] } } } });
     const first = answer([
@@ -1479,6 +1483,22 @@ lines
     check(run1 && run1.posts.map(x => x.href).join() === '/alpha/status/111111/video/1,/echo/status/555555/video/1' && run1.posts[0].text === 'First clip' && run1.posts[0].secs === 65 && run1.posts[0].w === 1920 && run1.posts[1].name === 'Echo',
       'x: from X’s own answer, the posts with a video in order, a repost as the post itself, its link at the end and advertisements and words-only posts left out');
     check(run2 && run2.posts.length === 3 && run2.posts[2].href === '/fox/status/666666/video/1', 'x: its next page (asked with a cursor) adds to the tab’s, the same post not twice');
+    check(run1 && run1.posts[0].f === 'https://video.twimg.com/amplify_video/111111/vid/avc1/1920x1080/h.mp4?tag=16', 'x: each video’s own file kept from X’s answer, the sharpest of 1080 lines at most (not 4K, not its playlist)');
+    {
+      const xf = await import('../lib/xfiles.js');
+      const got = xh.homeOf({ live: [], videos: [{ href: '/alpha/status/111111/video/1', name: 'Alpha', text: 'First clip', art: 'https://pbs.twimg.com/a.jpg', f: run1.posts[0].f, secs: 65, w: 1920, h: 1080 },
+        { href: '/beta/status/222333/video/1', name: 'Beta', text: 'Read off the page', art: '', f: 'https://evil.example/x.mp4' }] });
+      const items = got.rows.flatMap(r => r.items);
+      check(items[0].file === true && !items[1].file && xf.get('111111') && xf.get('111111').secs === 65 && !xf.get('222333'), 'x: a video with its own X file is marked to play from it and kept for the player; an address not X’s is not');
+    }
+    // A live broadcast whose post names it only in its card, with no link in its words.
+    queue.push(answer([entry('tweet-8', { __typename: 'Tweet', rest_id: '888888', core: user('launches', 'Launches'), legacy: { full_text: 'Watch the launch https://t.co/zzz', entities: { urls: [] } },
+      card: { legacy: { binding_values: [{ key: 'broadcast_id', value: { string_value: '1LyxBqKnmZXJN', type: 'STRING' } }, { key: 'thumbnail_image_original', value: { image_value: { url: 'https://pbs.twimg.com/card_img/1/a.jpg' } } }] } } })]));
+    ctx.location.pathname = '/launches';
+    await ctx.window.fetch('https://x.com/i/api/graphql/AbC123/UserTweets', { body: '{}' });
+    await new Promise(r => setTimeout(r, 0));
+    const sx = ((ctx.__tfX.runs['p:/launches'] || {}).posts || [])[0];
+    check(sx && sx.k === 'l' && sx.href === '/i/broadcasts/1LyxBqKnmZXJN' && sx.name === 'Launches' && sx.art === 'https://pbs.twimg.com/card_img/1/a.jpg', 'x: a live broadcast named only in its post\u2019s card is a live one too, its card\u2019s picture its art');
   }
   {
     // Crunchyroll's pages, asked for from inside its page as its own app asks (lib/crunchyroll-home.js).
