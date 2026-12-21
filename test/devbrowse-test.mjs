@@ -110,6 +110,34 @@ ok(devbrowse.toUrl('example.com') === 'https://example.com/' && devbrowse.toUrl(
     && devbrowse.startOf('owner') === 'https://www.google.com/' && out.status === 401, '…kept with the page last on in the person’s own profile; Use Google puts it back and leaves the last page; signed out, refused');
 }
 
+{
+  // A service's sign-in for the person's Browser, read from its Chrome's own cookie file (lib/browser.js cookiesOf): made-up cookies,
+  // kept as Chrome keeps them on Linux (v10, the "peanuts" key, behind a hash of the host).
+  const crypto = await import('node:crypto');
+  const key = crypto.pbkdf2Sync('peanuts', 'saltysalt', 1, 16, 'sha1');
+  const seal = (host, v) => { const c = crypto.createCipheriv('aes-128-cbc', key, Buffer.alloc(16, ' ')); return Buffer.concat([Buffer.from('v10'), c.update(Buffer.concat([crypto.createHash('sha256').update(host).digest(), Buffer.from(v)])), c.final()]); };
+  const prof = path.join(browser.profileOf('owner', 'netflix'), 'chrome', 'Default');
+  fs.mkdirSync(prof, { recursive: true });
+  const { DatabaseSync } = await import('node:sqlite');
+  const db = new DatabaseSync(path.join(prof, 'Cookies'));
+  db.exec('CREATE TABLE cookies (host_key TEXT, name TEXT, value TEXT, encrypted_value BLOB, path TEXT, expires_utc INTEGER, is_secure INTEGER, is_httponly INTEGER, samesite INTEGER, priority INTEGER, top_frame_site_key TEXT, is_persistent INTEGER, has_expires INTEGER)');
+  const later = (Date.now() + 864e5 + 11644473600000) * 1000, gone = (Date.now() - 864e5 + 11644473600000) * 1000;
+  const put = db.prepare('INSERT INTO cookies VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)');
+  put.run('.netflix.com', 'NetflixId', '', seal('.netflix.com', 'made-up-1'), '/', later, 1, 1, 0, 1, '', 1, 1);
+  put.run('www.netflix.com', 'lang', 'en', Buffer.alloc(0), '/', later, 1, 0, 1, 1, '', 1, 1);
+  put.run('.netflix.com', 'old', '', seal('.netflix.com', 'x'), '/', gone, 1, 0, 0, 1, '', 1, 1);
+  put.run('.netflix.com', 'inside', '', seal('.netflix.com', 'x'), '/', later, 1, 0, 0, 1, 'https://other.example', 1, 1);
+  put.run('.elsewhere.example', 'theirs', '', seal('.elsewhere.example', 'x'), '/', later, 1, 0, 0, 1, '', 1, 1);
+  db.close();
+  const got = await browser.cookiesOf('owner', 'netflix', ['netflix.com', 'netflix.net']);
+  const byName = Object.fromEntries(got.map(c => [c.name, c]));
+  ok(got.length === 2 && byName.NetflixId.value === 'made-up-1' && byName.NetflixId.domain === '.netflix.com' && byName.NetflixId.httpOnly === true && byName.NetflixId.sameSite === 'None' && byName.NetflixId.expires > Date.now() / 1000
+    && byName.lang.value === 'en' && byName.lang.url === 'https://www.netflix.com/' && !('domain' in byName.lang) && byName.lang.sameSite === 'Lax',
+    `a service’s sign-in for Browser: its cookies read from its own file, their values opened as Chrome keeps them; one for its host alone kept so; run out, partitioned and other sites’ left (${got.map(c => c.name).join(',')})`);
+  ok(browser.plainOf('', Buffer.from('v11junk'), 'x') === null && browser.plainOf('plain', null, 'x') === 'plain' && (await browser.cookiesOf('owner', 'nobody', ['netflix.com'])).length === 0 && devbrowse.SHARE().some(x => x[0] === 'xcom'),
+    '…one it can’t open left out, a service with no profile gives nothing, and the web services are offered too');
+}
+
 // ---- The proxy ------------------------------------------------------------------------------------------------------
 // A stand-in for the name lookup: names that stand for home-network numbers, and this machine.
 const NAMES = { 'rebind.test': '192.168.1.10', 'loop.test': '127.0.0.1', 'ten.test': '10.1.2.3' };
