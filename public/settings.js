@@ -399,13 +399,21 @@ async function renderBrowserSet() {
   const shown = (u) => String(u || '').replace(/^https:\/\//, '').replace(/\/$/, '');
   box.innerHTML = `<p class="group-h">Start page</p>
     <div class="group"><form class="set-row br-start" id="br-form"><input class="field-s grow" id="br-start" type="text" inputmode="url" enterkeyhint="done" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Start page" value="${esc(shown(r.start))}"><button class="btn-s" type="submit">Save</button></form>
-      <div class="set-row"><span class="hint wrap grow">Where Browser opens fresh, and where its Home goes. Words typed in its address box are searched on Google.</span>${r.set ? '<button class="btn-s" type="button" id="br-google">Use Google</button>' : ''}</div></div>`;
+      <div class="set-row"><span class="hint wrap grow">Where Browser opens fresh, and where its Home goes. Words typed in its address box are searched on Google.</span>${r.set ? '<button class="btn-s" type="button" id="br-google">Use Google</button>' : ''}</div></div>
+    <p class="group-h">Favourites</p>
+    <div class="group" id="br-favs">${(r.favs || []).length ? r.favs.map(f => `<div class="set-row"><span class="grow"><span class="set-label">${esc(f.name)}</span><span class="hint">${esc(shown(f.url))}</span></span><button class="btn-s" type="button" data-br-rm="${esc(f.url)}">Remove</button></div>`).join('')
+      : '<div class="set-row"><span class="hint wrap">Pin a site with the star in Browser’s address box. Rename and order them in Browser, from its Favourites’ Edit.</span></div>'}</div>`;
   const save = async (start) => {
     try { await api('/api/dev/browse/start', { body: { start } }); toast(start ? 'Start page saved' : 'Start page is Google'); renderBrowserSet(); }
     catch (err) { toast(err.message); }
   };
   $('br-form').onsubmit = (e) => { e.preventDefault(); $('br-start').blur(); save($('br-start').value.trim()); };
   if ($('br-google')) $('br-google').onclick = () => save('');
+  $('br-favs').onclick = async (e) => {
+    const b = e.target.closest('[data-br-rm]');
+    if (!b) return;
+    try { await api('/api/dev/browse/favs/remove', { body: { url: b.dataset.brRm } }); toast('Favourite removed'); renderBrowserSet(); } catch (err) { toast(err.message); }
+  };
 }
 async function renderScores() {
   const box = $('sc-set');

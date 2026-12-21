@@ -19,6 +19,44 @@ html, body { margin: 0; height: 100%; background: #050506; color: var(--fg); ove
 #note p { margin: 0; max-width: 560px; padding: 14px 20px; border-radius: 18px; background: rgba(36,36,40,.86); border: 1px solid var(--glass-line); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); text-align: center; font-weight: 600; }
 #note button { pointer-events: auto; min-width: 140px; height: 52px; padding: 0 24px; border: 0; border-radius: 26px; background: var(--fg); color: #050506; font: 600 17px var(--font); }
 .note-row { display: flex; gap: 10px; }
+/* Favourites: the star at the address box's end pins the page showing; the panel under the box, as it is tapped, holds
+   them (public/dev-browse.js). Motion as the app's approved values: the star's bloom 200 ms and grow 380 ms, the panel
+   growing down out of the box, a new tile growing in; the way back the same reversed. */
+#addr { padding-right: 56px; }
+#bar #star { position: absolute; right: 5px; top: 5px; flex: none; width: 42px; height: 42px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--fg-2); display: grid; place-items: center; touch-action: manipulation; cursor: pointer; }
+#bar #star:disabled { opacity: 0; pointer-events: none; }
+#bar #star:active { transform: none; background: rgba(255,255,255,.1); }
+#bar #star svg { transition: color .2s; }
+#bar #star.on { color: #FFD60A; }
+#bar #star.on svg path { fill: currentColor; }
+#bar #star .bloom { position: absolute; inset: 6px; border-radius: 50%; background: #FFD60A; opacity: 0; pointer-events: none; }
+#bar #star.pop svg { animation: fv-pop 380ms cubic-bezier(.2,.9,.3,1.2); }
+#bar #star.pop .bloom { animation: fv-bloom 200ms ease-out; }
+@keyframes fv-pop { 0% { transform: scale(.55); } 60% { transform: scale(1.15); } 100% { transform: scale(1); } }
+@keyframes fv-bloom { 0% { opacity: .35; transform: scale(.4); } 100% { opacity: 0; transform: scale(1.5); } }
+#favs { position: fixed; top: 72px; left: 88px; right: 88px; z-index: 4; max-height: calc(100% - 96px); overflow: auto; padding: 18px; border-radius: 0 0 22px 22px; background: rgba(30,30,34,.92); border: 1px solid var(--glass-line); border-top: 0; -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px); box-shadow: 0 24px 60px rgba(0,0,0,.55); transform-origin: 50% 0; animation: fv-open 380ms cubic-bezier(.2,.8,.2,1); }
+#favs.closing { animation: fv-close 240ms ease forwards; }
+@keyframes fv-open { from { transform: scaleY(.6); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes fv-close { to { transform: scaleY(.6); opacity: 0; } }
+.fv-h { display: flex; align-items: center; justify-content: space-between; margin: 0 0 14px; font-size: 18px; }
+.fv-h button { height: 40px; padding: 0 16px; border-radius: 20px; border: 1px solid var(--glass-line); background: rgba(255,255,255,.1); color: var(--fg); font: 600 15px var(--font); touch-action: manipulation; }
+.fv-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 14px; }
+.fv-grid p { grid-column: 1 / -1; margin: 0; color: var(--fg-2); }
+.fv { position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 6px; border-radius: 18px; border: 0; background: none; color: var(--fg); font: 600 14px var(--font); touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+.fv:active { background: rgba(255,255,255,.08); }
+.fv .ic { width: 64px; height: 64px; border-radius: 16px; display: grid; place-items: center; overflow: hidden; background: #2c2c30; box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); font: 800 28px var(--font); color: #fff; }
+.fv .ic img { width: 100%; height: 100%; object-fit: contain; background: #fff; }
+.fv .nm { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fv input { width: 100%; height: 30px; box-sizing: border-box; border: 1px solid var(--glass-line); border-radius: 10px; background: rgba(0,0,0,.35); color: var(--fg); font: 600 14px var(--font); text-align: center; outline: none; }
+.fv.new { animation: fv-grow 380ms cubic-bezier(.2,.9,.3,1.2); }
+@keyframes fv-grow { from { transform: scale(.3); opacity: 0; } to { transform: none; opacity: 1; } }
+.fv .x { position: absolute; top: 2px; right: 14px; width: 30px; height: 30px; border-radius: 50%; background: #3a3a3e; border: 1px solid var(--glass-line); display: grid; place-items: center; transform: scale(0); transition: transform 200ms ease; }
+.editing .fv .x { transform: scale(1); }
+.editing .fv .ic { animation: fv-jig 1.2s ease-in-out infinite; }
+.fv.drag { opacity: .6; }
+@keyframes fv-jig { 0%, 100% { transform: rotate(-1.5deg); } 50% { transform: rotate(1.5deg); } }
+@media (max-width: 700px) { #favs { left: 8px; right: 8px; } }
+@media (prefers-reduced-motion: reduce) { #favs, #favs.closing, .fv.new, #bar #star.pop svg, #bar #star.pop .bloom, .editing .fv .ic { animation: none; } #favs.closing { opacity: 0; } }
 /* The bar's More: a small menu under it, the app's glass (Make this my start page, Clear cookies). */
 #menu { position: fixed; top: 76px; right: 82px; z-index: 5; width: min(340px, calc(100vw - 32px)); padding: 6px; border-radius: 18px; background: rgba(36,36,40,.92); border: 1px solid var(--glass-line); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); box-shadow: 0 20px 50px rgba(0,0,0,.55); }
 #menu button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 10px 14px; border: 0; border-radius: 12px; background: none; color: var(--fg); font: 600 17px var(--font); text-align: left; touch-action: manipulation; }

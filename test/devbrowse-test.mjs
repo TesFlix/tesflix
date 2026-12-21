@@ -138,6 +138,23 @@ ok(devbrowse.toUrl('example.com') === 'https://example.com/' && devbrowse.toUrl(
     '…one it can’t open left out, a service with no profile gives nothing, and the web services are offered too');
 }
 
+{
+  // Favourites (the address box's star): kept in the person's own profile, a short name each, only a picture as an icon.
+  const png = 'data:image/png;base64,iVBORw0KGgo=';
+  devbrowse.keep('owner', { favs: [{ url: 'https://espn.com/', name: 'ESPN', icon: png }, { url: 'https://espn.com/', name: 'Again' }, { url: 'file:///etc/passwd', name: 'x' },
+    { url: 'https://weather.gov/', name: 'A name far longer than twenty characters', icon: 'data:text/html;base64,PHNjcmlwdD4=' }, ...Array.from({ length: 40 }, (_, i) => ({ url: `https://s${i}.example/`, name: `S${i}` }))] });
+  const f = devbrowse.keptOf('owner').favs;
+  ok(f.length === devbrowse.MAX_FAVS && f[0].icon === png && f[1].url === 'https://weather.gov/' && f[1].name.length === 20 && f[1].icon === '' && !f.some(x => x.name === 'Again' || x.url.startsWith('file:')),
+    `favourites: each site once, web addresses only, a name of 20 characters at most, an icon only as a picture, ${devbrowse.MAX_FAVS} at most`);
+  ok(devbrowse.favName('Tesla Motors Club', 'Forums | Tesla Motors Club', 'https://teslamotorsclub.com/') === 'Tesla Motors Club' && devbrowse.favName('', 'ESPN - Serving Sports Fans', 'https://www.espn.com/') === 'ESPN'
+    && devbrowse.favName('', 'A very very very long page title without breaks', 'https://www.weather.gov/x') === 'Weather', '…named first by the site’s own name, else its title to its first “ - ”, else its address');
+  const listed = JSON.parse((await req('GET', '/api/dev/browse/start')).text).favs;
+  const after = JSON.parse((await req('POST', '/api/dev/browse/favs/remove', { url: 'https://espn.com/' })).text).favs;
+  ok(listed[0].name === 'ESPN' && !('icon' in listed[0]) && after.length === devbrowse.MAX_FAVS - 1 && after[0].url === 'https://weather.gov/' && (await req('POST', '/api/dev/browse/favs/remove', { url: 'x' }, { auth: false })).status === 401,
+    '…listed in Settings → Browser and removed there; signed out, refused');
+  devbrowse.keep('owner', { favs: [] });
+}
+
 // ---- The proxy ------------------------------------------------------------------------------------------------------
 // A stand-in for the name lookup: names that stand for home-network numbers, and this machine.
 const NAMES = { 'rebind.test': '192.168.1.10', 'loop.test': '127.0.0.1', 'ten.test': '10.1.2.3' };

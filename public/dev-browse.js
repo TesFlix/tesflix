@@ -75,6 +75,7 @@ function closeMenu() { menu.hidden = true; $('more').setAttribute('aria-expanded
 $('more').addEventListener('click', (e) => {
   e.stopPropagation();
   if (!menu.hidden) return closeMenu();
+  closeFavs();
   let host = ''; try { host = new URL(pageUrl).hostname.replace(/^www\./, ''); } catch {}
   $('make-start').disabled = !host; $('make-start-at').textContent = host || 'Open a page first';
   menu.hidden = false; $('more').setAttribute('aria-expanded', 'true');
@@ -106,7 +107,8 @@ function onText(data) {
   } else if (m.t === 'offer') rtcOffer(m.sdp).catch((err) => note(`WebRTC couldn’t start here (${err.message}).`, true));
   else if (m.t === 'rtc-failed') note(m.reason, true);
   else if (m.t === 'busy') { note(m.reason); via = 'ws'; $('via').textContent = 'Use WebRTC'; }
-  else if (m.t === 'url') { pageUrl = m.url || ''; if (document.activeElement !== addr) addr.value = m.url || ''; $('back').disabled = !m.back; $('fwd').disabled = !m.fwd; }
+  else if (m.t === 'url') { pageUrl = m.url || ''; starNow(); if (document.activeElement !== addr) addr.value = m.url || ''; $('back').disabled = !m.back; $('fwd').disabled = !m.fwd; }
+  else if (m.t === 'favs') setFavs(m.favs, m.added);
   else if (m.t === 'start-set') { let host = m.url; try { host = new URL(m.url).hostname.replace(/^www\./, ''); } catch {} note(`${host} is your start page`); setTimeout(() => note(''), 2500); }
   else if (m.t === 'focus') { if (m.on) showType(m); else hideType(); }
   else if (m.t === 'srv') st.srv = m;
@@ -371,8 +373,90 @@ typeBox.addEventListener('keydown', (e) => {
 $('back').addEventListener('click', () => send({ t: 'back' }));
 $('fwd').addEventListener('click', () => send({ t: 'forward' }));
 $('reload').addEventListener('click', () => send({ t: 'reload' }));
-addr.addEventListener('focus', () => addr.select());
-$('go').addEventListener('submit', (e) => { e.preventDefault(); if (addr.value.trim()) send({ t: 'go', q: addr.value }); addr.blur(); });
+addr.addEventListener('focus', () => { addr.select(); openFavs(); });
+// ---- Favourites ----------------------------------------------------------------------------------------------------------
+// The star pins the page showing (or unpins it); tapping the address box opens the panel of them under it: a tile opens
+// its site. Edit: a tile's ✕ removes it, its name is tapped to rename it (20 characters), and a tile held and moved
+// changes the order. Kept on the server, in the person's own Browser profile (lib/devbrowse.js).
+let favs = [], editing = false;
+const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const fvPanel = $('favs'), fvGrid = $('fv-grid');
+const isFav = () => !!pageUrl && favs.some(f => f.url === pageUrl);
+function starNow() {
+  const s = $('star'), on = isFav();
+  s.disabled = !pageUrl; s.classList.toggle('on', on); s.setAttribute('aria-pressed', String(on));
+  s.setAttribute('aria-label', on ? 'Remove from favourites' : 'Add to favourites');
+}
+function setFavs(list, added) { favs = Array.isArray(list) ? list : []; if (!favs.length) editing = false; starNow(); drawFavs(added); }
+const letter = (f) => esc((f.name || '?').trim()[0] || '?').toUpperCase();
+function drawFavs(added) {
+  if (fvPanel.hidden) return;
+  fvPanel.classList.toggle('editing', editing);
+  $('fv-edit').hidden = !favs.length; $('fv-edit').textContent = editing ? 'Done' : 'Edit';
+  fvGrid.innerHTML = favs.length ? favs.map(f => `<button class="fv${f.url === added ? ' new' : ''}" type="button" data-fu="${esc(f.url)}">
+    <span class="ic">${f.icon ? `<img src="${esc(f.icon)}" alt="">` : letter(f)}</span><span class="nm">${esc(f.name)}</span>
+    <span class="x" data-fx="${esc(f.url)}" aria-label="Remove ${esc(f.name)}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></span></button>`).join('')
+    : '<p>No favourites yet. Tap the star in the address box to pin the page you’re on.</p>';
+}
+function openFavs() { if (!fvPanel.hidden && !fvPanel.classList.contains('closing')) return; closeMenu(); fvPanel.classList.remove('closing'); fvPanel.hidden = false; drawFavs(); }
+function closeFavs() {
+  if (fvPanel.hidden || fvPanel.classList.contains('closing')) return;
+  editing = false;
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { fvPanel.hidden = true; return; }
+  fvPanel.classList.add('closing');
+  fvPanel.addEventListener('animationend', () => { if (fvPanel.classList.contains('closing')) { fvPanel.hidden = true; fvPanel.classList.remove('closing'); } }, { once: true });
+}
+$('star').addEventListener('pointerdown', (e) => e.preventDefault()); // (the address box keeps its place: the panel stays as it is)
+$('star').addEventListener('click', (e) => {
+  e.stopPropagation();
+  const s = $('star');
+  if (isFav()) { send({ t: 'fav-remove', url: pageUrl }); return; }
+  s.classList.remove('pop'); void s.offsetWidth; s.classList.add('pop');
+  s.classList.add('on'); send({ t: 'fav-add' });
+});
+$('fv-edit').addEventListener('click', () => { editing = !editing; drawFavs(); });
+fvGrid.addEventListener('click', (e) => {
+  if (dragged) return;
+  const x = e.target.closest('[data-fx]');
+  if (x) { send({ t: 'fav-remove', url: x.dataset.fx }); return; }
+  const t = e.target.closest('[data-fu]');
+  if (!t) return;
+  if (editing) { if (e.target.closest('.nm')) rename(t); return; }
+  send({ t: 'fav-go', url: t.dataset.fu }); addr.blur(); closeFavs();
+});
+function rename(tile) {
+  const f = favs.find(x => x.url === tile.dataset.fu), nm = tile.querySelector('.nm');
+  if (!f || !nm) return;
+  const box = document.createElement('input');
+  box.maxLength = 20; box.value = f.name; box.enterKeyHint = 'done'; box.setAttribute('aria-label', 'Name');
+  nm.replaceWith(box); box.focus(); box.select();
+  let done = false;
+  const save = () => { if (done) return; done = true; const v = box.value.trim(); if (v && v !== f.name) send({ t: 'fav-rename', url: f.url, name: v }); else drawFavs(); };
+  box.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); save(); } if (e.key === 'Escape') { done = true; drawFavs(); } });
+  box.addEventListener('blur', save);
+  box.addEventListener('click', (e) => e.stopPropagation());
+}
+// In Edit, a tile held and moved goes where it is let go; the new order is kept.
+let dragged = null, dragFrom = null;
+fvGrid.addEventListener('pointerdown', (e) => {
+  const t = editing && !e.target.closest('[data-fx], input, .nm') && e.target.closest('[data-fu]');
+  if (!t) return;
+  dragFrom = { t, x: e.clientX, y: e.clientY, id: e.pointerId };
+});
+window.addEventListener('pointermove', (e) => {
+  if (!dragFrom || e.pointerId !== dragFrom.id) return;
+  if (!dragged && Math.hypot(e.clientX - dragFrom.x, e.clientY - dragFrom.y) < 12) return;
+  dragged = dragFrom.t; dragged.classList.add('drag');
+  const over = document.elementFromPoint(e.clientX, e.clientY), to = over && over.closest('[data-fu]');
+  if (to && to !== dragged && to.parentElement === fvGrid) { const r = to.getBoundingClientRect(); fvGrid.insertBefore(dragged, e.clientX > r.left + r.width / 2 ? to.nextSibling : to); }
+});
+window.addEventListener('pointerup', () => {
+  if (dragged) { dragged.classList.remove('drag'); send({ t: 'fav-order', urls: [...fvGrid.querySelectorAll('[data-fu]')].map(t => t.dataset.fu) }); setTimeout(() => { dragged = null; }, 0); }
+  dragFrom = null;
+});
+// Tapped anywhere else, or the address gone to: the panel goes.
+document.addEventListener('pointerdown', (e) => { if (!fvPanel.hidden && !fvPanel.contains(e.target) && !$('go').contains(e.target)) closeFavs(); }, true);
+$('go').addEventListener('submit', (e) => { e.preventDefault(); if (addr.value.trim()) send({ t: 'go', q: addr.value }); addr.blur(); closeFavs(); });
 
 // ---- Figures: on screen every second, to the server every 5 s ---------------------------------------------------------------
 // Is the vehicle in Drive? A guess: a 2 px <video> of a still, quiet stream made here; the vehicle stops drawing <video>
