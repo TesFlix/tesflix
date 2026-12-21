@@ -2217,6 +2217,8 @@ async function takeRoom(req, res, fields) {
 
 // info.fallback: called instead of answering 502 when ffmpeg ends before any
 // video (Plex's transcoder refused: convert here instead). info.done: cleanup.
+// A video the vehicle stopped waiting for: recorded as a problem only once it had waited this long (s) for its first part.
+const STALL_S = 20;
 async function sendStream(req, res, args, info) {
   const entry = await takeRoom(req, res, { mode: info.mode || '', height: info.height || 0, kbps: limits(req).maxKbps || 0 }); // (the admin's Live view: which screen, how it is sent, its ffmpeg)
   if (!entry) { if (info.done) info.done(); return; }
@@ -2224,9 +2226,10 @@ async function sendStream(req, res, args, info) {
   try { ff = spawn(settings.ffmpeg, args, { stdio: ['ignore', 'pipe', 'pipe'] }); }
   catch (err) { entry.free(); throw err; } // (it never ran: its place among the videos playing is given back)
   let stderr = '';
-  let done = false;
+  let done = false, quit = ''; // (quit: ended by us before it finished, 'left' (the vehicle closed the request) or 'stopped' (another took its place))
+  const began = Date.now();
   const finish = () => { if (!done) { done = true; entry.free(); if (info.done) info.done(); } };
-  entry.stop = () => { try { ff.kill('SIGKILL'); } catch {} finish(); };
+  entry.stop = () => { quit = quit || 'stopped'; try { ff.kill('SIGKILL'); } catch {} finish(); };
   entry.pid = ff.pid;
   ff.stderr.on('data', d => { stderr = (stderr + d).slice(-4000); });
   ff.on('error', err => {
@@ -2262,6 +2265,17 @@ async function sendStream(req, res, args, info) {
     finish();
     const why = stderr.trim().split('\n').slice(-3).join(' | ');
     if (code && code !== 255 && !res.destroyed) console.error(`ffmpeg exited ${code}: ${noPaths(why)}`);
+    if (!started && quit) {
+      // Ended by the vehicle (or another video) before the first of it came: not the source failing. A wait long enough to
+      // be a stall is still recorded, saying so; a short one is nothing to record.
+      const s = Math.round((Date.now() - began) / 1000), timed = req.timed; req.timed = null;
+      if (s >= STALL_S) {
+        const said = `the vehicle gave up after ${s} s with no video`;
+        if (timed) timed.fail(new Error(said), { ref: log.ref(), detail: `${why} [tried: ${info.mode || '?'}; ${quit}]` });
+        else log.problem({ ref: log.ref(), svc: 'video', op: 'stream', error: said, detail: `${why} [tried: ${info.mode || '?'}; ${quit}]` });
+      }
+      return;
+    }
     if (!started) {
       const up = upstreamOf(why);
       if (info.stale && up.refused && !res.headersSent && !res.destroyed) {
@@ -2297,7 +2311,7 @@ async function sendStream(req, res, args, info) {
     }
     res.end();
   });
-  req.on('close', () => { if (!done) ff.kill('SIGKILL'); });
+  req.on('close', () => { if (!done) { quit = quit || 'left'; ff.kill('SIGKILL'); } });
 }
 
 // Stopping (an update, a restart): no new requests, end every stream (that tells Plex to
