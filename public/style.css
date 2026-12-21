@@ -2048,6 +2048,9 @@ body:has(#bar:not([hidden])) .toast { top: calc(max(18px, env(safe-area-inset-to
 /* The billboard: a rounded card under the page's head, nearly the window's height (the first row's name and the top of its cards still in view), as Netflix's own page has it. */
 .nfh-hero { position: relative; height: clamp(420px, calc(100vh - 330px), 900px); border-radius: 24px; overflow: hidden; background: var(--panel-2); margin-bottom: 30px; }
 .nfh-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 20%; }
+/* A picture taller than wide (a phone's video on X): drawn whole on the right, over a blur of itself, never stretched to fill. */
+.nfh-slide.tall .nfh-bg { filter: blur(40px) saturate(130%); transform: scale(1.15); opacity: .65; }
+.nfh-fig { position: absolute; top: 0; bottom: 0; right: 8%; height: 100%; width: auto; max-width: 44%; object-fit: contain; }
 .nfh-shade { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(0,0,0,.84) 0%, rgba(0,0,0,.5) 34%, rgba(0,0,0,0) 62%), linear-gradient(0deg, rgba(0,0,0,.5) 0%, rgba(0,0,0,0) 36%); }
 /* Lower left: the title, its line (the rating in it), the synopsis, Play and More info. */
 .nfh-in { position: absolute; left: 56px; bottom: 56px; width: min(760px, 46%); display: flex; flex-direction: column; align-items: flex-start; gap: 16px; }

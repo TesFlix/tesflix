@@ -6,7 +6,7 @@
 import { $, esc, goTo, isTesla, leaveOnClose as watchClose, routeNow } from './util.js';
 import { HELD, backdrop, chrome } from './app.js';
 import { api, dropHome, hooks, refreshing, reloadSession, signedOutBy, toast, view as page } from './core.js';
-import { closePlayer, current, netflixSync, openPlayer } from './playback.js';
+import { closePlayer, current, netflixSync, openPlayer, webNext } from './playback.js';
 import { readyLine, setupPage, waitLine } from './setup.js';
 import { attach } from './netflix-view.js';
 import { heroTurns } from './netflix-home.js';
@@ -125,7 +125,7 @@ function wire(root) {
     if (g) { e.preventDefault(); turn(g.closest('.wv-paged'), Number(g.dataset.wPg)); return; }
     if (!p && !t && !o && !c) return;
     e.preventDefault();
-    if (p) begin(p.dataset.wPlay, p.getAttribute('aria-label') || '');
+    if (p) { goOnFrom(p); begin(p.dataset.wPlay, p.getAttribute('aria-label') || ''); }
     else if (c) ours(tabNow, false, c.dataset.wCat);
     else if (t) ours(t.dataset.wTab);
     else live(false);
@@ -153,8 +153,8 @@ let heroNow = [], spinner = null;
 function heroHtml(list) {
   heroNow = Array.isArray(list) ? list.slice(0, 8) : [];
   if (!heroNow.length) return '';
-  return `<section class="nfh-hero">${heroNow.map((h, i) => `<div class="nfh-slide${i ? '' : ' on'}">
-    <img class="nfh-bg" src="${esc(h.art)}" alt="" decoding="async"${i ? ' loading="lazy"' : ''}>
+  return `<section class="nfh-hero">${heroNow.map((h, i) => `<div class="nfh-slide${i ? '' : ' on'}${h.tall ? ' tall' : ''}">
+    <img class="nfh-bg" src="${esc(h.art)}" alt="" decoding="async"${i ? ' loading="lazy"' : ''}>${h.tall ? `<img class="nfh-fig" src="${esc(h.art)}" alt="" decoding="async"${i ? ' loading="lazy"' : ''}>` : ''}
     <div class="nfh-shade" aria-hidden="true"></div>
     <div class="nfh-in">
       ${h.logo ? `<img class="nfh-logo" src="${esc(h.logo)}" alt="${esc(h.title)}">` : `<h2 class="nfh-name">${esc(h.title)}</h2>`}
@@ -276,10 +276,39 @@ function watchLoop(again) {
       if (here()) again();
       return;
     }
-    if (watching && !closed && Date.now() - asked > 2400) { asked = Date.now(); try { netflixSync(await api(`${base(svc)}/playing`)); } catch {} }
+    if (watching && !closed && Date.now() - asked > 2400) { asked = Date.now(); try { const s = await api(`${base(svc)}/playing`); netflixSync(s); goOnNow(s); } catch {} }
     timer = setTimeout(poll, 300);
   };
   timer = setTimeout(poll, 300);
+}
+// ---- On to the next video (X's): the list one was picked from, after it ----
+// Picked from a row of ours, the videos after it in that row are its Up Next, one by one as each ends (public/playback.js
+// webNext: the Autoplay switch, the card in the last ten seconds). As fewer than four are left, what X's viewer has lined
+// up after the one playing is added (GET .../more), so it goes on as X's own app does. Not for a title opened any other way.
+const GOES_ON = new Set(['xcom']);
+let goOn = null; // {svc, list: [{id, title, art, sub}], seen: Set of ids, asked}
+function goOnFrom(el) {
+  goOn = null;
+  if (!GOES_ON.has(svc)) return;
+  const row = el.closest('.row, .nfh-grid, .wv-paged') || el.parentElement;
+  const tiles = [...row.querySelectorAll('[data-w-play]')], at = tiles.indexOf(el);
+  const item = (t) => ({ id: t.dataset.wPlay, title: t.getAttribute('aria-label') || '', art: (t.querySelector('img') || {}).src || '', sub: ((t.querySelector('.s') || {}).textContent || '').trim() });
+  goOn = { svc, list: tiles.slice(at + 1).map(item), seen: new Set([el.dataset.wPlay]), asked: false };
+}
+function goOnNow(s) {
+  if (!goOn || goOn.svc !== svc || !current || current.sk !== svc) return;
+  const next = goOn.list.find(x => !goOn.seen.has(x.id)) || null;
+  if (goOn.list.filter(x => !goOn.seen.has(x.id)).length < 4 && !goOn.asked) {
+    goOn.asked = true;
+    const was = goOn;
+    api(`${base(svc)}/more`).then(r => { if (goOn !== was) return; const have = new Set(was.list.map(x => x.id)); was.list.push(...((r && r.items) || []).filter(x => x && x.id && !have.has(x.id) && !was.seen.has(x.id))); }).catch(() => {});
+  }
+  webNext(next ? { id: next.id, title: next.title, art: next.art, name: next.sub ? (next.sub.split(' · ').find(p => !/^\d+:\d{2}|^\d+[mhd]$/.test(p)) || '') : '', go: () => goOnTo(next) } : null, s);
+}
+function goOnTo(next) {
+  if (!goOn) return;
+  goOn.seen.add(next.id); goOn.asked = false;
+  begin(next.id, next.title, true, true);
 }
 /** A title picked elsewhere (a phone, Up Next, a following screen's "Play for everyone"): the service opens it, then the
  *  vehicle's player takes it (replacing a film playing here, as for any other source). */

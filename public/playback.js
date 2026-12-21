@@ -728,7 +728,8 @@ const wantNextEp = () => !!(current && current.nextEp && (current.nextEp.yt ? !!
 function goNextEp() {
   const ep = current && current.nextEp;
   hideNextCard();
-  if (ep && ep.yt) openPick(ep);
+  if (ep && ep.web) ep.go();
+  else if (ep && ep.yt) openPick(ep);
   else if (ep) goTo(`#/play/${current.sk}/${enc(ep.id)}`);
 }
 
@@ -767,6 +768,7 @@ function askPick(id) {
 // Each moment of a YouTube video on its own: is it a Short after all (its picture, once drawn), and is it time for the card?
 function autoTick() {
   const c = current;
+  if (c && player && !c.live && c.nextEp && c.nextEp.web) { webTick(c); return; }
   if (!c || !player || c.sk !== 'youtube' || c.live) return;
   const d = player.duration, wh = /^(\d+)×(\d+)$/.exec((player.stats && player.stats.size) || ''); // (this video's own picture, as its decoder was set up)
   if (!c.short && !c.shaped && wh) {
@@ -778,6 +780,30 @@ function autoTick() {
   if (!due) { if (nextCard && nextCard.yt && player.state !== 'ended') hideNextCard(); return; }
   if (!nextCard) { showNextCard(); nextCard.yt = true; nextCard.left = left; }
   if (nextCard.yt && $('un-play')) $('un-play').textContent = `Play in ${Math.min(NEXT_IN, Math.max(1, Math.ceil(left)))}`;
+}
+// ---- Going on, for a service played in the server's Chrome (public/web.js: X's videos) ----
+// The next video of the list one was opened from, as YouTube's Autoplay goes on: under the same switch, the card in the
+// last ten seconds counting to the end, and on to it as the service's page says the video has ended. `ep`: {id, title,
+// art, sub, go()}, or null for none; `s`: the service's page as last looked at (its /playing).
+export function webNext(ep, s) {
+  const c = current;
+  if (!c || !player || c.live) return;
+  c.goesOn = true;
+  if (c.ytAuto == null) {
+    c.ytAuto = autoKnown != null ? autoKnown : true;
+    if (autoKnown == null) api('/api/yt/autoplay').then(r => { autoKnown = r.on !== false; if (current === c) { c.ytAuto = autoKnown; renderAuto(); } }).catch(() => {});
+    renderAuto();
+  }
+  c.nextEp = ep ? { ...ep, web: true } : null;
+  if (!c.nextEp && nextCard && nextCard.web) hideNextCard();
+  if (ep && s && s.ended && c.ytAuto && !c.wentOn) { c.wentOn = true; goNextEp(); }
+}
+function webTick(c) {
+  const d = player.duration, left = d - player.currentTime;
+  const due = !!(c.ytAuto && !c.nextDismissed && !carQueue.length && d > 0 && left <= NEXT_IN + 0.25);
+  if (!due) { if (nextCard && nextCard.web) hideNextCard(); return; }
+  if (!nextCard) { showNextCard(); nextCard.web = true; }
+  if (nextCard.web && $('un-play')) $('un-play').textContent = `Play in ${Math.min(NEXT_IN, Math.max(1, Math.ceil(left)))}`;
 }
 /** The video YouTube would play next, while one plays on its own. */
 export const ytPick = () => (current && current.sk === 'youtube' && current.nextEp && current.nextEp.yt && !current.live && !inList() ? current.nextEp : null);
@@ -793,7 +819,7 @@ function renderAuto() {
   const b = $('p-auto');
   if (!b) return;
   const on = !!(current && current.ytAuto);
-  b.hidden = !current || current.sk !== 'youtube' || !!current.live || inList() || current.ytAuto == null;
+  b.hidden = !current || !(current.sk === 'youtube' || current.goesOn) || !!current.live || inList() || current.ytAuto == null;
   b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
   b.setAttribute('aria-label', on ? 'Autoplay is on' : 'Autoplay is off');
 }
@@ -803,7 +829,7 @@ function setAuto(on) {
   api('/api/yt/autoplay', { body: { on } }).catch(() => {});
   toast(on ? 'Autoplay is on' : 'Autoplay is off');
   renderAuto();
-  if (!on && nextCard && nextCard.yt) hideNextCard(); // (on: the card comes with the last ten seconds, autoTick)
+  if (!on && nextCard && (nextCard.yt || nextCard.web)) hideNextCard(); // (on: the card comes with the last ten seconds, autoTick)
 }
 let nextCard = null; // {timer, left}: `left` is null until the episode has ended, then the seconds still to count
 const NEXT_IN = 10; // seconds counted once an episode has ended, before the next one starts
@@ -818,9 +844,9 @@ function showNextCard() {
   if (nextCard) return;
   const ep = current.nextEp;
   const box = $('p-upnext');
-  const pic = ep.yt ? ep.art || ep.thumb : ep.thumb;
+  const pic = ep.yt || ep.web ? ep.art || ep.thumb : ep.thumb;
   box.innerHTML = `${pic ? `<img src="${esc(sized(pic, 320, 180))}" alt="">` : ''}
-    <div class="un-body"><span class="un-h" id="un-h">${esc(['Up Next', ep.yt && ep.channel].filter(Boolean).join(' · '))}</span><b>${esc([epCode(ep), ep.title].filter(Boolean).join(' · '))}</b>
+    <div class="un-body"><span class="un-h" id="un-h">${esc(['Up Next', ep.yt && ep.channel, ep.web && ep.name].filter(Boolean).join(' · '))}</span><b>${esc([epCode(ep), ep.title].filter(Boolean).join(' · '))}</b>
     <div class="un-btns"><button class="btn" type="button" id="un-play">Play now</button><button class="btn ghost" type="button" id="un-cancel">Cancel</button></div></div>`;
   box.hidden = false;
   nextCard = { timer: 0, left: null };

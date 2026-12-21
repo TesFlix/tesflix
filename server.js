@@ -1674,6 +1674,7 @@ app.get('/api/web/:svc/playing', wrap(async (req, res) => res.json(await webOf(r
 app.post('/api/web/:svc/control', wrap(async (req, res) => { const s = webOf(req); await s.playPause(!!(req.body || {}).play); res.json(await s.playing()); }));
 app.get('/api/web/:svc/home', wrap(async (req, res) => res.json(await webOf(req).home(str(req.query.tab || 'home', 20), req.query.fresh === '1', str(req.query.cat || '', 40)))));
 app.get('/api/web/:svc/search', wrap(async (req, res) => res.json(await webOf(req).search(str(req.query.q || '', 80)))));
+app.get('/api/web/:svc/more', wrap(async (req, res) => res.json(await webOf(req).more())));
 app.post('/api/web/:svc/open', wrap(async (req, res) => res.json(await webOf(req).open(str((req.body || {}).id || '', 400)))));
 app.post('/api/web/:svc/seek', wrap(async (req, res) => res.json(await webOf(req).seek((req.body || {}).t))));
 app.get('/api/web/:svc/subs', wrap(async (req, res) => res.json(await webOf(req).subs(req.query.fresh === '1'))));
@@ -1726,6 +1727,7 @@ app.get('/api/yt/next/:id', wrap(async (req, res) => {
   const skip = String(req.query.skip || '').split(',').filter(Boolean);
   res.json({ on: youtube.autoplayOn(), next: await youtube.nextAfter(String(req.params.id), skip, req.query.short === '1') });
 }));
+app.get('/api/yt/autoplay', (req, res) => res.json({ on: youtube.autoplayOn() })); // (the person's Autoplay, which X's videos go on by too: public/playback.js webNext)
 app.post('/api/yt/autoplay', (req, res) => { youtube.setAutoplay((req.body || {}).on !== false); res.json({ ok: true, on: youtube.autoplayOn() }); });
 // More like this: the videos YouTube suggests beside one, page after page (public/morelike.js).
 app.get('/api/yt/related/:id', wrap(async (req, res) => res.json(await youtube.related(String(req.params.id), String(req.query.page || '')))));

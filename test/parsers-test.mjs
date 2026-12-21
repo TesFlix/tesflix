@@ -1440,10 +1440,45 @@ lines
     check(r && r.rows.map(x => x.title).join() === 'Live,Videos' && r.rows[1].items.length === 2, 'x: a Live row and a Videos row; the same post once, a link elsewhere dropped');
     check(r.rows[1].items[0].sub === '1:06 · Some One · 3h' && r.rows[0].items[0].sub === 'Launch channel · live now', 'x: a video says its length, who posted it and how long ago; a broadcast that it is live');
     check(r.rows[1].items[1].art === '' && r.rows[1].items[1].title === 'Other’s video' && r.rows[1].items[1].sub === 'Other', 'x: a picture from elsewhere, a length and a time that aren’t ones, left out; a post with no words named by who posted it');
-    check(r.hero.length === 1 && r.hero[0].id === '/i/broadcasts/1AbCdEfGhIj', 'x: the billboard is the first live broadcast with a picture');
+    check(r.hero.length === 2 && r.hero[0].id === '/i/broadcasts/1AbCdEfGhIj' && r.hero[1].id === '/someone/status/1234567890/video/1', 'x: the billboard is its live broadcasts with a picture, then its videos with one');
+    const v = (n, w, h) => ({ href: `/p${n}/status/${1000000 + n}/video/1`, name: `P${n}`, text: `Clip ${n}`, art, w, h });
+    const shaped = xh.homeOf({ videos: [v(1, 720, 1280), v(2, 1920, 1080), v(3, 800, 450), v(4, 1080, 1080)] });
+    const tallOnly = xh.homeOf({ videos: [v(5, 720, 1280), v(6, 1080, 1350)] });
+    check(shaped.hero.map(h => h.title).join() === 'P2' && !shaped.hero[0].tall && tallOnly.hero.length === 1 && tallOnly.hero[0].title === 'P5' && tallOnly.hero[0].tall === true,
+      'x: only a wide picture big enough leads the billboard; with none, the first video’s, said to be tall (drawn whole, not stretched)');
     check(xh.homeOf('not json') === null && xh.homeOf({}).rows.length === 0, 'x: an answer that isn’t one gives nothing');
-    let sound = true; try { new Function('return ' + xh.READ_JS); } catch { sound = false; }
+    let sound = true; for (const js of [xh.READ_JS, xh.TAP_JS, xh.ARRIVED_JS, xh.MORE_JS]) { try { new Function('return ' + js); } catch { sound = false; } }
     check(sound, 'x: what it runs inside X’s page is sound JavaScript');
+    // X's own answers, as its page receives them (TAP_JS): the posts with a video kept, a repost as the post itself, an advertisement left out.
+    const vm = await import('node:vm');
+    const user = (sn, name) => ({ user_results: { result: { core: { screen_name: sn, name } } } });
+    const vid = (id, sn, name, text, w, h, ms) => ({ __typename: 'Tweet', rest_id: id, core: user(sn, name), legacy: { full_text: `${text} https://t.co/abc123`, created_at: 'Sun Dec 20 19:24:58 +0000 2026',
+      extended_entities: { media: [{ type: 'video', media_url_https: `https://pbs.twimg.com/amplify_video_thumb/${id}/img/a.jpg`, original_info: { width: w, height: h }, video_info: { duration_millis: ms } }] } } });
+    const entry = (eid, result) => ({ entryId: eid, content: { itemContent: { tweet_results: { result } } } });
+    const answer = (entries) => ({ data: { home: { home_timeline_urt: { instructions: [{ entries }] } } } });
+    const first = answer([
+      entry('tweet-1', vid('111111', 'alpha', 'Alpha', 'First clip', 1920, 1080, 65000)),
+      entry('promoted-tweet-2-abc', vid('222222', 'brand', 'Brand', 'Buy this', 1280, 720, 15000)),
+      entry('tweet-3', { __typename: 'Tweet', rest_id: '333333', core: user('gamma', 'Gamma'), legacy: { full_text: 'Words only' } }),
+      entry('tweet-4', { __typename: 'TweetWithVisibilityResults', tweet: { __typename: 'Tweet', rest_id: '444444', core: user('delta', 'Delta'), legacy: { full_text: 'RT', retweeted_status_result: { result: vid('555555', 'echo', 'Echo', 'Reposted clip', 720, 1280, 9000) } } } }),
+    ]);
+    const next = answer([entry('tweet-6', vid('666666', 'fox', 'Fox', 'Later clip', 1280, 720, 30000)), entry('tweet-7', vid('111111', 'alpha', 'Alpha', 'First clip', 1920, 1080, 65000))]);
+    const queue = [first, next];
+    const ctx = { location: { pathname: '/home', search: '' }, document: { addEventListener() {} }, setTimeout, Promise, JSON, Date, Math, String, Set, Array, Object, decodeURIComponent,
+      fetch: async () => { const j = queue.shift(); return { clone: () => ({ json: async () => j }) }; } };
+    ctx.window = ctx;
+    ctx.XMLHttpRequest = function () {}; ctx.XMLHttpRequest.prototype = { open() {}, send() {}, addEventListener() {} };
+    vm.createContext(ctx);
+    vm.runInContext(xh.TAP_JS, ctx);
+    await ctx.window.fetch('https://x.com/i/api/graphql/AbC123/HomeTimeline', { body: '{"variables":{"count":20}}' });
+    await new Promise(r => setTimeout(r, 0));
+    const run1 = JSON.parse(JSON.stringify(ctx.__tfX.runs['home:0'] || null)); // (as it was: the next page adds to the same list)
+    await ctx.window.fetch('https://x.com/i/api/graphql/AbC123/HomeTimeline', { body: '{"variables":{"count":20,"cursor":"DAABCgAB"}}' });
+    await new Promise(r => setTimeout(r, 0));
+    const run2 = ctx.__tfX.runs['home:0'];
+    check(run1 && run1.posts.map(x => x.href).join() === '/alpha/status/111111/video/1,/echo/status/555555/video/1' && run1.posts[0].text === 'First clip' && run1.posts[0].secs === 65 && run1.posts[0].w === 1920 && run1.posts[1].name === 'Echo',
+      'x: from X’s own answer, the posts with a video in order, a repost as the post itself, its link at the end and advertisements and words-only posts left out');
+    check(run2 && run2.posts.length === 3 && run2.posts[2].href === '/fox/status/666666/video/1', 'x: its next page (asked with a cursor) adds to the tab’s, the same post not twice');
   }
   {
     // Crunchyroll's pages, asked for from inside its page as its own app asks (lib/crunchyroll-home.js).
