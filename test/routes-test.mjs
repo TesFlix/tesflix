@@ -227,7 +227,7 @@ ok((await req('POST', '/api/tips/seen', { tip: 'other', names: [] })).status ===
     ...svc('/api/prime', ['signin', 'status', 'home', 'more', 'row', 'guide', 'search', 'subs'], ['signin', 'signout', 'open', 'seek', 'control', 'subs']),
     ...svc('/api/appletv', ['status', 'check', 'home', 'row', 'room', 'search', 'subs'], ['signin', 'pair', 'signout', 'open', 'leave', 'seek', 'control', 'subs']),
     ...svc('/api/netflix', ['status', 'playing', 'home', 'more', 'search', 'title/:id', 'subs'], ['pair', 'control', 'profile', 'open', 'seek', 'subs', 'leave', 'close', 'signout']),
-    ...svc('/api/web/:svc', ['status', 'playing', 'home', 'search', 'more', 'subs', 'profiles/pic/:n'], ['to-signin', 'pair', 'control', 'open', 'seek', 'subs', 'leave', 'close', 'signout', 'profiles', 'profiles/pick', 'profiles/pin', 'profiles/cancel']), // (profiles: their own sheet, public/svcwho.js)
+    ...svc('/api/web/:svc', ['status', 'playing', 'home', 'search', 'more', 'subs', 'profiles/pic/:n'], ['to-signin', 'pair', 'control', 'open', 'act', 'seek', 'subs', 'leave', 'close', 'signout', 'profiles', 'profiles/pick', 'profiles/pin', 'profiles/cancel']), // (profiles: their own sheet, public/svcwho.js)
     ...svc('/api/spotify', ['ready', 'liked/:id'], ['pair', 'liked', 'speed', 'seek', 'picture', 'release', 'signout']),
     ...svc('/api/gfn', ['status', 'signin', 'games', 'session'], ['signin', 'signout', 'session', 'ad']), 'DELETE /api/gfn/session',
     ...svc('/api/xbox', ['status', 'signin', 'games', 'consoles', 'consoles/:id/status'], ['signin', 'consoles/:id/wake', 'signout']),

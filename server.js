@@ -1675,6 +1675,7 @@ app.post('/api/web/:svc/control', wrap(async (req, res) => { const s = webOf(req
 app.get('/api/web/:svc/home', wrap(async (req, res) => res.json(await webOf(req).home(str(req.query.tab || 'home', 20), req.query.fresh === '1', str(req.query.cat || '', 40)))));
 app.get('/api/web/:svc/search', wrap(async (req, res) => res.json(await webOf(req).search(str(req.query.q || '', 80)))));
 app.get('/api/web/:svc/more', wrap(async (req, res) => res.json(await webOf(req).more())));
+app.post('/api/web/:svc/act', wrap(async (req, res) => { const b = req.body || {}; res.json(await webOf(req).act(str(b.post, 25), str(b.sn, 15), str(b.what, 10))); })); // (X's Like, Repost, Bookmark and Follow, as the person: public/playback.js)
 app.post('/api/web/:svc/open', wrap(async (req, res) => res.json(await webOf(req).open(str((req.body || {}).id || '', 400)))));
 app.post('/api/web/:svc/seek', wrap(async (req, res) => res.json(await webOf(req).seek((req.body || {}).t))));
 app.get('/api/web/:svc/subs', wrap(async (req, res) => res.json(await webOf(req).subs(req.query.fresh === '1'))));

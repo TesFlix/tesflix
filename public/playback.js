@@ -414,7 +414,7 @@ export async function openPlayer(sk, id, here = false, opened = false) {
   // A following screen, allowed to choose: for everyone (the main screen plays it and this screen follows), or just here.
   // A channel switch (channelStep) is not asked: it plays here, where the channel before it was playing. Nor is a title a
   // service has opened here already (`opened`, Netflix's 'film'): it was asked before that.
-  const stepped = (!!stepTo && stepTo.sk === sk && stepTo.id === String(id) && Date.now() - stepTo.at < 120e3) || (sk === 'youtube' && inShorts(String(id)) && shortsRun().stepped); // (a Short gone on to: where the one before it played)
+  const stepped = (!!stepTo && stepTo.sk === sk && stepTo.id === String(id) && Date.now() - stepTo.at < 120e3) || ((sk === 'youtube' || sk === 'xfile') && inShorts(String(id), sk) && shortsRun().stepped); // (a Short gone on to: where the one before it played)
   if (stepped) stepTo = null;
   const multi = sk === 'multi'; // (a multi-view, public/multiview.js: plays on this screen, the one that started it)
   const small = openSmall; openSmall = false; // (straight into the small player: openViewSmall, openListed)
@@ -462,7 +462,7 @@ export async function openPlayer(sk, id, here = false, opened = false) {
   player = multi ? new MultiPlayer($('screen'), streamUrl) : new Player($('screen'), streamUrl, { liveSeek: sk === 'spotify' ? spotifySeek : inBrowser(sk) ? netflixSeek : null });
   const me = player;
   $('player').classList.toggle('multi', multi); // (its tiles' controls only: style.css #player.multi)
-  renderShorts(sk === 'youtube' && !multi && !small && inShorts(String(id)));
+  renderShorts((sk === 'youtube' || sk === 'xfile') && !multi && !small && inShorts(String(id), sk), sk);
   if (small) { current.pipWanted = true; current.mini = true; if (multi) current.live = true; renderVmini(); }
   nfAt = null; nfWas = null; nfOff = 0; nfSaw = null; nfLine = ''; nfStill = 0; webShift = 0; webDiffs = []; showAd(null);
   // The car's play/pause button works on a video too.
@@ -492,8 +492,10 @@ export async function openPlayer(sk, id, here = false, opened = false) {
   player.addEventListener('info', () => { renderTime(); renderLive(); });
   player.addEventListener('ended', async () => {
     report('stopped');
-    if (player === me && shortsOn && current && !current.mini) { stepShorts(1); return; } // (a Short never plays again by itself: on to the next)
-    if (player === me && current && current.sk === 'xfile' && !current.mini && current.nextEp && current.nextEp.web && current.ytAuto) { goNextEp(); return; } // (an X video from its own file: on through its row, the card having counted to its end: webNext)
+    if (player === me && shortsOn && current && !current.mini) { // (a Short never plays again by itself: on to the next. An X video: as its switch says, on or again, as X's app)
+      if (current.sk === 'xfile' && !xNext()) { player.seek(0); player.play(); return; }
+      stepShorts(1); return;
+    }
     if (player === me && current && current.mini) {
       if (current.sk !== 'multi' && !adding()) { // (Up Next, then the playlist: on in the small player)
         goingOn = true;
@@ -559,6 +561,7 @@ export async function openPlayer(sk, id, here = false, opened = false) {
       $('p-sub').textContent = markSays(sk, sourceName(sk)) ? current.about : current.subtitle;
     }
     // What's playing, for wherever the car or the browser shows it (as music does: music.js).
+    if (shortsOn && sk === 'xfile') renderX(meta); // (its counts and who posted it, as they came: renderX)
     current.card = [{ title: meta.title || '', artist: current.subtitle || $('p-sub').textContent }, (!meta.live && meta.poster) || meta.art || meta.thumb, meta.art || meta.thumb];
     cardMeta(...current.card);
     if (chosen) sayChosen(meta.title || 'something'); // ("iPad chose Sintel", with Undo) // (the vehicle's own Now Playing card, util.js: a film's poster, an episode's show's, cut to a square by the server: lib/cardart.js. A wide picture lost its sides on the card and left its people tiny, 2026-12-16; it is shown only where there is no poster)
@@ -907,10 +910,11 @@ function stopNextCount(e) {
 // mouse wheel and the steering wheel's next and previous move on too; at its end the next starts (never again by itself).
 let shortsOn = false, psTap = 0;
 const psThumb = (v) => (v && (v.thumb || `/api/src/youtube/img?id=${enc(v.id)}&t=short`)) || '';
-function renderShorts(on) {
+function renderShorts(on, sk = 'youtube') {
   shortsOn = !!on;
   const pl = $('player');
   pl.classList.toggle('shorts', shortsOn);
+  pl.classList.toggle('ps-x', shortsOn && sk === 'xfile');
   pl.classList.remove('ps-anim', 'ps-drag');
   pl.style.setProperty('--sy', '0px'); pl.style.setProperty('--sp', '0%');
   $('p-shorts').hidden = !shortsOn;
@@ -922,12 +926,62 @@ function renderShorts(on) {
   $('ps-cap').innerHTML = `${v.channel ? `<b>${esc(v.channel)}</b>` : ''}${v.title ? `<span>${esc(v.title)}</span>` : ''}`;
   $('ps-up').disabled = !prev;
   renderRated();
+  psShape(sk === 'xfile' && v.w && v.h ? v.w / v.h : 9 / 16);
+  if (sk === 'xfile') { xNow = null; renderX(null); renderXNext(); }
   $('ps-paused').hidden = true;
 }
 function renderRated() {
   const v = shortAt(0);
   for (const [b, r] of [[$('ps-like'), 'like'], [$('ps-dis'), 'dislike']]) { const on = !!v && v.rated === r; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
 }
+// The frame takes the video's own shape (an X video may be wide), as large as fits beside its buttons: --sw, --sh in px.
+let psAr = 9 / 16;
+function psShape(ar) {
+  psAr = ar > 0.2 && ar < 5 ? ar : 9 / 16;
+  const pl = $('player'), W = innerWidth, H = innerHeight, room = W < 700 ? W - 32 : W - 480; // (its buttons and the arrows beside it, either side)
+  let h = Math.min(H * 0.94, room / psAr), w = h * psAr;
+  if (w > room) { w = room; h = w / psAr; }
+  pl.style.setProperty('--sw', `${Math.round(w)}px`); pl.style.setProperty('--sh', `${Math.round(h)}px`);
+}
+addEventListener('resize', () => { if (shortsOn) psShape(psAr); });
+// ---- X's videos the same way (public/web.js, lib/xfiles.js): beside it Like and Repost with their counts, Bookmark and
+// the number of replies, and Follow by who posted it, each done on X as the person (POST /api/web/xcom/act: their X tab
+// presses X's own button). "Next by itself" (on to begin with): at its end the next starts; off, it plays again, as X's
+// app does, until a swipe.
+let xNow = null; // {post, sn, likes, reposts, replies, liked, reposted, saved, following}
+const XNEXT = 'tf-xnext';
+const xNext = () => { try { return localStorage.getItem(XNEXT) !== '0'; } catch { return true; } };
+const xCount = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(n < 1e7 ? 1 : 0)}M` : n >= 1e4 ? `${Math.round(n / 1e3)}K` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}K` : String(n || 0));
+function renderX(meta) {
+  if (meta && meta.x && current) xNow = { post: String(current.id), ...meta.x };
+  if (meta && meta.w > 0 && meta.h > 0) psShape(meta.w / meta.h); // (its own shape, wide or tall, once known)
+  const x = xNow, set = (id, on, label, n) => { const b = $(id); b.classList.toggle('on', !!on); b.setAttribute('aria-pressed', String(!!on)); b.querySelector('span').textContent = n != null ? xCount(n) : label; b.disabled = !x; };
+  set('px-like', x && x.liked, 'Like', x ? x.likes : null);
+  set('px-rt', x && x.reposted, 'Repost', x ? x.reposts : null);
+  set('px-save', x && x.saved, x && x.saved ? 'Saved' : 'Save');
+  $('px-re').querySelector('span').textContent = x ? xCount(x.replies) : '';
+  $('px-re').hidden = !x;
+  const f = $('px-follow');
+  f.hidden = !x || !x.sn; f.textContent = x && x.following ? 'Following' : 'Follow'; f.classList.toggle('on', !!(x && x.following));
+  if (x && x.sn) { const b = $('ps-cap').querySelector('b'); if (b && !b.querySelector('small')) b.insertAdjacentHTML('beforeend', `<small>@${esc(x.sn)}</small>`); }
+}
+function renderXNext() { const on = xNext(), b = $('px-next'); b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
+async function xAct(what, apply) {
+  const x = xNow;
+  if (!x) return;
+  const was = { ...x };
+  apply(x); renderX(); // (shown at once; put back if X didn't take it)
+  try { const r = await api('/api/web/xcom/act', { body: { post: x.post, sn: x.sn, what } }); if (xNow === x) { Object.assign(x, { liked: !!r.liked, reposted: !!r.reposted, saved: !!r.saved, following: !!r.following }); renderX(); } }
+  catch (err) { if (xNow === x) { Object.assign(x, was); renderX(); } toast(err.message); }
+}
+(() => {
+  const stop = (fn) => (e) => { e.stopPropagation(); fn(); };
+  $('px-like').onclick = stop(() => { const on = xNow && !xNow.liked; xAct(on ? 'like' : 'unlike', x => { x.liked = on; x.likes = Math.max(0, x.likes + (on ? 1 : -1)); }); });
+  $('px-rt').onclick = stop(() => { const on = xNow && !xNow.reposted; xAct(on ? 'repost' : 'unrepost', x => { x.reposted = on; x.reposts = Math.max(0, x.reposts + (on ? 1 : -1)); }); });
+  $('px-save').onclick = stop(() => { const on = xNow && !xNow.saved; xAct(on ? 'save' : 'unsave', x => { x.saved = on; }); });
+  $('px-follow').onclick = stop(() => { const on = xNow && !xNow.following; xAct(on ? 'follow' : 'unfollow', x => { x.following = on; }); });
+  $('px-next').onclick = stop(() => { try { localStorage.setItem(XNEXT, xNext() ? '0' : '1'); } catch {} renderXNext(); toast(xNext() ? 'The next starts by itself' : 'Each plays again until you swipe'); });
+})();
 // On to the next (1) or back (-1), the column sliding the way the finger went; none before: it springs back.
 function psGo(d) {
   const pl = $('player');

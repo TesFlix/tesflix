@@ -6,6 +6,7 @@
 import { $, esc, goTo, isTesla, leaveOnClose as watchClose, routeNow } from './util.js';
 import { HELD, backdrop, chrome } from './app.js';
 import { api, dropHome, hooks, refreshing, reloadSession, signedOutBy, toast, view as page } from './core.js';
+import { playShorts } from './shorts.js';
 import { closePlayer, current, netflixSync, openPlayer, webNext } from './playback.js';
 import { readyLine, setupPage, waitLine } from './setup.js';
 import { attach } from './netflix-view.js';
@@ -125,7 +126,7 @@ function wire(root) {
     if (g) { e.preventDefault(); turn(g.closest('.wv-paged'), Number(g.dataset.wPg)); return; }
     if (!p && !t && !o && !c) return;
     e.preventDefault();
-    if (p) { goOnFrom(p); if (p.dataset.wFile) playFile(p.dataset.wPlay); else begin(p.dataset.wPlay, p.getAttribute('aria-label') || ''); }
+    if (p) { goOnFrom(p); if (p.dataset.wFile) playFile(p.dataset.wPlay, p); else begin(p.dataset.wPlay, p.getAttribute('aria-label') || ''); }
     else if (c) ours(tabNow, false, c.dataset.wCat);
     else if (t) ours(t.dataset.wTab);
     else live(false);
@@ -308,19 +309,20 @@ function goOnNow(s) {
 function goOnTo(next) {
   if (!goOn) return;
   goOn.seen.add(next.id); goOn.asked = false;
-  if (next.file) playFile(next.id, true); else begin(next.id, next.title, true, true);
+  begin(next.id, next.title, true, true);
 }
-// An X video whose own file X listed (lib/xfiles.js): played straight from that file by the vehicle's player, as any
-// library's video is, not recorded off X's page. Up Next goes on through the row as before (the card in its last ten
-// seconds, then the next at its end: public/playback.js webNext, the ended handler).
-async function playFile(id, gone = false) {
-  const post = (/\/status\/(\d{5,25})\/video\/1$/.exec(String(id)) || [])[1];
-  if (!post) return begin(id, '', gone, gone);
-  const was = goOn;
-  await openPlayer('xfile', post, gone);
-  if (goOn !== was || !current || current.sk !== 'xfile' || current.id !== post) return;
-  const next = goOn ? goOn.list.find(x => !goOn.seen.has(x.id)) || null : null;
-  webNext(next ? { id: next.id, title: next.title, art: next.art, name: next.sub ? (next.sub.split(' · ').find(p => !/^\d+:\d{2}|^\d+[mhd]$/.test(p)) || '') : '', go: () => goOnTo(next) } : null, null);
+// An X video whose own file X listed (lib/xfiles.js): played straight from that file by the vehicle's player, as X's app
+// plays them (public/shorts.js, public/playback.js renderX): the row's videos with a file from the one tapped, a swipe or
+// the end moving on. Without a file (read off the page) it is recorded off X's page as before.
+const postOf = (id) => (/\/status\/(\d{5,25})\/video\/1$/.exec(String(id)) || [])[1] || '';
+function playFile(id, el = null) {
+  const post = postOf(id);
+  if (!post) return begin(id, '', true, true);
+  const row = el && (el.closest('.row, .nfh-grid, .wv-paged') || el.parentElement);
+  const tiles = row ? [...row.querySelectorAll('[data-w-play][data-w-file]')] : [];
+  const one = (t) => { const sub = ((t.querySelector('.s') || {}).textContent || '').trim(); return { id: postOf(t.dataset.wPlay), title: t.getAttribute('aria-label') || '', thumb: (t.querySelector('img') || {}).src || '', channel: sub.split(' · ').find(p => !/^\d+:\d{2}|^\d+[mhd]$/.test(p)) || '' }; };
+  const list = tiles.length ? tiles.map(one) : [{ id: post, title: '' }];
+  playShorts(list, Math.max(0, list.findIndex(x => x.id === post)), null, false, 'xfile');
 }
 /** A title picked elsewhere (a phone, Up Next, a following screen's "Play for everyone"): the service opens it, then the
  *  vehicle's player takes it (replacing a film playing here, as for any other source). */

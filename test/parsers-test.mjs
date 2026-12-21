@@ -1447,7 +1447,7 @@ lines
     check(shaped.hero.map(h => h.title).join() === 'P2' && !shaped.hero[0].tall && tallOnly.hero.length === 1 && tallOnly.hero[0].title === 'P5' && tallOnly.hero[0].tall === true,
       'x: only a wide picture big enough leads the billboard; with none, the first video’s, said to be tall (drawn whole, not stretched)');
     check(xh.homeOf('not json') === null && xh.homeOf({}).rows.length === 0, 'x: an answer that isn’t one gives nothing');
-    let sound = true; for (const js of [xh.READ_JS, xh.TAP_JS, xh.ARRIVED_JS, xh.MORE_JS]) { try { new Function('return ' + js); } catch { sound = false; } }
+    let sound = true; for (const js of [xh.READ_JS, xh.TAP_JS, xh.ARRIVED_JS, xh.MORE_JS, ...xh.ACTS.map(xh.actJs)]) { try { new Function('return ' + js); } catch { sound = false; } }
     check(sound, 'x: what it runs inside X’s page is sound JavaScript');
     // X's own answers, as its page receives them (TAP_JS): the posts with a video kept, a repost as the post itself, an advertisement left out.
     const vm = await import('node:vm');
@@ -1489,6 +1489,9 @@ lines
       const got = xh.homeOf({ live: [], videos: [{ href: '/alpha/status/111111/video/1', name: 'Alpha', text: 'First clip', art: 'https://pbs.twimg.com/a.jpg', f: run1.posts[0].f, secs: 65, w: 1920, h: 1080 },
         { href: '/beta/status/222333/video/1', name: 'Beta', text: 'Read off the page', art: '', f: 'https://evil.example/x.mp4' }] });
       const items = got.rows.flatMap(r => r.items);
+      xh.homeOf({ live: [], videos: [{ href: '/gamma/status/333444/video/1', name: 'Gamma', text: 'Counted', art: '', f: 'https://video.twimg.com/amplify_video/333444/vid/avc1/720x1280/c.mp4', secs: 9, w: 720, h: 1280, sn: 'gamma', lk: 2600, rp: 55, re: 5, liked: true, rted: false, saved: true, fol: false, av: 'https://evil.example/a.png' }] });
+      const gx = (xf.get('333444') || {}).x || {};
+      check(gx.sn === 'gamma' && gx.likes === 2600 && gx.reposts === 55 && gx.replies === 5 && gx.liked === true && gx.saved === true && gx.following === false && gx.avatar === '', 'x: a video’s counts, what the person has done with it and whom they follow kept for the player; a picture not X’s left out');
       check(items[0].file === true && !items[1].file && xf.get('111111') && xf.get('111111').secs === 65 && !xf.get('222333'), 'x: a video with its own X file is marked to play from it and kept for the player; an address not X’s is not');
     }
     // A live broadcast whose post names it only in its card, with no link in its words.

@@ -3454,5 +3454,24 @@ body.flat.mv-adding :is(.card, .ep) > .art::after { backdrop-filter: none; -webk
 #player.shorts .controls > :not(#p-back) { display: none !important; }
 #player.shorts #p-back { pointer-events: auto; }
 #player.shorts :is(#p-upnext, #p-skip, #p-stats, .ms) { display: none !important; }
-@media (max-width: 700px) { .ps-acts { left: auto; right: 20px; } .ps-nav { display: none; } }
+/* An X video (renderX): its own buttons in place of Like and Dislike, Follow at the frame's top right, the switch at the top right. */
+.ps-xacts, .ps-switch { display: none !important; }
+#player.ps-x .ps-acts:not(.ps-xacts) { display: none !important; }
+#player.ps-x .ps-xacts { display: flex !important; }
+#player.ps-x .ps-switch { display: flex !important; }
+#px-like.on svg { background: #F91880; border-color: #F91880; color: #fff; }
+#px-like.on svg path { fill: currentColor; }
+#px-rt.on svg { background: #00BA7C; border-color: #00BA7C; color: #fff; }
+#px-save.on svg { background: #1D9BF0; border-color: #1D9BF0; color: #fff; }
+#px-save.on svg path { fill: currentColor; }
+.ps-re svg { opacity: .8; }
+.ps-cap b small { display: block; margin-top: 2px; color: #ccc; font-weight: 500; font-size: 13px; }
+.ps-follow { position: absolute; top: 14px; right: 14px; height: 36px; padding: 0 16px; border-radius: 18px; border: 1px solid rgba(255,255,255,.2); background: rgba(0,0,0,.45); color: #fff; font: 700 14px var(--font); pointer-events: auto; touch-action: manipulation; }
+.ps-follow.on { background: rgba(255,255,255,.16); }
+.ps-switch { position: absolute; right: 32px; top: 28px; height: 52px; padding: 0 10px 0 18px; border-radius: 26px; border: 1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.12); color: var(--fg); font: 600 15px var(--font); align-items: center; gap: 12px; pointer-events: auto; touch-action: manipulation; }
+.ps-switch i { position: relative; width: 46px; height: 28px; border-radius: 14px; background: rgba(255,255,255,.25); transition: background .2s; }
+.ps-switch i::after { content: ""; position: absolute; left: 3px; top: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; transition: transform .2s; }
+.ps-switch.on i { background: #30D158; }
+.ps-switch.on i::after { transform: translateX(18px); }
+@media (max-width: 700px) { .ps-acts { left: auto; right: 20px; } .ps-nav { display: none; } .ps-switch { right: 14px; top: max(14px, env(safe-area-inset-top)); } }
 @media (prefers-reduced-motion: reduce) { #player.shorts.ps-anim #screen, #player.shorts.ps-anim .ps-lane { transition: none; } }

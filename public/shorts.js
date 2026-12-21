@@ -2,7 +2,8 @@
 // opens the player on one; a swipe up or down, the arrows beside it, the arrow keys, the steering wheel's next and
 // previous, or its end move through the person's feed (lib/youtube.js shortsFeed), endless, the next two readied ahead.
 // A Short never plays again by itself: at its end the next one starts. The player draws it (public/playback.js,
-// #player.shorts); this keeps the run of them and where in it the one playing is.
+// #player.shorts); this keeps the run of them and where in it the one playing is. X's videos play the same way (`sk`
+// 'xfile', public/web.js): a row's videos from the one tapped, X's own buttons beside it (public/playback.js renderX).
 import { api, prefs } from './core.js';
 import { enc, goTo } from './util.js';
 
@@ -17,20 +18,20 @@ export function markShort(id) { try { sessionStorage.setItem(KEY, JSON.stringify
 // isn't asked "Play where?" for each), `asking` while more are asked for.
 let run = null;
 const RX = /^[\w-]{11}$/;
-const item = (v) => ({ id: String(v.id), title: v.title || '', thumb: v.thumb || '', channel: v.channel || v.sub || '', rated: '' });
+const item = (v) => ({ id: String(v.id), title: v.title || '', thumb: v.thumb || '', channel: v.channel || v.sub || '', rated: '', w: v.w || 0, h: v.h || 0 });
 
 /** The run, as it is (null before any). */
 export const shortsRun = () => run;
 /** Whether the YouTube video `id` is the run's own, playing now as a Short. */
-export const inShorts = (id) => !!run && !!run.list[run.at] && run.list[run.at].id === String(id);
+export const inShorts = (id, sk = 'youtube') => !!run && run.sk === sk && !!run.list[run.at] && run.list[run.at].id === String(id);
 /** The run's Short `d` from the one playing (1 the next, -1 the one before), or null. */
 export const shortAt = (d) => (run && run.list[run.at + d]) || null;
 
 /** Begin a run at `at` of `list` and open it (`replace`: in the place of the page it opens from, as the Shorts tab is). */
-export function playShorts(list, at = 0, next = '', replace = false) {
-  const keep = (list || []).filter(v => v && RX.test(String(v.id)));
+export function playShorts(list, at = 0, next = '', replace = false, sk = 'youtube') {
+  const keep = (list || []).filter(v => v && (sk === 'youtube' ? RX.test(String(v.id)) : /^\d{5,25}$/.test(String(v.id))));
   if (!keep.length) return false;
-  run = { list: keep.map(item), at: Math.max(0, Math.min(at, keep.length - 1)), next, stepped: false, asking: false };
+  run = { sk, list: keep.map(item), at: Math.max(0, Math.min(at, keep.length - 1)), next: sk === 'youtube' ? next : null, stepped: false, asking: false };
   open(replace);
   return true;
 }
@@ -48,9 +49,8 @@ export function stepShorts(d) {
 }
 function open(replace) {
   const v = run.list[run.at];
-  markShort(v.id);
-  ahead();
-  goTo(`#/play/youtube/${enc(v.id)}`, replace);
+  if (run.sk === 'youtube') { markShort(v.id); ahead(); }
+  goTo(`#/play/${run.sk}/${enc(v.id)}`, replace);
 }
 // The next two looked up on the server now, so each starts at once; and more of the feed asked for while three are left.
 function ahead() {
