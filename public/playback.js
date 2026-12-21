@@ -823,9 +823,12 @@ export function webNext(ep, s) {
   }
   c.nextEp = ep ? { ...ep, web: true } : null;
   if (!c.nextEp && nextCard && nextCard.web) hideNextCard();
+  // (X: no card, as X's own app has none; at the end the next, or the same again, as its "Next by itself" switch says: renderX)
+  if (c.sk === 'xcom') { if (s && s.ended && !c.wentOn) { c.wentOn = true; if (ep && xNext()) goNextEp(); else { player.seek(0); player.play(); setTimeout(() => { c.wentOn = false; }, 3000); } } return; }
   if (ep && s && s.ended && c.ytAuto && !c.wentOn) { c.wentOn = true; goNextEp(); }
 }
 function webTick(c) {
+  if (c.sk === 'xcom') return; // (no Up Next card for X: webNext)
   const d = player.duration, left = d - pageTime();
   const due = !!(c.ytAuto && !c.nextDismissed && !carQueue.length && d > 0 && left <= NEXT_IN + 0.25);
   if (!due) { if (nextCard && nextCard.web) hideNextCard(); return; }
@@ -846,7 +849,7 @@ function renderAuto() {
   const b = $('p-auto');
   if (!b) return;
   const on = !!(current && current.ytAuto);
-  b.hidden = !current || !(current.sk === 'youtube' || current.goesOn) || !!current.live || inList() || current.ytAuto == null;
+  b.hidden = !current || current.sk === 'xcom' || !(current.sk === 'youtube' || current.goesOn) || !!current.live || inList() || current.ytAuto == null;
   b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
   b.setAttribute('aria-label', on ? 'Autoplay is on' : 'Autoplay is off');
 }

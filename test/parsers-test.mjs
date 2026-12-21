@@ -1492,6 +1492,9 @@ lines
       xh.homeOf({ live: [], videos: [{ href: '/gamma/status/333444/video/1', name: 'Gamma', text: 'Counted', art: '', f: 'https://video.twimg.com/amplify_video/333444/vid/avc1/720x1280/c.mp4', secs: 9, w: 720, h: 1280, sn: 'gamma', lk: 2600, rp: 55, re: 5, liked: true, rted: false, saved: true, fol: false, av: 'https://evil.example/a.png' }] });
       const gx = (xf.get('333444') || {}).x || {};
       check(gx.sn === 'gamma' && gx.likes === 2600 && gx.reposts === 55 && gx.replies === 5 && gx.liked === true && gx.saved === true && gx.following === false && gx.avatar === '', 'x: a video’s counts, what the person has done with it and whom they follow kept for the player; a picture not X’s left out');
+      const wv = await import('../lib/webvideo.js');
+      const asPage = wv.rowsRead(got).flatMap(r => r.items), heroes = wv.heroesRead({ hero: [{ id: '/alpha/status/111111/video/1', title: 'Alpha', art: '', about: '', file: true }] });
+      check(asPage[0].file === true && !asPage[1].file && heroes[0].file === true, 'x: the page’s rows and billboard keep which videos play from their own file (left out before, every one was recorded)');
       check(items[0].file === true && !items[1].file && xf.get('111111') && xf.get('111111').secs === 65 && !xf.get('222333'), 'x: a video with its own X file is marked to play from it and kept for the player; an address not X’s is not');
     }
     // A live broadcast whose post names it only in its card, with no link in its words.
@@ -1501,6 +1504,11 @@ lines
     await ctx.window.fetch('https://x.com/i/api/graphql/AbC123/UserTweets', { body: '{}' });
     await new Promise(r => setTimeout(r, 0));
     const sx = ((ctx.__tfX.runs['p:/launches'] || {}).posts || [])[0];
+    queue.push(answer([entry('tweet-9', vid('999999', 'codes', 'Codes', 'a &gt; b &amp; c &lt; d', 1280, 720, 9000))]));
+    ctx.location.pathname = '/codes';
+    await ctx.window.fetch('https://x.com/i/api/graphql/AbC123/UserMedia', { body: '{}' });
+    await new Promise(r => setTimeout(r, 0));
+    check((((ctx.__tfX.runs['p:/codes'] || {}).posts || [])[0] || {}).text === 'a > b & c < d', 'x: its words as written, not as X sends them (&gt; was shown)');
     check(sx && sx.k === 'l' && sx.href === '/i/broadcasts/1LyxBqKnmZXJN' && sx.name === 'Launches' && sx.art === 'https://pbs.twimg.com/card_img/1/a.jpg', 'x: a live broadcast named only in its post\u2019s card is a live one too, its card\u2019s picture its art');
   }
   {
