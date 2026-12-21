@@ -169,7 +169,7 @@ function renderTime() {
   if (!player || !current) return;
   // (the mark of the service that plays, before the line over the title: drawn when what plays is from another)
   const pm = $('p-mark'); if (pm && pm.dataset.sk !== String(current.sk || '')) { pm.dataset.sk = String(current.sk || ''); pm.innerHTML = markOf(current.sk); pm.hidden = !pm.firstChild; }
-  const d = player.duration || 0, t = player.currentTime;
+  const d = player.duration || 0, t = webShift ? Math.max(0, Math.min(d || Infinity, pageTime())) : player.currentTime;
   if (!current.live) keepPosition(d, t);
   const back = liveBack();
   // (A live channel that says what is on has its programme for a bar, whether or not it can be gone back in.)
@@ -257,7 +257,13 @@ const ofNetflix = () => !!current && inBrowser(current.sk);
 // Netflix's player on the server is moved, and says where it went. `nfAt` set: it has moved by
 // itself (an advert ended, the next episode began) and the player is only told where it is.
 let nfAt = null;
-const netflixSeek = (t) => { if (nfAt != null) { const at = nfAt; nfAt = null; return Promise.resolve(at); } return api(`${svcApi(current.sk)}/seek`, { body: { t, id: current.id } }).then(r => r.t); };
+const netflixSeek = (t) => { if (nfAt != null) { const at = nfAt; nfAt = null; return Promise.resolve(at); } const to = t + webShift; webShift = 0; webDiffs = []; return api(`${svcApi(current.sk)}/seek`, { body: { t: to, id: current.id } }).then(r => r.t); };
+// X and the other services read off their own page (web.js): our clock counts on from where their video was as the
+// recording began, theirs is their video's, which may have waited or stalled meanwhile (a slow start). `webShift`: how far
+// theirs is ahead, followed from each look (netflixSync), so the time shown, the bar and the Up Next card go by theirs and
+// a seek asks their page for the place meant. Moving is left to them: our picture keeps playing, nothing waits.
+let webShift = 0, webDiffs = [];
+const pageTime = () => (player ? player.currentTime + webShift : 0);
 let nfWas = null, nfOff = 0, nfStill = 0;
 let nfSaw = null, nfLine = ''; // (for the playback details: what Netflix's own player and the recording are doing)
 // During an advert the player says so, as Netflix's own does, and the film can't be moved about.
@@ -302,12 +308,18 @@ export function netflixSync(s) {
   const longer = Math.abs((player.duration || 0) - s.dur) > 2;
   // (Netflix's own player says exactly where it is. The others' are read off their page, a little behind: only a clear, lasting difference is followed, not every look's.)
   const web = current.sk !== 'netflix';
-  nfOff = (web ? Math.abs((player.duration || 0) - s.dur) > 30 : longer) || Math.abs(s.t - player.currentTime) > (web ? 20 : 8) ? nfOff + 1 : 0;
+  if (web) { // (the middle of the last three looks, once they agree, so one slow answer moves nothing)
+    webDiffs = [...webDiffs, s.t - player.currentTime].slice(-3);
+    const a = [...webDiffs].sort((x, y) => x - y);
+    if (a.length === 3 && a[2] - a[0] < 1.5 && Math.abs(a[1] - webShift) > 0.75) webShift = a[1];
+  }
+  nfOff = (web ? Math.abs((player.duration || 0) - s.dur) > 30 : longer) || Math.abs(s.t - (web ? pageTime() : player.currentTime)) > (web ? 20 : 8) ? nfOff + 1 : 0;
   if (nfOff < (web ? 3 : 2)) return;
   nfOff = 0;
   player.duration = s.dur;
   nfAt = s.t;
   setTimeout(() => { nfAt = null; }, 3000); // (not taken up: forgotten, so a later skip of the person's own isn't swallowed)
+  webShift = 0; webDiffs = []; // (our clock is set to theirs)
   player.seek(Math.min(s.t, s.dur - 1));
 }
 const speeds = () => ofSpotify() ? EP_SPEEDS : SPEEDS;
@@ -449,7 +461,7 @@ export async function openPlayer(sk, id, here = false, opened = false) {
   const me = player;
   $('player').classList.toggle('multi', multi); // (its tiles' controls only: style.css #player.multi)
   if (small) { current.pipWanted = true; current.mini = true; if (multi) current.live = true; renderVmini(); }
-  nfAt = null; nfWas = null; nfOff = 0; nfSaw = null; nfLine = ''; nfStill = 0; showAd(null);
+  nfAt = null; nfWas = null; nfOff = 0; nfSaw = null; nfLine = ''; nfStill = 0; webShift = 0; webDiffs = []; showAd(null);
   // The car's play/pause button works on a video too.
   // Next: what's first in Up Next, else the next episode. Previous: back to the start of this one.
   // A live channel opened from a list: the next and previous channel in it (channelStep).
@@ -799,7 +811,7 @@ export function webNext(ep, s) {
   if (ep && s && s.ended && c.ytAuto && !c.wentOn) { c.wentOn = true; goNextEp(); }
 }
 function webTick(c) {
-  const d = player.duration, left = d - player.currentTime;
+  const d = player.duration, left = d - pageTime();
   const due = !!(c.ytAuto && !c.nextDismissed && !carQueue.length && d > 0 && left <= NEXT_IN + 0.25);
   if (!due) { if (nextCard && nextCard.web) hideNextCard(); return; }
   if (!nextCard) { showNextCard(); nextCard.web = true; }
@@ -1415,7 +1427,7 @@ function wireMiniSeek(m) {
     swallow = Date.now(); // (the click that ends a seek opens nothing)
     if (sub) sub.textContent = was;
     const d = dur();
-    if (go && d) player.seek(Math.min(h.pct * d, Math.max(0, d - 1)));
+    if (go && d) player.seek(Math.min(h.pct * d, Math.max(0, d - 1)) - webShift); // (the bar is their clock: webShift)
     renderTime();
   };
   s.addEventListener('pointerdown', (e) => {
@@ -1861,7 +1873,7 @@ export function wirePlayer() {
     seeking = false; endSeek();
     const back = liveBack();
     if (back) p().seekBehind(behindAt(back, seek.value));
-    else if (p() && p().duration) p().seek(seek.value / 1000 * p().duration);
+    else if (p() && p().duration) p().seek(seek.value / 1000 * p().duration - (p() === player ? webShift : 0)); // (the bar is their clock: webShift)
     showControls();
   };
   for (const ev of ['pointerup', 'pointercancel', 'blur']) seek.addEventListener(ev, endSeek);
