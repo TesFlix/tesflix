@@ -121,6 +121,7 @@ function onText(data) {
 // A touch asks the server to flash a magenta square over the top left corner of its page; the time from the touch to the
 // first frame drawn here with the square in it is the tap delay, all on this page's own clock.
 let tap = null, lastMark = 0;
+const timing = q.get('debug') === '1'; // (each tap timed by a square drawn in the page's corner: for testing only)
 const mk = typeof OffscreenCanvas === 'function' ? new OffscreenCanvas(4, 4) : Object.assign(document.createElement('canvas'), { width: 4, height: 4 });
 const mctx = mk.getContext('2d', { willReadFrequently: true });
 function draw(src, sw, sh) {
@@ -301,8 +302,9 @@ const pts = () => [...fingers].map(([id, [x, y]]) => [id, x, y]);
 function touch(type, changed, first) {
   if (!view.w) return;
   const m = { t: 'touch', type, pts: pts() };
-  // A fresh touch is timed, unless the last square may still be showing or one is being timed.
-  if (first && !tap && performance.now() - lastMark > 500) { m.mark = 1; tap = { t0: performance.now() }; }
+  // A fresh touch is timed, unless the last square may still be showing or one is being timed. Only for testing (?debug=1):
+  // the square is drawn on the page itself, in its corner, where anyone sees it (2026-12-21).
+  if (timing && first && !tap && performance.now() - lastMark > 500) { m.mark = 1; tap = { t0: performance.now() }; }
   input(m);
 }
 canvas.addEventListener('touchstart', (e) => {
