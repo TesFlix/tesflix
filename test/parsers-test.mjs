@@ -1438,7 +1438,7 @@ lines
         { href: '/other/status/9876543210/video/1', name: 'Other', text: '', art: 'https://evil.test/a.jpg', dur: 'soon', when: 'never' },
       ] }), now);
     check(r && r.rows.map(x => x.title).join() === 'Live,Videos' && r.rows[1].items.length === 2, 'x: a Live row and a Videos row; the same post once, a link elsewhere dropped');
-    check(r.rows[1].items[0].sub === '1:06 · Some One · 3h' && r.rows[0].items[0].sub === 'Launch channel · live now', 'x: a video says its length, who posted it and how long ago; a broadcast that it is live');
+    check(r.rows[1].items[0].sub === '1:06 · Some One · 3h' && r.rows[0].items[0].sub === 'Launch channel' && r.rows[0].items[0].live === true && r.rows[0].items[0].by === 'Launch channel' && !r.rows[1].items[0].live, 'x: a video says its length, who posted it and how long ago; a broadcast that it is live');
     check(r.rows[1].items[1].art === '' && r.rows[1].items[1].title === 'Other’s video' && r.rows[1].items[1].sub === 'Other', 'x: a picture from elsewhere, a length and a time that aren’t ones, left out; a post with no words named by who posted it');
     check(r.hero.length === 2 && r.hero[0].id === '/i/broadcasts/1AbCdEfGhIj' && r.hero[1].id === '/someone/status/1234567890/video/1', 'x: the billboard is its live broadcasts with a picture, then its videos with one');
     const v = (n, w, h) => ({ href: `/p${n}/status/${1000000 + n}/video/1`, name: `P${n}`, text: `Clip ${n}`, art, w, h });

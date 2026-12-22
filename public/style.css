@@ -2125,6 +2125,7 @@ body:has(#bar:not([hidden])) .toast { top: calc(max(18px, env(safe-area-inset-to
 .nfh-meta { margin: 0; font-size: 18px; font-weight: 600; color: var(--fg); }
 .nfh-text { margin: 0; max-width: 46ch; font-size: 21px; line-height: 1.4; color: rgba(255,255,255,.88); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .nfh-btns { display: flex; gap: 12px; margin-top: 6px; }
+.nfh-live { align-self: flex-start; padding: 6px 10px; border-radius: 8px; background: var(--danger); color: #fff; font-size: 14px; font-weight: 800; letter-spacing: .06em; }
 .nfh-btns .btn.ghost { background: rgba(255,255,255,.18); color: var(--fg); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); }
 /* Netflix's callouts ("Emmy Nominee"): bottom right, level with the buttons. */
 .nfh-notes { position: absolute; right: 40px; bottom: 68px; display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end; max-width: 40%; }
@@ -3574,5 +3575,25 @@ body.flat.mv-adding :is(.card, .ep) > .art::after { backdrop-filter: none; -webk
 .ps-switch i::after { content: ""; position: absolute; left: 3px; top: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; transition: transform .2s; }
 .ps-switch.on i { background: #30D158; }
 .ps-switch.on i::after { transform: translateX(18px); }
+/* A wide video over the whole screen (public/playback.js psShape): its buttons and words on the picture, gone while it plays. */
+#player.ps-over :is(#screen, .ps-peek), #player.ps-over .ps-cap { border-radius: 0; }
+#player.ps-over .ps-cap { padding: 110px 290px 34px 32px; }
+#player.ps-over .ps-lane::after { content: ""; position: absolute; right: 0; top: 0; bottom: 0; width: 240px; background: linear-gradient(270deg, rgba(0,0,0,.6), transparent); pointer-events: none; transition: opacity .3s; } /* (their counts read on a bright picture) */
+#player.ps-over.ps-idle .ps-lane::after { opacity: 0; }
+#player.ps-over .ps-prog { left: 32px; right: 32px; }
+#player.ps-over .ps-acts { left: auto; right: 32px; bottom: calc(50% - var(--sh) / 2 + 62px); gap: 14px; text-shadow: 0 1px 6px rgba(0,0,0,.7); }
+#player.ps-over :is(.ps-act:not(.on) svg, .ps-arrow, .ps-switch, #p-back) { background: rgba(20,20,22,.62); border-color: rgba(255,255,255,.16); }
+#player.ps-over .ps-follow { top: auto; right: 116px; bottom: 34px; height: 44px; border-radius: 22px; background: rgba(20,20,22,.62); }
+#player.ps-over .ps-nav { flex-direction: row; right: 246px; top: 28px; transform: none; gap: 10px; }
+#player.ps-over .ps-arrow { width: 52px; height: 52px; }
+#player.ps-over :is(#p-back, .ps-cap, .ps-prog, .ps-follow, .ps-acts, .ps-nav, .ps-switch) { transition: opacity .3s; }
+#player.ps-over.ps-idle :is(#p-back, .ps-cap, .ps-prog, .ps-follow, .ps-acts, .ps-nav, .ps-switch) { opacity: 0; }
+#player.ps-over.ps-idle :is(#p-back, .ps-cap, .ps-prog, .ps-follow, .ps-acts, .ps-nav, .ps-switch, .ps-lane *, .ps-acts *) { pointer-events: none; }
+/* The same on an upright phone: the video across the screen, its words and buttons under it. */
+#player.ps-low :is(#screen, .ps-peek) { border-radius: 0; }
+#player.ps-low .ps-peek { display: none; }
+#player.ps-low .ps-cap { top: 100%; bottom: auto; padding: 16px 130px 0 16px; background: none; }
+#player.ps-low .ps-follow { top: calc(100% + 16px); right: 16px; }
+#player.ps-low .ps-xacts { left: 16px; right: 16px; top: calc(50% + var(--sh) / 2 + 136px); bottom: auto; flex-direction: row; justify-content: space-between; }
 @media (max-width: 700px) { .ps-acts { left: auto; right: 20px; } .ps-nav { display: none; } .ps-switch { right: 14px; top: max(14px, env(safe-area-inset-top)); } }
 @media (prefers-reduced-motion: reduce) { #player.shorts.ps-anim #screen, #player.shorts.ps-anim .ps-lane { transition: none; } }

@@ -2002,7 +2002,7 @@ app.get('/api/src/:sk/item/:id', (req, res, next) => {
     const now = await s.playingSoon();
     if (!now.has) return res.status(409).json({ error: `Nothing is playing on ${s.name}. Start something, then watch it here.` });
     const top = await topOf(now, () => s.playing(), s.spec.top);
-    res.json({ type: 'movie', title: now.title || s.name, live: !(now.dur > 0), duration: now.dur || 0, viewOffset: now.t || 0, top, thumb: relayed.picUrl(s.id, s.openedArt()) || s.openedArt() || undefined, tracks: { audio: [], subs: [] } }); // (ours where it can be: what the vehicle shows is passed on to phones)
+    res.json({ type: 'movie', title: now.title || s.name, live: !(now.dur > 0), duration: now.dur || 0, viewOffset: now.live ? 0 : now.t || 0, top, ...(now.station ? { station: now.station } : {}), ...(now.live && now.back ? { began: Date.now() - Math.round(now.back * 1000) } : {}), thumb: relayed.picUrl(s.id, s.openedArt()) || s.openedArt() || undefined, tracks: { audio: [], subs: [] } }); // (ours where it can be: what the vehicle shows is passed on to phones)
   })(req, res);
 });
 app.get('/api/src/:sk/next/:id', (req, res, next) => (WEB.has(req.params.sk) ? res.json({ next: null }) : next()));

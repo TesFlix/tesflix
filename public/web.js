@@ -115,7 +115,7 @@ function head(tab) {
   <button class="chip" type="button" data-w-own>${esc(name)}’s page</button>${whoButton(me, 'data-w-who')}</div>`;
 }
 const tile = (t) => `<a class="card${t.tall ? '' : ' wide'} nfh-card${svc === 'xcom' ? ' wv-post' : ''}" href="#/w/${esc(svc)}" data-w-play="${esc(t.id)}"${t.file ? ' data-w-file="1"' : ''} aria-label="${esc(t.title)}">
-  <div class="art">${t.art ? `<img loading="lazy" src="${esc(t.art)}" alt="">` : `<span class="noart">${esc(t.title)}</span>`}${t.at > 0 && t.len > 0 ? `<div class="prog"><i data-w="${Math.min(100, t.at / t.len * 100)}"></i></div>` : ''}</div>
+  <div class="art">${t.art ? `<img loading="lazy" src="${esc(t.art)}" alt="">` : `<span class="noart">${esc(t.title)}</span>`}${t.live ? '<span class="live-tag">LIVE</span>' : ''}${t.at > 0 && t.len > 0 ? `<div class="prog"><i data-w="${Math.min(100, t.at / t.len * 100)}"></i></div>` : ''}</div>
   ${t.sub ? `<div class="t">${esc(t.title)}</div><div class="s">${esc(t.sub)}</div>` : t.title ? `<div class="s">${esc(t.title)}</div>` : ''}</a>`;
 function wire(root) {
   root.addEventListener('click', (e) => {
@@ -159,6 +159,7 @@ function heroHtml(list) {
     <div class="nfh-shade" aria-hidden="true"></div>
     <div class="nfh-in">
       ${h.logo ? `<img class="nfh-logo" src="${esc(h.logo)}" alt="${esc(h.title)}">` : `<h2 class="nfh-name">${esc(h.title)}</h2>`}
+      ${h.live ? '<span class="nfh-live">LIVE</span>' : ''}
       ${h.text ? `<p class="nfh-text">${esc(h.text)}</p>` : ''}
       <div class="nfh-btns"><button class="btn" type="button" data-w-hplay="${i}">${PLAY_ICON}Play</button></div>
     </div></div>`).join('')}

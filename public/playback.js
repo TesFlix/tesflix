@@ -298,7 +298,7 @@ export function netflixSync(s) {
   // (The next episode, or a name that came late. Netflix's page calls itself just "Netflix" whenever its player's controls are away: that never replaces a real name.)
   if (s.title && (s.show || (s.title !== 'Netflix' && !current.nfShow)) && $('p-title').textContent !== 'Couldn’t load this') {
     if (s.show) current.nfShow = true;
-    const sub = s.episode ? [s.show, s.season ? `Season ${s.season}, Episode ${s.episode}` : `Episode ${s.episode}`].filter(Boolean).join(' · ') : '';
+    const sub = s.episode ? [s.show, s.season ? `Season ${s.season}, Episode ${s.episode}` : `Episode ${s.episode}`].filter(Boolean).join(' · ') : s.station || '';
     if (s.title !== current.title || sub !== current.subtitle) { $('p-title').textContent = current.title = s.title; $('p-sub').textContent = current.subtitle = current.about = sub; }
   }
   const moving = nfWas != null && s.t - nfWas > 0.5;
@@ -940,7 +940,7 @@ function renderShorts(on, sk = 'youtube') {
   pl.classList.remove('ps-anim', 'ps-drag');
   pl.style.setProperty('--sy', '0px'); psHeld = null; $('ps-prog').classList.remove('held'); psAt(0);
   $('p-shorts').hidden = !shortsOn;
-  if (!shortsOn) return;
+  if (!shortsOn) { pl.classList.remove('ps-over', 'ps-low'); psSleep(false); return; }
   const v = shortAt(0), prev = shortAt(-1), next = shortAt(1);
   $('ps-bg').src = psThumb(v);
   const peek = (el, x) => { el.hidden = !x; if (x) el.src = psThumb(x); };
@@ -956,16 +956,29 @@ function renderRated() {
   const v = shortAt(0);
   for (const [b, r] of [[$('ps-like'), 'like'], [$('ps-dis'), 'dislike']]) { const on = !!v && v.rated === r; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
 }
-// The frame takes the video's own shape (an X video may be wide), as large as fits beside its buttons: --sw, --sh in px.
+// The frame takes the video's own shape, as large as fits beside its buttons: --sw, --sh in px. A wide one (X's) that would
+// be clearly larger with the whole screen has it (ps-over): its buttons lie on the picture, and go while it plays (psWake).
 let psAr = 9 / 16;
 function psShape(ar) {
   psAr = ar > 0.2 && ar < 5 ? ar : 9 / 16;
-  const pl = $('player'), W = innerWidth, H = innerHeight, room = W < 700 ? W - 32 : W - 480; // (its buttons and the arrows beside it, either side)
+  const pl = $('player'), W = innerWidth, H = innerHeight, low = W < 700 && psAr > 1, room = low ? W : W < 700 ? W - 32 : W - 480; // (its buttons and the arrows beside it, either side)
   let h = Math.min(H * 0.94, room / psAr), w = h * psAr;
   if (w > room) { w = room; h = w / psAr; }
+  const fw = Math.min(W, H * psAr), over = W >= 700 && psAr > 1 && fw > w * 1.08;
+  if (over) { w = fw; h = fw / psAr; }
+  pl.classList.toggle('ps-low', low);
+  if (pl.classList.toggle('ps-over', over)) psWake(); else psSleep(false);
   pl.style.setProperty('--sw', `${Math.round(w)}px`); pl.style.setProperty('--sh', `${Math.round(h)}px`);
 }
 addEventListener('resize', () => { if (shortsOn) psShape(psAr); });
+// Over the picture, its buttons and words go after 3.5 s of playing with nobody touching it; a touch brings them back.
+let psTimer = null;
+function psSleep(on) { clearTimeout(psTimer); $('player').classList.toggle('ps-idle', on); }
+function psWake() {
+  psSleep(false);
+  if (!shortsOn || !$('player').classList.contains('ps-over')) return;
+  psTimer = setTimeout(() => { if (player && player.state === 'playing' && psHeld == null) psSleep(shortsOn); else psWake(); }, 3500);
+}
 // ---- X's videos the same way (public/web.js, lib/xfiles.js): beside it Like and Repost with their counts, Bookmark and
 // the number of replies, and Follow by who posted it, each done on X as the person (POST /api/web/xcom/act: their X tab
 // presses X's own button). "Next by itself" (on to begin with): at its end the next starts; off, it plays again, as X's
@@ -1009,7 +1022,7 @@ function psGo(d) {
   const pl = $('player');
   if (d < 0 && !shortAt(-1)) { pl.classList.add('ps-anim'); pl.style.setProperty('--sy', '0px'); return; }
   pl.classList.add('ps-anim');
-  pl.style.setProperty('--sy', `${-d * (pl.clientHeight + 24)}px`);
+  pl.style.setProperty('--sy', `${-d * ($('ps-lane').offsetHeight + 24)}px`); // (the next one's picture to where this one was)
   setTimeout(() => { if (shortsOn) stepShorts(d); }, 380);
 }
 function psToggle() {
@@ -1023,12 +1036,14 @@ function psToggle() {
   const pl = $('player');
   let d = null;
   pl.addEventListener('pointerdown', (e) => {
+    const asleep = pl.classList.contains('ps-idle'); if (shortsOn) psWake();
     if (!shortsOn || !e.isPrimary || e.target.closest('button, input, a, .menu, .perror, .ps-prog')) return;
     e.stopImmediatePropagation(); // (not the player's own swipe down to the small player, nor More like this)
-    d = { id: e.pointerId, y: e.clientY, x: e.clientX, t: performance.now(), dy: 0, on: false };
+    d = { id: e.pointerId, y: e.clientY, x: e.clientX, t: performance.now(), dy: 0, on: false, asleep };
     pl.classList.remove('ps-anim');
   }, true);
   pl.addEventListener('pointermove', (e) => {
+    if (shortsOn) psWake();
     if (!d || e.pointerId !== d.id) return;
     d.dy = e.clientY - d.y;
     if (!d.on && Math.abs(d.dy) > 10 && Math.abs(d.dy) > Math.abs(e.clientX - d.x)) { d.on = true; pl.classList.add('ps-drag'); }
@@ -1039,7 +1054,7 @@ function psToggle() {
     const g = d; d = null;
     pl.classList.remove('ps-drag');
     psTap = Date.now();
-    if (!g.on) { if (e.type === 'pointerup' && performance.now() - g.t < 400) psToggle(); return; }
+    if (!g.on) { if (e.type === 'pointerup' && performance.now() - g.t < 400 && !g.asleep) psToggle(); return; } // (its buttons gone: the tap only brings them back)
     const fast = Math.abs(g.dy) > 30 && Math.abs(g.dy) / Math.max(1, performance.now() - g.t) > 0.6;
     if (e.type === 'pointerup' && (Math.abs(g.dy) > pl.clientHeight / 3 || fast)) psGo(g.dy < 0 ? 1 : -1);
     else { pl.classList.add('ps-anim'); pl.style.setProperty('--sy', '0px'); }

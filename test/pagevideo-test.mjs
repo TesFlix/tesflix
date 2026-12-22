@@ -29,6 +29,8 @@ const PAGES = {
   '/file': '<title>File page</title><video id=v src=/film.mp4 muted width=640 height=360 loop></video>',
   // (As a site's own player does it: the list read by script, its pieces fed to the video, an advertisement's list asked for too.)
   '/hls': '<title>x</title><meta property="og:title" content="A long  film"><video id=v muted width=640 height=360></video><script>(async()=>{await fetch("ad.m3u8");await fetch("master.m3u8");const t=await(await fetch("main.m3u8")).text();const ms=new MediaSource();v.src=URL.createObjectURL(ms);await new Promise(r=>ms.onsourceopen=r);const b=ms.addSourceBuffer(\'video/mp4; codecs="avc1.4d401e,mp4a.40.2"\');for(const f of["main-init.mp4",...t.split(/\\s+/).filter(x=>/m4s$/.test(x))]){b.appendBuffer(await(await fetch(f)).arrayBuffer());await new Promise(r=>b.onupdateend=r)}ms.endOfStream()})()</script>',
+  // (A broadcast as X's player has it: its length so far, growing while it is live, still in its replay; `label`: its player says LIVE.)
+  '/air': '<title>A launch / X</title><div data-testid=videoPlayer><video id=v muted width=640 height=360></video><span id=l></span></div><script>const how=location.search.slice(1);if(how==="label")l.textContent="LIVE";(async()=>{const t=await(await fetch("main.m3u8")).text();const ms=new MediaSource();v.src=URL.createObjectURL(ms);await new Promise(r=>ms.onsourceopen=r);ms.duration=30;const b=ms.addSourceBuffer(\'video/mp4; codecs="avc1.4d401e,mp4a.40.2"\');for(const f of["main-init.mp4",...t.split(/\\s+/).filter(x=>/m4s$/.test(x))]){b.appendBuffer(await(await fetch(f)).arrayBuffer());await new Promise(r=>b.onupdateend=r)}if(how==="grow")setInterval(()=>{ms.duration+=1},500)})()</script>',
   '/small': '<title>s</title><video id=v src=/film.mp4 muted width=160 height=90></video>',
 };
 const asked = [];
@@ -117,6 +119,15 @@ else {
     ok(await until(() => on), 'a video in a player set in from another site: the button');
     t = await w.take(); s = t && await plays(t);
     ok(s === 'plays' && (await f.send('Runtime.evaluate', { expression: 'v.paused', returnByValue: true })).result.value, `…paused there, and it plays (${s})`); f.close();
+    // Live or a replay (lib/webvideo.js watchJs, spec.live), asked of the page as the server asks it.
+    const { makeService, titleOf } = await import('../lib/webvideo.js'), X = (await import('../lib/webservices.js')).WEB.get('xcom').spec;
+    const { SCRIPTS } = makeService({ ...X, live: /\/air$/i, watch: /\/air$/i });
+    const read = async (u) => { await go(u); await run('v.play()'); await run(SCRIPTS.WATCH); await wait(2500); return JSON.parse(await run(SCRIPTS.WATCH)); };
+    const grows = await read('/air?grow'), says = await read('/air?label'), over = await read('/air');
+    ok(grows.air && grows.air.to > 31 && grows.air.from === 0, `a broadcast whose length grows is live, back to its start (${JSON.stringify(grows.air)})`);
+    ok(says.air && Math.round(says.air.to) === 30, '…and one whose player says LIVE');
+    ok(!over.air && Math.round(over.dur) >= 29, `…a replay is a film with its length (${over.dur})`);
+    ok(titleOf(X, over.title) === 'A launch' && titleOf(X, '(3) Some One on X: “hello” / X') === '“hello”' && titleOf(X, 'X') === '', 'X’s own words around a video’s name are left off');
     await go('/small'); await run('v.play()'); ok(!(await until(() => on, 4000)), 'a small video beside the text: no button');
     const ours = asked.filter(a => !/Chrome/.test(a.h['sec-ch-ua'] || '') && !a.h['sec-fetch-mode']); // (ffmpeg's and the server's own requests)
     ok(ours.length > 5 && ours.every(a => !a.h.cookie), `the site’s cookies are never sent on (${ours.length} requests of the server’s)`);
