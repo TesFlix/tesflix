@@ -124,6 +124,8 @@ func friendly(err error) string {
 	switch {
 	case errors.Is(err, errNoPairing):
 		return "Your TesFlix server couldn’t reach this PC. Check they’re on the same home network."
+	case errors.Is(err, errPairSlow):
+		return "Your TesFlix server didn’t finish pairing with this PC. Try again."
 	case errors.Is(err, errLogin):
 		return "Sunshine didn’t accept that username and password."
 	}
@@ -316,19 +318,16 @@ func (a *app) setup() {
 	a.step(2, "done")
 
 	a.step(3, "now")
-	r, err := register(a.st)
+	r, err := a.pairUp(func(pin string) error {
+		if err := c.dropOldPairings(); err != nil {
+			logf("sunshine: earlier pairings: %v", err)
+		}
+		return c.approvePairing(pin, 45*time.Second)
+	})
 	if err != nil {
 		a.fail(err)
 		return
 	}
-	a.st.PCID, a.st.Secret, a.st.Paired, a.st.Linked = r.ID, r.Secret, false, false
-	_ = saveState(a.st)
-	if err := c.approvePairing(r.Pin, 45*time.Second); err != nil {
-		a.fail(err)
-		return
-	}
-	a.st.Paired = true
-	_ = saveState(a.st)
 	_ = sendGames(a.st, shownGames(games))
 	a.step(3, "done")
 	a.set(func(v *View) { v.Screen, v.Code, v.Expires, v.Busy = "code", r.Code, r.Expires, false })
@@ -395,6 +394,11 @@ func (a *app) resume() {
 	}
 	if err == nil {
 		a.known()
+	}
+	if err == nil && !st.Linked && !st.Paired { // (its pairing never finished: a code for it can't work)
+		logf("this PC was never paired: %s", st.Error)
+		a.forget()
+		return
 	}
 	if err != nil || st.Linked {
 		go a.watch()

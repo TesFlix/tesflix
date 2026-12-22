@@ -28,6 +28,7 @@ const (
 	vigemSHA       = "89220a7865076b342892f98865f3499fb7c4cfd673159e89d352c360fd014c6a"
 	sunshineAPI    = "https://localhost:47990"
 	pairName       = "TesFlix" // the device name the TesFlix server pairs with
+	oldPairName    = "TesCast" // (before the rename)
 )
 
 var sunshineDir = filepath.Join(os.Getenv("ProgramFiles"), "Sunshine")
@@ -365,6 +366,31 @@ func (c sunClient) approvePairing(pin string, wait time.Duration) error {
 		}
 		time.Sleep(time.Second)
 	}
+}
+
+// dropOldPairings takes TesFlix's earlier pairings out of Sunshine. It adds one each time without looking, and
+// refuses a client it has twice ("Client certificate identity is not enabled"): linking again would never work.
+// Other devices stay.
+func (c sunClient) dropOldPairings() error {
+	var got struct {
+		Clients []struct {
+			Name string `json:"name"`
+			UUID string `json:"uuid"`
+		} `json:"named_certs"`
+	}
+	if err := c.do("GET", "/api/clients/list", nil, &got); err != nil {
+		return err
+	}
+	for _, d := range got.Clients {
+		if d.Name != pairName && d.Name != oldPairName {
+			continue
+		}
+		if err := c.do("POST", "/api/clients/unpair", map[string]string{"uuid": d.UUID}, nil); err != nil {
+			return err
+		}
+		logf("sunshine: took out an earlier TesFlix pairing")
+	}
+	return nil
 }
 
 var errNoPairing = errors.New("the TesFlix server didn't reach this PC")

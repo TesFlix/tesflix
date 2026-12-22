@@ -1917,7 +1917,7 @@ app.post('/api/games/ps/:id/remove', wrap(async (req, res) => { ps.remove(req.pa
 app.post('/api/games/pc/window', wrap(async (req, res) => res.json(pcs.openWindow())));
 app.post('/api/games/link', wrap(async (req, res) => {
   if (pairing.tooManyMisses(ipOf(req))) throw Object.assign(new Error('Too many wrong codes. Wait a few minutes.'), { status: 429 });
-  try { res.json({ pc: pcs.link((req.body || {}).code) }); }
+  try { res.json({ pc: await pcs.link((req.body || {}).code) }); }
   catch (err) { if (err.status === 404) pairing.miss(ipOf(req)); throw err; }
 }));
 app.get('/api/games/pc/:id/status', wrap(async (req, res) => res.json(await pcs.status(req.params.id))));
