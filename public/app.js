@@ -2,7 +2,7 @@
 // library, search, Live TV, the player, settings, and phones as remotes.
 import { initNav } from './nav.js';
 import { CHOOSE, goTo, routeNow, startRoutes } from './util.js';
-import { chooseEnded, guestMay, guestService, showGuestService, startGuest } from './guest.js';
+import { chooseEnded, guestMay, guestService, showGuestGames, showGuestService, startGuest } from './guest.js';
 import { SERVICES, isLibraryKind, isWeb, serviceOf, signInAt } from './services.js';
 import { placeNews } from './news.js';
 import { infoSync, infoTipAway, infoTipVisit } from './info.js';
@@ -271,7 +271,7 @@ export function chrome(show, active) {
     if (list.length === 1) tabs.push(`<a href="${list[0].href}" class="${on ? 'on' : ''}"${cur(on)}>${icon}<span class="dl">${KIND_NAME[kind]}</span></a>`);
     else tabs.push(`<a href="${leadApp(list, kind).href}" data-kind="${kind}" class="${on ? 'on' : ''}${shelfKind === kind ? ' shelf-open' : ''}"${cur(on)} aria-haspopup="true" aria-expanded="${shelfKind === kind}">${icon}<span class="dl">${KIND_NAME[kind]}</span><span class="dock-up">${UP_SVG}</span></a>`);
   }
-  if (!CHOOSE && (!isFriend() || session.xbox || session.gfn || session.psn)) tabs.push(`<a href="#/games" class="${active === 'games' ? 'on' : ''}"${cur(active === 'games')}>${ICONS.games}<span class="dl">Games</span></a>`); // a friend has Games once they've signed in to
+  if (CHOOSE ? session.games : !isFriend() || session.xbox || session.gfn || session.psn) tabs.push(`<a href="#/games" class="${active === 'games' ? 'on' : ''}"${cur(active === 'games')}>${ICONS.games}<span class="dl">Games</span></a>`); // a friend has Games once they've signed in to
   if (session.browser) tabs.push(`<a href="/dev/browse">${ICONS.globe}<span class="dl">Browser</span></a>`); // (the browser on the server: a page of its own, its ✕ back here) a cloud game service of their own
   if (pinned.length) tabs.push('<span class="dock-sep"></span>', ...pinned.map(a => `<a href="${a.href}" class="dock-pin${a === now ? ' on' : ''}" data-app="${esc(a.id)}" draggable="false" aria-label="${esc(a.name)}, pinned"${cur(a === now)}>${a.icon}<span class="pin-name${isMark(a.icon) ? ' sr-only' : ''}">${esc(a.name)}</span></a>`));
   // Two or three pins: a phone's bar has "Pinned" in their place, which raises them (the fan); wider screens never show it.
@@ -467,7 +467,7 @@ export async function route() {
     if (parts[0] === 'games' && parts[1] === 'ps') return await showPsAdd();
     if (parts[0] === 'games' && parts[1] === 'at') return await showGames({ kind: parts[2], key: parts.slice(3).join('/') });
     if (parts[0] === 'games' && parts[1] === 'lib') return await showGameLib(parts[2]);
-    if (parts[0] === 'games') return await showGames();
+    if (parts[0] === 'games') return await (CHOOSE ? showGuestGames() : showGames());
     if (parts[0] === 'who') return await showWho();
     if (parts[0] === 'yt-signin') return await showYtSignin();
     if (parts[0] === 'twitch-signin') return await showTwitchSignin();

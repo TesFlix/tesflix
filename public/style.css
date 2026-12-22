@@ -3094,8 +3094,22 @@ body.guest :is(.brand, .bar-name, #info-btn, #remote-btn, #fs-btn, #settings-btn
 .guest-where { margin: 18px 0 0; font-size: 17px; }
 .item-sheet .guest-where { margin: 6px 0 0; font-size: 15px; text-align: center; }
 .is-head img.square { width: 72px; height: 72px; object-fit: contain; }
+/* Games for a guest: what runs on the vehicle, with Stop; then its consoles and cloud games. */
+.gg-now { display: flex; align-items: center; gap: 18px; min-height: 84px; margin: 14px 0 28px; padding: 14px 16px 14px 24px; border-radius: 26px; border: 1px solid var(--line); background: rgba(255,255,255,.08); animation: gg-in .2s cubic-bezier(.2,.8,.2,1); }
+.gg-now[hidden] { display: none; }
+.gg-now > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.gg-now b, .gg-now span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gg-now b { font-size: 20px; }
+.gg-now span { font-size: 16px; color: var(--fg-2); }
+.gg-now .btn { flex: none; min-height: 56px; }
+@keyframes gg-in { from { opacity: 0; transform: translateY(-8px); } }
+@media (prefers-reduced-motion: reduce) { .gg-now { animation: none; } }
+.gg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 24px 20px; margin: 0 0 34px; }
+.gg-grid .g-card { min-width: 0; }
+.gg-grid .g-art.g-ps, .gg-grid .g-art.g-xb { display: grid; }
+body:has(> .game) .toast { z-index: 61; } /* (who chose the game, over it: level with it, the game came later and hid it) */
 @media (max-width: 900px) { .guest-back span { display: none; } .guest-back { width: 56px; padding: 0; justify-content: center; } }
-@media (max-width: 640px) { .guest-pill { height: 44px; padding: 0 16px 0 14px; font-size: 15px; margin-right: auto; } .guest-back { width: 44px; height: 44px; } .bar.titled .guest-pill { display: none; } body.guest .bar.titled .guest-back { margin-right: 0; } body.guest .tp-head .guest-where { order: 1; margin: 12px 0 0; font-size: 15px; } body.guest .tp-head .row-btns > [data-guest-next] { grid-column: 1 / -1; } }
+@media (max-width: 640px) { .gg-grid { grid-template-columns: 1fr 1fr; gap: 16px 12px; } .gg-now { min-height: 68px; padding: 10px 10px 10px 18px; margin-bottom: 20px; border-radius: 22px; } .gg-now b { font-size: 17px; } .gg-now span { font-size: 14px; } .gg-now .btn { min-height: 48px; padding: 0 20px; font-size: 17px; } .guest-pill { height: 44px; padding: 0 16px 0 14px; font-size: 15px; margin-right: auto; } .guest-back { width: 44px; height: 44px; } .bar.titled .guest-pill { display: none; } body.guest .bar.titled .guest-back { margin-right: 0; } body.guest .tp-head .guest-where { order: 1; margin: 12px 0 0; font-size: 15px; } body.guest .tp-head .row-btns > [data-guest-next] { grid-column: 1 / -1; } }
 .browse-layer { position: fixed; inset: 0; z-index: 70; width: 100%; height: 100%; border: 0; background: #050506; color-scheme: dark; }
 
 /* ===== On a phone (the owner's choice from the phone mockups, 2026-12-12) =====================================================

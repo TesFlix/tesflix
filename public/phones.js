@@ -270,7 +270,12 @@ function handleCmd(c) {
     }).catch(err => toast(err.message)); break;
     // From a following screen, at "choose": songs as its list had them, and a game (its controller plays it).
     case 'mlist': if (!$('player').hidden) goTo('#/'); playMusic(c.list, c.i || 0, !!c.shuffle, true); musicChosen(songOf(c.list, c.i)); break;
-    case 'game': if (!$('player').hidden) leavePlayer(); openGame(c.kind, c.id, c.name, c.where, true); break;
+    // (From a follower at Choose. GeForce NOW's is asked for on its own page: its queue comes first, gfn.js.)
+    case 'game':
+      if (c.kind === 'gfn') { closeGame(); goTo(`#/games/gfn/play/${enc(c.id)}/${enc(c.name || '')}`); }
+      else { if (!$('player').hidden) leavePlayer(); openGame(c.kind, c.id, c.name, c.where, true); }
+      musicChosen(c.name || 'a game'); // ("iPad chose …", as for songs)
+      break;
     case 'mqueue': api(`/api/src/${c.sk}/item/${enc(c.id)}`).then(t => queueTrack(t, c.at)).catch(err => toast(err.message)); break;
     case 'mtoggle': toggleMusic(); break;
     case 'mnext': nextTrack(false); break;

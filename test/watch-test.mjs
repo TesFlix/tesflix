@@ -267,7 +267,7 @@ await wait(300);
     'GET /api/src/:sk/home', 'GET /api/src/:sk/search', 'GET /api/src/:sk/img',
     'GET /api/src/:sk/section/:key', 'GET /api/src/:sk/section/:key/:what', 'GET /api/src/:sk/children/:id',
     'GET /api/src/:sk/music/:key', 'GET /api/src/:sk/music/:key/:what', 'GET /api/src/:sk/mpl/:id',
-    'GET /api/src/:sk/live/groups', 'GET /api/src/:sk/live/channels', 'POST /api/src/:sk/watched', 'GET /api/session', 'GET /api/src/:sk/item/:id', 'GET /api/src/:sk/live/guide'];
+    'GET /api/src/:sk/live/groups', 'GET /api/src/:sk/live/channels', 'POST /api/src/:sk/watched', 'GET /api/session', 'GET /api/src/:sk/item/:id', 'GET /api/src/:sk/live/guide', 'GET /api/remote/games'];
   ok(remoteMod.CHOOSER.join() === EXPECT.join() && remoteMod.CHOOSER.every(k => remoteMod.PHONE.includes(k) || EXPECT.indexOf(k) >= EXPECT.indexOf('GET /api/session')) && !remoteMod.CHOOSER.includes('POST /api/remote/name'),
     `a chooser’s routes, exactly these ${EXPECT.length}: the phone remote’s, less naming a phone, and what the vehicle’s own pages ask`);
   const smp = (p) => p.replace(/:(\w+)/g, (_, n) => (n === 'sk' ? 'plex' : '1'));
@@ -340,7 +340,7 @@ await wait(300);
     config.update({ sources: [...(cfg || []), { id: 'abcd1234', kind: 'xtream', name: 'My TV', server: 'http://private.host.example:8080', username: 'someone', password: 'secret-pw' }] });
     const g = (await tab.req('GET', '/api/session?choose=watch')).body, full = (await car.req('GET', '/api/session')).body, bare = (await tab.req('GET', '/api/session')).body, text = JSON.stringify(g);
     config.update({ sources: cfg });
-    const OK_KEYS = ['authed', 'role', 'version', 'chooser', 'sources', 'netflix', 'prime', 'appletv', ...[...WEB.keys()], 'pins', 'profile'], extra = Object.keys(g).filter(k => !OK_KEYS.includes(k));
+    const OK_KEYS = ['authed', 'role', 'version', 'chooser', 'sources', 'netflix', 'prime', 'appletv', ...[...WEB.keys()], 'games', 'pins', 'profile'], extra = Object.keys(g).filter(k => !OK_KEYS.includes(k));
     const mine = (g.sources || []).find(s => s.id === 'abcd1234'), theirs = (full.sources || []).find(s => s.id === 'abcd1234');
     ok(g.authed && g.chooser.name === 'iPad' && g.chooser.main === 'Tesla' && !extra.length && mine && mine.live && Object.keys(mine).every(k => ['id', 'kind', 'type', 'name', 'live'].includes(k)) && !/private\.host|someone|secret-pw|As"|friend|update"/.test(text),
       `the vehicle’s pages, for the device: what they need to be drawn (${Object.keys(g).join(', ')}), a source without its account or address${extra.length ? ` (EXTRA: ${extra.join(', ')})` : ''}`);
@@ -370,7 +370,7 @@ await wait(300);
     const arr = await tab.req('POST', '/api/remote/cmd?choose=watch', { type: ['play'], sk: 'plex', id: '79' }), arrW = await tab.req('POST', '/api/watch/cmd', { type: ['toggle'] });
     await wait(150);
     ok(arr.status === 400 && arrW.status === 400 && (carHeard.join('').match(/event: cmd\n/g) || []).length === n, `a command typed ["play"] from a chooser, or ["toggle"] from the device’s own route: refused (${arr.status}, ${arrW.status}), nothing sent`); }
-  // A game on the vehicle stays its own (as at Control): a chooser can't stop or pause it. Stop names what it stops.
+  // A game on the vehicle: a chooser may stop it, whoever started it (the owner's decision), naming it; not pause it. Stop names what it stops.
   { const stops = () => (carHeard.join('').match(/event: cmd\ndata: \{"type":"stop"/g) || []).length, n = stops();
     await car.req('POST', '/api/car/state', { car: CAR, state: { view: 'game', kind: 'pc', title: 'A game' } });
     await wait(100);
@@ -379,10 +379,29 @@ await wait(300);
     await wait(100);
     const other = await tab.req('POST', '/api/remote/cmd?choose=watch', { type: 'stop', view: 'player', sk: 'plex', id: '41' }), none = await tab.req('POST', '/api/remote/cmd?choose=watch', { type: 'stop' });
     await wait(150);
-    ok(g.every(x => x.status === 403) && other.status === 409 && none.status === 409 && stops() === n, `a game on the vehicle: a chooser’s Stop and pause refused (${g.map(x => x.status)}); a film: Stop naming another title, or nothing, stops nothing (${other.status}, ${none.status})`);
+    ok(g[0].status === 409 && g[1].status === 403 && other.status === 409 && none.status === 409 && stops() === n, `a game on the vehicle: a chooser’s Stop that doesn’t name it stops nothing, its pause refused (${g.map(x => x.status)}); a film: Stop naming another title, or nothing, stops nothing (${other.status}, ${none.status})`);
     const right = await tab.req('POST', '/api/remote/cmd?choose=watch', { type: 'stop', view: 'player', sk: 'plex', id: '42' });
     await wait(150);
-    ok(right.status === 204 && stops() === n + 1, '…naming what plays, it stops it'); }
+    ok(right.status === 204 && stops() === n + 1, '…naming what plays, it stops it');
+    await car.req('POST', '/api/car/state', { car: CAR, state: { view: 'game', kind: 'pc', title: 'A game' } }); await wait(100);
+    const gs = []; for (const x of [{ kind: 'ps', title: 'A game' }, { kind: 'pc', title: 'Another' }, { kind: 'pc', title: 'A game' }]) gs.push((await tab.req('POST', '/api/remote/cmd?choose=watch', { type: 'stop', view: 'game', ...x })).status);
+    await wait(150);
+    ok(gs.join() === '409,409,204' && stops() === n + 2, `the game on the vehicle, named: stopped, one started there too; another kind or title stops nothing (${gs})`);
+    await car.req('POST', '/api/car/state', { car: CAR, state: { view: 'player', sk: 'plex', id: '42', title: 'A film', sub: 'Plex', thumb: '/api/src/plex/img?thumb=%2Flibrary%2Fmetadata%2F42%2Fthumb', state: 'playing', duration: 600, tracks: { subs: [{ id: 3, label: 'English' }], audio: [] }, sync: { t: 0.5, playing: true, rate: 1, at: Date.now() } } }); await wait(100); }
+  // Games: what a guest may start is listed (names and pictures, no PC), looked up again as it starts, and called what it is there.
+  { const games = () => [...carHeard.join('').matchAll(/event: cmd\ndata: (\{"type":"game"[^\n]*)/g)].map(m => JSON.parse(m[1])), was = config.get().ps;
+    config.update({ ps: { ...(was || {}), accountId: 'secret-account', consoles: [{ id: 'con1', name: 'PS5-123', ps5: true, ip: '192.168.1.77', regKey: 'secret-key', rpKey: 'secret-key' }] }, pcs: config.get().pcs });
+    const l = await tab.req('GET', '/api/remote/games?choose=watch'), tabOn = (await tab.req('GET', '/api/session?choose=watch')).body.games, asCar = (await car.req('GET', '/api/remote/games')).status;
+    const st = []; for (const x of [{ kind: 'pc', id: 'pc1:desktop' }, { kind: 'ps', id: 'nope' }, { kind: 'xbox', id: 'con1' }, { kind: 'constructor', id: 'con1' }, { kind: 'ps', id: 'con1', name: 'Words from the guest', where: 'x' }]) st.push((await tab.req('POST', '/api/remote/cmd?choose=watch', { type: 'game', ...x })).status);
+    await wait(150);
+    config.update({ ps: was });
+    ok(l.status === 200 && JSON.stringify(l.body) === '{"consoles":[{"kind":"ps","id":"con1","name":"PS5","sub":"PlayStation"}],"rows":[]}' && tabOn === true && asCar === 403, `the games a guest may start: a console by its name, nothing of its address, keys or account (${JSON.stringify(l.body)})`);
+    ok(st.join() === '403,403,403,403,204' && games().length === 1 && games()[0].id === 'con1' && games()[0].name === 'PS5' && !games()[0].where, `one on the list starts, by its name there; the PC’s desktop and anything unlisted refused (${st})`);
+    const { shape } = await import('../lib/guestgames.js');
+    const s = shape({ home: [{ id: 'a', name: 'Den', ps5: true }], psn: [{ id: 'b', name: 'PS5-9', remotePlay: true, home: false }, { id: 'c', name: 'x', remotePlay: false }, { id: 'd', name: 'Den', remotePlay: true, home: true }], xhome: [{ id: 'e', name: 'Series X', power: 'On' }],
+      cloud: [{ id: 'G1', name: 'One', art: 'https://a.example/1', played: 5 }, { id: 'G2', name: 'Two', art: 'javascript:x' }], geforce: [{ id: 7, name: 'Seven', available: true, playable: 'PLAYABLE', art: 'https://a.example/7' }, { id: 8, name: 'Eight', available: false, playable: 'PLAYABLE' }] });
+    ok(s.consoles.map(c => `${c.kind}:${c.id}:${c.name}`).join() === 'ps:a:Den,ps:psn:b:PS5,xhome:e:Series X' && s.rows.map(r => r.games.map(g => `${g.id} ${g.art}`)).flat().join() === 'G1 https://a.example/1?w=480,G2 ,7 https://a.example/7' && !/played|power/.test(JSON.stringify(s)),
+      'the list, from each service: consoles that can be played, each once; cloud games that can be played now; names and pictures only'); }
   const qa = await tab.req('POST', '/api/remote/queue?choose=watch', { op: 'add', sk: 'plex', id: '78', title: 'Later' });
   ok(qa.status === 200 && qa.body.queue.find(x => x.id === '78').byName === 'iPad', 'Add to Up Next: on the vehicle’s Up Next, by “iPad”');
   await car.req('POST', '/api/car/queue', { car: CAR, op: 'clear' });

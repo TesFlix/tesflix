@@ -1,7 +1,7 @@
 // The vehicle's own pages, for a guest: a follower at Choose (a device joined by code, or a signed-in following screen)
 // browsing over its picture (public/choose.js opens `/?choose=…`). They are the same pages, drawn from the main screen's
 // person; what differs is here. Nothing plays on this device: whatever would play is played on the main screen, for
-// everyone, or added to its Up Next. No Settings, profiles, sign-ins, games or Browser. This page isn't a screen of its own
+// everyone, or added to its Up Next. No Settings, profiles, sign-ins or Browser; of games, those it may start (showGuestGames). This page isn't a screen of its own
 // (it never connects as one), and leaves nothing in this browser's storage. What a guest may ask is the server's to say
 // (lib/remote.js CHOOSER); a page or button is left out here because it would be refused, not to refuse it.
 import { $, CHOOSE, chooseUrl, enc, esc, goTo, nav, routeNow } from './util.js';
@@ -40,7 +40,7 @@ export async function startGuest(route, changed) {
   $('guest-back').onclick = () => toPicture('picture');
   nav.take = take;
   listen(changed);
-  api('/api/remote/session').then(s => { state = s.state || {}; guestQueue(s.queue || []); }).catch(() => {});
+  api('/api/remote/session').then(s => { state = s.state || {}; guestQueue(s.queue || []); drawGameNow(); }).catch(() => {});
   route();
 }
 function listen(changed) {
@@ -48,6 +48,7 @@ function listen(changed) {
   const on = (type, fn) => events.addEventListener(type, (e) => { let d = null; try { d = JSON.parse(e.data); } catch {} fn(d || {}); });
   on('state', (s) => {
     const was = state; state = s;
+    drawGameNow();
     // (Another guest's pick, said as it starts. This one's own takes it back to the picture.)
     const c = chosen && Date.now() - chosen.at < 20e3 ? chosen : null;
     if (c && s.title && `${s.sk}/${s.id}/${s.title}` !== `${was.sk}/${was.id}/${was.title}`) { chosen = null; if (c.by !== (session.chooser || {}).name) toast(`${c.by} chose ${s.title}`); }
@@ -66,10 +67,11 @@ function listen(changed) {
 // ---- Which pages --------------------------------------------------------------------------------
 /** YouTube's tabs a guest has (not the person's history, nor Shorts, which play in a player here). */
 export const GUEST_YT = ['home', 'subs', 'library'];
-const PAGES = new Set(['', 'search', 'tv', 'lib', 'coll', 'show', 'movie', 'album', 'artist', 'mpl', 'pod', 'stremio', 'twitch', 'yt', 'netflix', 'prime', 'appletv', 'w']);
+const PAGES = new Set(['', 'search', 'tv', 'lib', 'coll', 'show', 'movie', 'album', 'artist', 'mpl', 'pod', 'stremio', 'twitch', 'yt', 'netflix', 'prime', 'appletv', 'w', 'games']);
 export function guestMay(hash) {
   const p = String(hash || '').replace(/^#\/?/, '').split('/');
   if (p[0] === 'yt') return !p[1] || p[1] === 'pl' || p[1] === 'search' || GUEST_YT.includes(p[1]);
+  if (p[0] === 'games') return !!session.games && !p[1];
   return PAGES.has(p[0]) && !(p[0] === 'search' && p[1] === '@twitch');
 }
 /** The service a page belongs to, when a guest has its rows (showGuestService) in place of the service's own page. */
@@ -92,6 +94,55 @@ export async function showGuestService(id, tab = '', tries = 0) {
   const on = h.tab || tab, tabs = Array.isArray(h.tabs) && h.tabs.length > 1 ? `<nav class="chips lib-tabs" aria-label="${esc(name)}">${h.tabs.map(([k, l]) => `<a class="chip${k === on ? ' on' : ''}" href="#/prime/${enc(k)}">${esc(l)}</a>`).join('')}</nav>` : '';
   view.innerHTML = `<div class="lib-head"><h1>${esc(name)}</h1>${tabs}</div>${rows.map(r => `<h2>${esc(r.title)}</h2><div class="row">${r.items.map(i => card(i, true)).join('')}</div>`).join('')
     || `<p class="muted">${esc(name)} ${h.wait ? 'isn’t ready yet. Try again in a moment.' : 'has nothing to show right now.'}</p>`}`;
+}
+
+// ---- Games --------------------------------------------------------------------------------------
+// The games the vehicle's person can play on their consoles and cloud services (lib/guestgames.js: no PC), started on the
+// vehicle, whose controller plays them; and the one running there, whoever started it, with Stop.
+const GAME_ON = { pc: 'Gaming PC', ps: 'PlayStation', xhome: 'Xbox', xbox: 'Xbox Cloud', gfn: 'GeForce NOW' };
+export async function showGuestGames() {
+  chrome(true, 'games'); backdrop(HELD);
+  view.innerHTML = `<div class="lib-head"><h1>Games</h1></div>${skeletonRows(1)}`;
+  const { consoles, rows } = await api('/api/remote/games');
+  if (routeNow() !== '#/games') return;
+  const one = (kind, g, art, sub) => `<button class="card g-card" type="button" data-gg="${esc(kind)}" data-id="${esc(g.id)}" data-name="${esc(g.name)}"${g.art ? ` data-art="${esc(g.art)}"` : ''}>
+    <div class="art g-art${art}">${g.art ? `<img src="${esc(g.art)}" alt="" loading="lazy" data-onerr="remove">` : ''}<span class="g-name" aria-hidden="true">${esc(g.name)}</span></div><span class="t">${esc(g.name)}</span>${sub ? `<span class="s">${esc(sub)}</span>` : ''}</button>`;
+  const grid = (title, cards) => (cards.length ? `<h2>${esc(title)}</h2><div class="gg-grid">${cards.join('')}</div>` : '');
+  view.innerHTML = `<div class="lib-head"><h1>Games</h1></div><div class="gg-now" id="gg-now" hidden></div>${
+    grid('Consoles', consoles.map(c => one(c.kind, c, c.kind === 'ps' ? ' g-ps' : ' g-xb', c.sub)))}${rows.map(r => grid(r.name, r.games.map(g => one(r.kind, g, '', '')))).join('')
+    || (consoles.length ? '' : '<p class="muted">No games to start right now. Try again in a moment.</p>')}`;
+  view.querySelectorAll('[data-gg]').forEach(b => { b.onclick = () => askGame(b.dataset); });
+  drawGameNow();
+}
+let gameNow = '';
+function drawGameNow() {
+  const el = $('gg-now');
+  if (!el) return;
+  const on = state.view === 'game', key = on ? `${state.kind}/${state.title || ''}` : '';
+  if (!on) { el.hidden = true; gameNow = ''; return; }
+  if (!el.hidden && key === gameNow) return;
+  gameNow = key;
+  el.innerHTML = `<div><b>${esc(`${mainName()} is playing ${state.title || 'a game'}`)}</b><span>${esc(GAME_ON[state.kind] || 'Game')}</span></div><button class="btn ghost" type="button">Stop</button>`;
+  el.hidden = false;
+  el.querySelector('button').onclick = askStop;
+}
+function askGame({ gg, id, name, art }) {
+  const now = state.title && ['player', 'music', 'game'].includes(state.view) ? `${state.title} is playing now.` : '';
+  sheet(`<div class="item-sheet"><div class="is-head">${art ? `<img src="${esc(art)}" alt="" class="wide">` : ''}<div><b>${esc(name)}</b><span>${esc(GAME_ON[gg] || '')}</span></div></div>
+    <button class="btn block" type="button" data-g="play">Play on ${esc(mainName())}</button>
+    <button class="btn ghost block is-cancel" type="button" data-g="cancel">Cancel</button>
+    <p class="muted guest-where">${esc([now, `Played with ${mainName()}’s controller.`].filter(Boolean).join(' '))}</p></div>`,
+  (g) => { if (g === 'play') send('game', { kind: gg, id }); });
+}
+// (Asked first: whoever plays may not have saved. It names the game: another started meanwhile isn't stopped.)
+function askStop() {
+  const { kind, title } = state;
+  sheet(`<div class="item-sheet"><div class="is-head"><div><b>${esc(`Stop ${title || 'the game'}?`)}</b><span>Anything not saved may be lost</span></div></div>
+    <button class="btn block" type="button" data-g="stop">Stop</button><button class="btn ghost block is-cancel" type="button" data-g="cancel">Cancel</button></div>`,
+  async (g) => {
+    if (g !== 'stop') return;
+    try { await api('/api/remote/cmd', { body: { type: 'stop', view: 'game', kind, title } }); } catch (err) { if (err.message !== 'signed out') toast(err.message); }
+  });
 }
 
 // ---- Picking ------------------------------------------------------------------------------------

@@ -50,6 +50,7 @@ import { CHECKS as serviceChecks } from './lib/servicecheck.js';
 import * as browser from './lib/browser.js';
 import * as pcs from './lib/games/pcs.js';
 import * as ps from './lib/games/ps.js';
+import * as guestgames from './lib/guestgames.js';
 import * as telemetry from './lib/games/telemetry.js';
 import * as sessions from './lib/sessions.js';
 import * as who from './lib/who.js';
@@ -861,6 +862,7 @@ const chooserSession = (req) => ({
   sources: sources.all().map(sources.publicInfo).map(s => Object.fromEntries(CHOOSER_SOURCE.filter(k => s[k] !== undefined).map(k => [k, s[k]]))),
   netflix: netflix.enabled() && netflix.kept(), prime: prime.enabled(), appletv: appletv.on() && appletv.kept(),
   ...Object.fromEntries([...WEB.values()].map(s => [s.id, s.enabled() && s.kept()])),
+  games: guestgames.any(), // (the Games tab: something of theirs a guest may start)
   pins: pinsOf(req.who), profile: null,
 });
 app.get('/api/session', wrap(async (req, res) => {
@@ -964,17 +966,21 @@ app.post('/api/remote/name', wrap(async (req, res) => {
   const me = remote.setName(req, (req.body || {}).name);
   res.json({ pid: me.pid, name: me.name, color: me.color });
 }));
+// The games a guest may start from its pages: names and pictures (lib/guestgames.js). A phone has none.
+app.get('/api/remote/games', wrap(async (req, res) => { if (!req.chooser) return res.status(403).json({ error: 'Only the vehicle can do that.', code: 'REMOTE_DENIED' }); res.json(await guestgames.list()); }));
 app.get('/api/remote/events', (req, res) => { const carId = needRemote(req, res); if (carId) remote.remoteStream(req, res, carId); });
 app.post('/api/remote/cmd', wrap(async (req, res) => {
   const carId = needRemote(req, res); if (!carId) return;
   // A phone acts for its vehicle's screen: playing one of the person's one-player services (lib/players.js) while another
   // of their screens has it is asked on the phone (409 IN_USE), and taken for the vehicle once it confirms (`over`).
   if (ownAsked(req)) return res.status(403).json(OWN_LIST); // (nor played through from a phone, which would hear of each title)
-  const b = req.body || {}, sk = b.type === 'play' || b.type === 'music' ? b.sk : b.type === 'next' ? (remote.queueOf(carId)[0] || {}).sk : '';
+  let b = req.body || {}; const sk = b.type === 'play' || b.type === 'music' ? b.sk : b.type === 'next' ? (remote.queueOf(carId)[0] || {}).sk : '';
   if (req.chooser) remote.chooserMay(req.chooser, b); // (a follower browsing to choose: Choose's commands only)
   else remote.phoneMay(req, 'cmd', b); // (a phone at Queue: none; checked here too for a browser signed in as well, which the gate let by)
   if (players.isOne(sk)) players.claim(remote.carWhoOf(carId), carId, sk, { over: b.over });
-  remote.command(carId, req.body);
+  // (A game a guest starts is one on its list, by the name it has there; its level is asked again, the list having taken a moment.)
+  if (req.chooser && b.type === 'game') { b = await guestgames.start(b); req.chooser.check(); }
+  remote.command(carId, b);
   if (req.chooser) remote.chooserDid(req.chooser, b); // ("iPad chose …" on the main screen, with Undo)
   res.status(204).end();
 }));
