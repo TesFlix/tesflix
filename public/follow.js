@@ -69,7 +69,7 @@ export function setLevel(d) {
   if (lead) { render(); if (was !== level) levelSaid(was); }
 }
 // Browse (at Choose, from the tools): the main screen's library, as its person and profile, over this picture, which plays
-// on underneath with its sound as it was (public/choose.js, public/remote.js as a chooser). Picture, or a pick played now,
+// on underneath with its sound as it was (public/choose.js, public/guest.js). Picture, or a pick played now,
 // comes back. Beside it, this screen's own Home keeps its "Play where?" for its own library (askWhere below).
 function browse() {
   if (!can('choose')) return;

@@ -198,9 +198,9 @@ app.get('/remote.webmanifest', (req, res) => res.type('application/manifest+json
 app.get(Object.keys(PAGES), (req, res, next) => {
   const file = PAGES[req.path];
   if (file === 'watch.html' && !watch.on()) return res.status(404).type('text/plain').send('Not found'); // (watch along is off on this server: lib/watch.js)
-  // The vehicle's own pages (or the phone remote's) as a follower's Browse (public/choose.js, public/guest.js) are framed by
-  // TesFlix's own pages, over the picture: only then, and only by this same address (every other page, and this one opened as a phone's, may be framed by nothing).
-  if ((file === 'remote.html' || file === 'index.html') && req.query.choose) { res.set('X-Frame-Options', 'SAMEORIGIN'); res.set('Content-Security-Policy', String(res.get('Content-Security-Policy')).replace("frame-ancestors 'none'", "frame-ancestors 'self'")); }
+  // The vehicle's own pages as a follower's Browse (public/choose.js, public/guest.js) are framed by
+  // TesFlix's own pages, over the picture: only then, and only by this same address (every other page, the phone remote's too, may be framed by nothing).
+  if (file === 'index.html' && req.query.choose) { res.set('X-Frame-Options', 'SAMEORIGIN'); res.set('Content-Security-Policy', String(res.get('Content-Security-Policy')).replace("frame-ancestors 'none'", "frame-ancestors 'self'")); }
   let html = pageCache.get(file);
   if (!html) {
     try { html = fs.readFileSync(path.join(here, 'public', file), 'utf8'); } catch { return next(); }
@@ -699,7 +699,7 @@ app.use('/api', (req, res, next) => {
     req.watcher = d;
     return next();
   }
-  // A follower at Choose, browsing to choose with the phone remote's pages (public/remote.js as a chooser): the routes on
+  // A follower at Choose, browsing to choose with the vehicle's own pages (public/guest.js): the routes on
   // lib/remote.js CHOOSER alone. `choose=watch`: a watch-along device, by its cookie, read here for those routes only and its
   // level checked on every request (watch.chooser: 403 below Choose). A device's cookie with no other sign-in is taken the
   // same way for pictures alone (GET /api/src/:sk/img: they carry no `choose`); anything else needs `choose=watch`, so a
