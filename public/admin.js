@@ -122,7 +122,7 @@ function howCells(h) {
   if (!h) return ['<span class="faint">not known</span>', ''];
   const at = h.height ? `${h.height}p` : '';
   if (h.kind === 'copy') return ['Copy of the main screen’s', '<span class="muted">nothing more converted</span>'];
-  if (h.kind === 'as-is') return ['Sent as it is', `<span class="muted">${[at, 'nothing converted'].filter(Boolean).join(', ')}</span>`];
+  if (h.kind === 'as-is') return ['Sent as it is', `<span class="muted">${[at, h.hevc && 'HEVC', 'nothing converted'].filter(Boolean).join(', ')}</span>`];
   if (h.kind === 'plex') return ['Converted by Plex', `<span class="muted">${esc(at)}</span>`];
   if (h.kind === 'here') return ['Converted here', `<span class="muted">${esc([encName(h.encoder), at ? `to ${at}${h.kbps ? ` at ${Math.round(h.kbps / 100) / 10} Mb/s` : ''}` : ''].filter(Boolean).join(', '))}</span>`];
   if (h.kind === 'sound') return ['Sound only', ''];

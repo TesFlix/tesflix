@@ -23,7 +23,7 @@ const visible = (el) => {
 // What can take the focus right now: only the top layer (a sheet, a menu, the player's
 // controls), otherwise the page with its top bar and dock.
 function layer() {
-  for (const sel of ['.pin-sheet', '#sheet:not([hidden])', '#p-menu:not([hidden])', '#np:not([hidden])', '#player:not([hidden])']) {
+  for (const sel of ['.pin-sheet', '#sheet:not([hidden])', '#p-menu:not([hidden])', '#np:not([hidden])', '#p-moresheet:not([hidden])', '#player:not([hidden])']) {
     const el = document.querySelector(sel);
     if (el) return el;
   }
@@ -119,6 +119,12 @@ export function initNav({ mode, back, player, page }) {
     if (m === 'off') return false;
     const at = document.activeElement;
     const onControl = at && at !== document.body && layer().contains(at);
+    // More like this open over the video (its button still chosen): B puts it away first, as the keyboard's Escape does
+    // (morelike.js), and the keys move about it rather than skipping the video under it.
+    if (m === 'player' && !onControl && document.querySelector('#p-moresheet:not([hidden])')) {
+      if (what === 'back') { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); return true; }
+      return move(what);
+    }
     if (m === 'player' && !onControl) {
       // Nothing chosen: the keys drive the video. Up or down brings the controls into reach.
       if (what === 'ok') return player.toggle(), true;
@@ -139,13 +145,16 @@ export function initNav({ mode, back, player, page }) {
       const tab = shelfUp() && document.querySelector('#dock .shelf-open');
       if (tab) { tab.click(); focus(tab); return true; }
       if (at && at !== document.body) at.blur();
-      const sheet = document.querySelector('.pin-sheet, #sheet:not([hidden]), #p-menu:not([hidden])');
+      const sheet = document.querySelector('.pin-sheet, #sheet:not([hidden]), #p-menu:not([hidden]), #p-moresheet:not([hidden])');
       if (sheet) { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); if (from) setTimeout(() => { if (from && from.isConnected && layer() === document.body) focus(from); from = null; }, 80); return true; }
       if (m === 'player') return player.close(), true;
       back();
       return true;
     }
-    return move(what);
+    const moved = move(what);
+    // Up with nothing above, at the top of a page: the page is pulled to refresh (public/pullrefresh.js).
+    if (!moved && what === 'up' && layer() === document.body && scrollY <= 0 && page.refresh) page.refresh();
+    return moved;
   };
 
   // Keyboard
@@ -165,7 +174,7 @@ export function initNav({ mode, back, player, page }) {
     if (typing(at)) return;
     if (e.key === ' ' && mode() === 'player' && (!at || at === document.body)) { if (act('ok')) e.preventDefault(); return; }
     if (e.key === 'Backspace') { if (act('back')) e.preventDefault(); return; }
-    if (e.key === 'Escape' && mode() === 'player' && !document.querySelector('.pin-sheet, #sheet:not([hidden]), #p-menu:not([hidden])')) { if (act('back')) e.preventDefault(); }
+    if (e.key === 'Escape' && mode() === 'player' && !document.querySelector('.pin-sheet, #sheet:not([hidden]), #p-menu:not([hidden]), #p-moresheet:not([hidden])')) { if (act('back')) e.preventDefault(); }
   });
 
   // Controller: D-pad or left stick moves (repeating while held), A opens, B goes back.

@@ -438,6 +438,57 @@ lines
   const { signInRefused } = await import('../lib/youtube.js');
   check(signInRefused('Failed to refresh access token: 400') && signInRefused('Authorization server returned an error') && !signInRefused('fetch failed') && !signInRefused('Failed to refresh access token: 503') && !signInRefused('Failed to get client ID: 500'), 'youtube: only Google refusing the sign-in ends it, not a failure to reach Google');
 }
+// Qualities (lib/ffmpeg-args.js): each its own height and rate, 1080p at the 8 Mb/s Plex needs to send 1080p; the owner's
+// MAX_HEIGHT and MAX_VIDEO_KBPS cap only when set; H.264 level 5.1 above 1080p.
+{
+  const { limitsFor, kbpsFor, h264Level } = await import('../lib/ffmpeg-args.js');
+  const none = { maxHeight: 0, maxKbps: 0 };
+  const a = limitsFor(2160, none), b = limitsFor(1080, none), c = limitsFor(1440, { maxHeight: 1080, maxKbps: 0 }), d = limitsFor(2160, { maxHeight: 0, maxKbps: 10000 }), e = limitsFor(undefined, none);
+  check(a.maxHeight === 2160 && a.maxKbps === 25000 && b.maxKbps === 8000 && c.maxHeight === 1080 && c.maxKbps === 8000 && d.maxKbps === 10000 && e.maxHeight === 1080,
+    `qualities: 4K at 25 Mb/s, 1080p at 8 with no caps set; the owner's caps hold when set; nothing asked is 1080p (${JSON.stringify({ a, b, c, d, e })})`);
+  check(kbpsFor(1080, {}) === 8000 && kbpsFor(800, {}) === 8000 && kbpsFor(1080, { maxKbps: 6000 }) === 6000 && h264Level(1080) === '4.1' && h264Level(2160) === '5.1', 'qualities: a picture between two takes the rate above; H.264 5.1 only above 1080p');
+}
+// Pull to refresh (lib/who.js fresh): set for a request that carries X-TC-Fresh, and for what it starts; not otherwise.
+{
+  const who = await import('../lib/who.js');
+  const inside = await who.run(who.OWNER, async () => { await new Promise(r => setTimeout(r, 1)); return who.withValues({ x: 1 }, () => who.fresh()); }, { fresh: true });
+  check(inside === true && who.run(who.OWNER, () => who.fresh()) === false && who.fresh() === false, 'pull to refresh: a refresh request passes over what services keep, through its awaits; others don\'t');
+}
+// YouTube: a Short goes on to a Short (pickShort), and a refreshed Home leads with what wasn't shown (unseenFirst).
+{
+  const { pickShort, unseenFirst } = await import('../lib/youtube.js');
+  const s = pickShort(['aaaaaaaaaaa', 'bbbbbbbbbbb', 'ccccccccccc'], 'aaaaaaaaaaa', ['bbbbbbbbbbb']);
+  check(s && s.id === 'ccccccccccc' && s.short === true && pickShort(['aaaaaaaaaaa'], 'aaaaaaaaaaa') === null, 'youtube shorts: the next Short is one YouTube\'s Shorts would play, not this one or one just played; none, nothing');
+  const v = (id) => ({ id }), r = unseenFirst({ items: ['a', 'b', 'c', 'd'].map(v), shorts: ['x', 'y'].map(v), next: 'n' }, ['a', 'c', 'x']);
+  check(r.items.map(i => i.id).join('') === 'bdac' && r.shorts.map(i => i.id).join('') === 'yx' && r.next === 'n', 'youtube refresh: videos not shown lately come first, in YouTube\'s order; the rest after');
+}
+// YouTube's Autoplay (lib/youtube.js pickNext): YouTube's own pick, else the first it suggests; never a short, a live one,
+// the video itself or one just played.
+{
+  const { pickNext } = await import('../lib/youtube.js');
+  const lock = (id, extra = {}) => ({ lockupViewModel: { contentId: id, contentType: 'LOCKUP_CONTENT_TYPE_VIDEO', metadata: { lockupMetadataViewModel: { title: { content: 'T ' + id } } }, ...extra } });
+  const ids = ['aaaaaaaaaaa', 'bbbbbbbbbbb', 'ccccccccccc', 'ddddddddddd'];
+  const raw = (auto) => ({ playerOverlays: auto ? { autoplay: { autoplayVideo: { clickTrackingParams: 'x', watchEndpoint: { videoId: auto } } } } : {},
+    contents: { results: [lock('sssssssssss', { contentType: 'LOCKUP_CONTENT_TYPE_SHORT' }), lock('lllllllllll', { badge: 'BADGE_STYLE_TYPE_LIVE' }), ...ids.map(i => lock(i))] } });
+  const pick = (r, skip) => (pickNext(r, 'aaaaaaaaaaa', skip) || {}).id;
+  check(pick(raw('ccccccccccc')) === 'ccccccccccc', 'youtube autoplay: YouTube\'s own pick when it suggests one');
+  check(pick(raw('')) === 'bbbbbbbbbbb', 'youtube autoplay: else the first suggestion, not a short, a live one or the video itself');
+  check(pick(raw('ccccccccccc'), ['ccccccccccc', 'bbbbbbbbbbb']) === 'ddddddddddd', 'youtube autoplay: never one just played');
+  check(pickNext({}, 'aaaaaaaaaaa') === null, 'youtube autoplay: nothing suggested, nothing offered');
+}
+// More like this (lib/youtube.js relatedOf): the videos beside one, from the first answer and from a further page; no Shorts, not
+// the video itself, and the token for the page after.
+{
+  const { relatedOf } = await import('../lib/youtube.js');
+  const lock = (id, type = 'VIDEO') => ({ lockupViewModel: { contentId: id, contentType: `LOCKUP_CONTENT_TYPE_${type}`, metadata: { lockupMetadataViewModel: { title: { content: 'T ' + id } } } } });
+  const more = (t) => ({ continuationItemRenderer: { continuationEndpoint: { continuationCommand: { token: t } } } });
+  const first = { contents: { twoColumnWatchNextResults: { results: { results: { contents: [more('comments')] } }, secondaryResults: { secondaryResults: { results: [lock('aaaaaaaaaaa'), lock('bbbbbbbbbbb'), lock('sssssssssss', 'SHORT'), lock('ccccccccccc'), more('page2')] } } } } };
+  const a = relatedOf(first, 'aaaaaaaaaaa', false);
+  check(a.items.map(v => v.id).join(',') === 'bbbbbbbbbbb,ccccccccccc' && a.token === 'page2', 'youtube more like this: its suggestions, not Shorts or the video itself, and the next page (not the comments\' page)');
+  const b = relatedOf({ onResponseReceivedEndpoints: [{ appendContinuationItemsAction: { continuationItems: [lock('ddddddddddd'), more('page3')] } }] }, 'aaaaaaaaaaa', true);
+  check(b.items.map(v => v.id).join() === 'ddddddddddd' && b.token === 'page3', 'youtube more like this: a further page, and the one after it');
+  check(relatedOf({}, 'aaaaaaaaaaa', false).items.length === 0 && relatedOf({}, 'aaaaaaaaaaa', true).token === '', 'youtube more like this: nothing suggested, nothing listed and no next page');
+}
 // The car app's shared core loads before every other part, so it may import only helpers.
 {
   const fs = await import('node:fs');
@@ -745,7 +796,7 @@ lines
     'friends: a friend may use Netflix with their own account, and nothing else under its name');
   check(friendAllowed('POST', '/api/news/seen') && friendAllowed('POST', '/api/tips/seen') && friendAllowed('GET', '/api/xbox/status') && friendAllowed('POST', '/api/xbox/signin') && friendAllowed('GET', '/api/xbox/games') && friendAllowed('GET', '/api/xbox/consoles') && friendAllowed('POST', '/api/xbox/consoles/F400000000000001/wake') && friendAllowed('GET', '/api/xbox/consoles/F400000000000001/status') && friendAllowed('POST', '/api/xbox/signout') && friendAllowed('POST', '/api/twitch/enable')
     && !friendAllowed('GET', '/api/games') && !friendAllowed('POST', '/api/games/link'), 'friends: may dismiss their own "what’s new" and sign in to their own Xbox (its consoles too), and still can’t reach the owner’s PCs and consoles');
-  check(friendAllowed('POST', '/api/yt/music') && friendAllowed('POST', '/api/yt/music-warm') && friendAllowed('POST', '/api/yt/enable') && !friendAllowed('POST', '/api/sources/youtube/remove'), 'friends: may turn their own YouTube and YouTube Music on and off, through their own switches only');
+  check(friendAllowed('POST', '/api/yt/music') && friendAllowed('POST', '/api/yt/music-warm') && friendAllowed('POST', '/api/yt/enable') && friendAllowed('POST', '/api/yt/autoplay') && friendAllowed('GET', '/api/yt/next/aqz-KE-bpKQ') && !friendAllowed('POST', '/api/sources/youtube/remove'), 'friends: may turn their own YouTube and YouTube Music on and off, through their own switches only');
 }
 {
   const svc = await import('../public/services.js');
@@ -816,7 +867,7 @@ lines
       'sign-in form: the line under the heading is left out when it only says the heading again');
     check(sf.renewIn(600) === 540000 && sf.renewIn(60) === 30000 && sf.renewIn(0) === 540000 && sf.renewIn('x') === 540000 && sf.renewIn(undefined) === 540000,
       'sign-in form: the vehicle’s QR code is made again a minute before its ten minutes run out (half a minute at least)');
-    check(sf.newDevice('Hulu') === 'Hulu will see a new device and may ask if it’s you.', 'sign-in form: one line under the form');
+    check(sf.newDevice('Hulu') === 'Hulu may ask if it’s you.', 'sign-in form: one line under the form');
   }
   check(JSON.stringify(nf.boxesOf([{ x: 10.4, y: 20, w: 300, h: 50, k: 'email' }, { x: 1, y: 1, w: 2, h: 2, k: 'text' }, null, { x: 5, y: 5, w: 99999, h: 40, k: '<b>' }])) === JSON.stringify([{ x: 10, y: 20, w: 300, h: 50, k: 'email' }, { x: 5, y: 5, w: 1280, h: 40, k: 'text' }]) && nf.boxesOf('x').length === 0,
     'netflix: where its text boxes are is checked and kept inside the screen before a viewer is told');

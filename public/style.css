@@ -223,6 +223,11 @@ body.scrolled:has(#bb) .bar { background: linear-gradient(var(--bg) 30%, rgba(5,
 .chips { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 22px; }
 .chip { min-height: 46px; padding: 0 18px; display: inline-flex; align-items: center; border-radius: 23px; border: 1px solid var(--line); background: rgba(255,255,255,.06); font-weight: 600; font-size: 16px; color: var(--fg-2); }
 .chip.on { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+/* A title's versions under Play (library.js versionRow). */
+.tp-ver { margin-top: 18px; }
+.tp-ver-h { font-size: 14px; margin-bottom: 8px; }
+.tp-ver .chips { margin: 0; }
+.tp-ver .chip { cursor: pointer; font: inherit; font-size: 15px; font-weight: 600; }
 .more { margin: 26px auto 0; display: flex; }
 .loading { color: var(--fg-2); padding: 40px 0; }
 
@@ -369,8 +374,17 @@ body.scrolled:has(#bb) .bar { background: linear-gradient(var(--bg) 30%, rgba(5,
 .mini.pip.sizing .pip-size path { stroke: #fff; stroke-width: 5.4; }
 .mini.pip.pip-bl, .mini.pip.pip-tl { right: auto; left: 24px; }
 .mini.pip.pip-tr, .mini.pip.pip-tl { bottom: auto; top: 104px; }
-.mini.pip.dragging { cursor: grabbing; transition: none; box-shadow: 0 24px 60px rgba(0,0,0,.55); }
-.mini.pip.settling { transition: transform .3s cubic-bezier(.2, .8, .2, 1); }
+.mini.pip.dragging { cursor: grabbing; transition: scale .2s cubic-bezier(.2,.8,.2,1), opacity .2s; box-shadow: 0 24px 60px rgba(0,0,0,.55); transform-origin: 50% 50%; z-index: 13; }
+.mini.pip.settling { transition: transform .3s cubic-bezier(.2, .8, .2, 1), scale .2s, opacity .2s; }
+/* Dragged to the Stop target at the foot: the card shrinks over it, and let go there it falls away while Undo shows
+   (playback.js wirePip, the same target and Undo as a multi-view's). */
+.mini.pip.hot { scale: .6; opacity: .8; }
+.mini.pip.gone { scale: .5; opacity: 0; pointer-events: none; transition: scale .22s, opacity .22s; }
+.mv-bin.pip-bin, .mv-undo.pip-undo { position: fixed; bottom: 112px; z-index: 14; } /* (above the card being dragged: red over it when it would go) */
+.pip-bin.on { opacity: 1; transform: translateX(-50%) scale(1); }
+.pip-bin.on.hot { background-color: var(--danger); border-color: var(--danger); color: #fff; transform: translateX(-50%) scale(1.14); }
+body.flat .pip-bin.on.hot { background-color: var(--danger) !important; }
+@media (prefers-reduced-motion: reduce) { .mini.pip.dragging, .mini.pip.gone { transition: none; } }
 .player:not(.swiping) { transition: transform .2s ease, opacity .2s ease; } /* (a swipe let go early eases back) */
 .mini.pip .pip-open { display: block; width: 100%; padding: 0; border: 0; background: #000; cursor: pointer; }
 .mini.pip .mini-pip { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; border-radius: 0; }
@@ -888,6 +902,16 @@ body.flat .mv-layer.dragging ~ .mv-bin.hot { background-color: var(--danger) !im
 #player:not(.multi) > .screen { transition: height .3s cubic-bezier(.2,.8,.2,1); }
 #player:not(.multi) > .controls { transition: opacity .25s, bottom .3s cubic-bezier(.2,.8,.2,1); }
 .p-tools :is(#p-sc, #p-rep).on { background: var(--fg); color: var(--bg); }
+/* Autoplay (YouTube): a small switch, its knob a play mark when on and a pause mark when off. */
+.p-tools .cap.icon.ap-sw { width: 64px; }
+.ap-trk { position: relative; width: 40px; height: 22px; border-radius: 11px; background: rgba(255,255,255,.28); transition: background .2s; pointer-events: none; }
+.ap-kn { position: absolute; top: -2px; left: -2px; width: 26px; height: 26px; border-radius: 50%; background: #e9e9ea; color: #1c1c1e; display: flex; align-items: center; justify-content: center; box-shadow: 0 1px 3px rgba(0,0,0,.4); transition: transform .2s cubic-bezier(.2,.8,.2,1), background .2s; }
+.ap-sw.on .ap-trk { background: rgba(255,255,255,.85); }
+.ap-sw.on .ap-kn { transform: translateX(18px); background: #fff; }
+.ap-sw .ap-on, .ap-sw.on .ap-off { display: none; }
+.ap-sw.on .ap-on { display: block; }
+@media (prefers-reduced-motion: reduce) { .ap-trk, .ap-kn { transition: none; } }
+#player:has(#p-upnext:not([hidden])) #p-next { display: none; } /* (the card says what is next: the pill would say it twice) */
 .mv-rule:has(+ #mv-sc[hidden]) { display: none; } /* (no Scores for this person: no line over nothing in the pill) */
 .sc-strip { position: absolute; left: 0; right: 0; bottom: 0; height: var(--sc); z-index: 6; box-sizing: border-box; display: flex; align-items: stretch; overflow: hidden; font-size: clamp(16px, 1.2vw, 23px); line-height: 1.2; background: #141416; border-top: 1px solid rgba(255,255,255,.1); touch-action: none; -webkit-user-select: none; user-select: none; }
 .sc-tab { flex: none; min-width: 6.4em; display: flex; align-items: center; justify-content: center; gap: .5em; padding: 0 1em; font-weight: 800; white-space: nowrap; background: #26262A; border-right: 1px solid rgba(255,255,255,.14); }
@@ -924,6 +948,7 @@ body.flat .mv-layer.dragging ~ .mv-bin.hot { background-color: var(--danger) !im
 .p-tools { position: absolute; right: 36px; top: 30px; height: 60px; padding: 4px; border-radius: 30px; display: flex; gap: 2px; z-index: 6; }
 .cap { height: 50px; min-width: 50px; padding: 0 18px; border-radius: 25px; border: 0; background: transparent; display: flex; align-items: center; justify-content: center; gap: 8px; font-weight: 600; font-size: 17px; white-space: nowrap; }
 .cap.icon { padding: 0; width: 50px; }
+#p-cc-label:empty { display: none; } /* (subtitles off: the captions mark alone) */
 .cap[aria-expanded="true"] { background: rgba(255,255,255,.18); }
 .cap .q-h { color: var(--fg-2); font-weight: 500; pointer-events: none; } /* (a tap on it is a tap on the button) */
 #p-fav { font-size: 26px; padding: 0 12px; }
@@ -1316,6 +1341,7 @@ body.flat .setup-card { background: var(--panel-2); }
 @media (max-width: 1000px) {
   .setup-card { flex-direction: column; gap: 28px; text-align: center; }
   .setup-card .sc-body { align-items: center; }
+  .setup-card .sc-body:has(> .nfp-form) { align-self: stretch; } /* (a sign-in form takes the card's width, not that of its longest line) */
   .pair-sheet { flex-direction: column; gap: 24px; text-align: center; }
   .pair-sheet .sc-body { align-items: center; }
 }
@@ -2146,6 +2172,28 @@ h2 .un-clear { margin-left: 12px; vertical-align: middle; font-size: 15px; }
 /* Skips add up (skipTally in util.js): the running total on the button last tapped, then one jump. */
 .skip-tally { position: absolute; left: 50%; bottom: calc(100% + 6px); transform: translateX(-50%); z-index: 5; padding: 4px 10px; border-radius: 12px; background: rgba(36,36,40,.86); border: 1px solid rgba(255,255,255,.16); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); color: var(--fg); font: 700 14px var(--font); font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; }
 .skip-tally.pop { animation: tally-pop .18s cubic-bezier(.2,.8,.2,1); }
+/* A double tap on the picture's side (public/dtap.js): a soft wash on that side, the app's chevrons sweeping outward
+   with each tap, the count in the skip buttons' pill, the time it lands on, and a ring from the finger. */
+.dt-layer { position: absolute; z-index: 6; pointer-events: none; overflow: hidden; }
+.dt-side { position: absolute; top: 0; bottom: 0; width: 38%; display: grid; place-items: center; opacity: 0; transition: opacity .22s cubic-bezier(.2,.8,.2,1); overflow: hidden; }
+.dt-side.l { left: 0; } .dt-side.r { right: 0; }
+.dt-side.on { opacity: 1; }
+.dt-side::before { content: ''; position: absolute; top: -30%; bottom: -30%; width: 150%; background: rgba(255,255,255,.10); border-radius: 50%; }
+.dt-side.l::before { right: 0; } .dt-side.r::before { left: 0; }
+.dt-in { position: relative; display: flex; flex-direction: column; align-items: center; gap: 10px; color: var(--fg); }
+.dt-chev { display: flex; }
+.dt-side.l .dt-chev { flex-direction: row-reverse; }
+.dt-chev svg { width: 34px; height: 34px; margin: 0 -6px; opacity: .35; }
+.dt-chev.go svg { animation: dt-chev .42s cubic-bezier(.2,.8,.2,1) both; }
+.dt-chev.go svg:nth-child(2) { animation-delay: .07s; } .dt-chev.go svg:nth-child(3) { animation-delay: .14s; }
+@keyframes dt-chev { 0% { opacity: .35; scale: .85; } 45% { opacity: 1; scale: 1; } 100% { opacity: .35; scale: 1; } }
+.dt-count { padding: 6px 14px; border-radius: 16px; background: rgba(36,36,40,.86); border: 1px solid rgba(255,255,255,.16); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); font: 700 20px var(--font); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dt-count.pop { animation: tally-pop .18s cubic-bezier(.2,.8,.2,1); }
+.dt-to { font-size: 15px; color: rgba(255,255,255,.85); font-variant-numeric: tabular-nums; text-shadow: 0 1px 6px rgba(0,0,0,.6); }
+.dt-to:empty { display: none; }
+.dt-ring { position: absolute; width: 84px; height: 84px; margin: -42px 0 0 -42px; border-radius: 50%; border: 2px solid #fff; animation: dt-ring .6s cubic-bezier(.2,.6,.3,1) forwards; }
+@keyframes dt-ring { from { opacity: .6; transform: scale(.7); } to { opacity: 0; transform: scale(1.45); } }
+@media (prefers-reduced-motion: reduce) { .dt-side { transition: none; } .dt-chev.go svg, .dt-count.pop { animation: none; } .dt-ring { display: none; } }
 @keyframes tally-pop { from { scale: .85; opacity: .6; } to { scale: 1; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .skip-tally.pop { animation: none; } }
 .t-btn { position: relative; }
@@ -2441,6 +2489,19 @@ body.flat .glass-btn.bt-white { background-color: var(--fg) !important; }
 .ii-row .kind svg { width: 24px; height: 24px; }
 .ii-row .kind-plain { background: rgba(255,255,255,.10); color: var(--fg); }
 .ii-chev { color: var(--fg-2); flex: 0 0 auto; }
+
+/* Pull to refresh (public/pullrefresh.js): the button under the top bar. Its place, size and turn are set as it is pulled; the
+   white is the gear tip's. Layers: place and fade, grow, the disc (its bloom), the turning mark. */
+.ptr { position: fixed; left: 50%; top: 0; z-index: 9; width: 52px; height: 52px; margin-left: -26px; pointer-events: none; will-change: transform, opacity; }
+.ptr-g, .ptr-d { width: 100%; height: 100%; }
+.ptr-d { box-sizing: border-box; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: rgba(44,44,46,.94); color: var(--fg); border: 1px solid rgba(255,255,255,.14); box-shadow: 0 6px 18px rgba(0,0,0,.45); transition: background-color .2s ease, color .2s ease, border-color .2s ease; }
+.ptr.ready .ptr-d { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.ptr-i { display: block; width: 26px; height: 26px; }
+.ptr-i svg { display: block; }
+.bb.ptr-grow { overflow-x: clip; } /* (the picture grown wider than the screen while pulled: no sideways scrolling for it) */
+.bb.ptr-grow > .bb-art { transform-origin: 50% 100%; will-change: transform; }
+html.ptr-pull body { -webkit-user-select: none; user-select: none; }
+@media (prefers-reduced-motion: reduce) { .ptr-d { transition: none; } }
 
 /* ===== bt- morph cue: copy from here ===================================== */
 /* Phone <-> tablet cue, "V4 lighter line". The outline is ONE element (a rounded
@@ -3205,7 +3266,8 @@ body.flat .lk-card { backdrop-filter: none; -webkit-backdrop-filter: none; backg
   #player .p-tools .cap { flex: none; height: 44px; min-width: 44px; padding: 0 10px; font-size: 15px; }
   #player .p-tools #p-fs { display: none; }
   #player .p-tools .cap.icon { width: 44px; padding: 0; }
-  #player .p-tools #p-cc-label { display: inline; }
+  #player .p-tools #p-cc-label { display: inline; } /* (Audio: its mark alone here, for room; its menu names the track) */
+  #player .p-tools #p-cc-label:empty { display: none; }
   #player .p-watch { order: 4; position: static; transform: none; max-width: none; min-height: 52px; padding: 3px 3px 3px 10px; gap: 8px; border-radius: 26px; box-shadow: none; }
   #player .p-watch .pw-t { flex: 1 1 auto; white-space: normal; line-height: 19px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
   #player .p-eps { order: 5; }
@@ -3288,3 +3350,24 @@ body.mv-adding :is(.card, .ep):is([href^="#/play/"], [data-play], [data-nf-play]
   background: var(--glass) var(--mv-plus) center / 20px no-repeat; backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); }
 body.flat.mv-adding :is(.card, .ep) > .art::after { backdrop-filter: none; -webkit-backdrop-filter: none; background-color: var(--panel-2); }
 @media (prefers-reduced-motion: reduce) { .mv-bar { animation: none; } }
+
+/* More like this (public/morelike.js): the button under the bar, and the list that rises over the picture. Only its first
+   row shows (--gap: the picture's space above it) until it is scrolled; then it covers the picture as a grid. */
+.p-more { position: absolute; left: 50%; bottom: -10px; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 8px; height: 42px; padding: 0 18px; border-radius: 999px; color: var(--fg); font-size: 16px; font-weight: 600; }
+.p-more[hidden] { display: none; }
+.ms { position: absolute; inset: 0; z-index: 45; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; transform: translateY(100%); transition: transform .32s cubic-bezier(.3,0,.2,1); }
+.ms::-webkit-scrollbar { display: none; }
+.ms.in { transform: none; }
+.ms[hidden] { display: none; }
+.ms-gap { height: var(--gap, 60%); }
+.ms-body { min-height: 100%; padding: 26px 40px 40px; background: linear-gradient(to bottom, rgba(0,0,0,0), rgba(0,0,0,.86) 120px, rgba(0,0,0,.95) 280px); }
+.ms-grab { width: 44px; height: 5px; border-radius: 3px; background: rgba(255,255,255,.5); margin: 0 auto 14px; }
+.ms h2 { margin: 0 0 14px; font-size: 22px; }
+.ms-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px 18px; }
+@media (max-width: 1000px) { .ms-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.ms-foot { margin: 22px 0 0; min-height: 24px; text-align: center; color: var(--fg-2); }
+.ms-foot:empty { min-height: 1px; }
+.ms-sk .art { background: rgba(255,255,255,.08); }
+#player.more-open #controls, #player.more-open .p-upnext, #player.more-open .p-skip { visibility: hidden; }
+@media (prefers-reduced-motion: reduce) { .ms { transition: none; } }
+@media (max-width: 640px) { #player .p-more { display: none; } } /* (an upright phone: the list is under the picture instead) */

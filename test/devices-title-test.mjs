@@ -308,7 +308,7 @@ const playerState = () => {
   const sc = R(q('#screen')), close = R(q('#p-back')), tools = R(q('#player .p-tools')), menu = q('#p-menu'), mr = R(menu);
   const caps = [...document.querySelectorAll('#player .p-tools > *')].filter(vis).map(R);
   return { screen: [sc.left, sc.top, sc.width, sc.height], close: [close.left, close.top, close.right, close.bottom], tools: [tools.left, tools.top, tools.right, tools.bottom],
-    capsIn: caps.every(c => c.left >= tools.left - 0.5 && c.right <= tools.right + 0.5), capsLine: new Set(caps.map(c => Math.round(c.top + c.height / 2))).size === 1, label: vis(q('#p-cc-label')),
+    capsIn: caps.every(c => c.left >= tools.left - 0.5 && c.right <= tools.right + 0.5), capsLine: new Set(caps.map(c => Math.round(c.top + c.height / 2))).size === 1, label: vis(q('#p-au')) && !vis(q('#p-au-label')) && q('#p-au-label').textContent === 'English 5.1' && !vis(q('#p-cc-label')),
     bottom: (() => { const b = R(q('#player .p-bottom')); return [b.left, b.top, b.right, b.bottom]; })(), transport: R(q('#player .transport')).top,
     bright: vis(q('#p-bright')), dim: getComputedStyle(q('#dim')).display !== 'none' ? Number(getComputedStyle(q('#dim')).opacity) : -1,
     hidden: q('#controls').classList.contains('hide'), eps: [...document.querySelectorAll('#p-eps .ep')].filter(vis).map(e => ({ cur: e.classList.contains('current'), d: e.querySelector('.d').innerText.trim(), href: e.getAttribute('href') })),
@@ -348,7 +348,7 @@ async function player(tab) {
   if (upright) {
     ok(p.screen[1] === 0 && p.screen[2] === W && Math.abs(p.screen[3] - W * 9 / 16) < 1, `${where} the picture at the top at 16:9 (${p.screen.map(Math.round)})`);
     ok(p.close[1] >= p.screen[1] && p.close[3] <= p.screen[1] + p.screen[3], `${where} Close over the picture`);
-    ok(p.bottom[1] >= p.screen[1] + p.screen[3] - 0.5 && p.transport > p.bottom[1] && p.tools[1] > p.transport && p.label, `${where} under the picture: the title and bar, the play controls, then the tools with Subtitles named`);
+    ok(p.bottom[1] >= p.screen[1] + p.screen[3] - 0.5 && p.transport > p.bottom[1] && p.tools[1] > p.transport && p.label, `${where} under the picture: the title and bar, the play controls, then the tools, Audio and CC (subtitles off) as their marks alone`);
     ok(p.epsHead === 'Season 3' && p.eps.length === 8 && p.eps.filter(e => e.cur).length === 1 && p.eps[2].cur && p.eps[2].d === '23 min left', `${where} the season’s episodes under the tools, the one playing lit (${p.epsHead}, ${p.eps.length})`);
     await tab.press(null, { point: { x: W / 2, y: p.screen[3] / 2 } }); await wait(200);
     ok(!(await tab.call(playerState)).hidden, `${where} a tap on the picture leaves the controls shown`);

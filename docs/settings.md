@@ -13,7 +13,6 @@ For a home server with Plex and an Intel or AMD integrated GPU:
 | `ALLOWED_USERS` | your Plex username | who gets full access |
 | Device `/dev/dri` | `/dev/dri` | gives TesFlix the GPU |
 | `VIDEO_ENCODER` | `h264_vaapi` | converts on the GPU |
-| `MAX_VIDEO_KBPS` | `6000`, or lower on a slow upload | each vehicle uses up to this much of your home upload |
 | `PUBLIC_URL` | your address, such as `https://tesflix.example.com` | QR codes and links use it |
 
 Then open Settings → Diagnostics: the Converting video row should be green.
@@ -22,9 +21,9 @@ No GPU? Skip `/dev/dri` and `VIDEO_ENCODER`. TesFlix converts on the CPU.
 
 ## Who converts video
 
-Video the vehicle can play is passed straight through.
+Video the vehicle can play is passed straight through: H.264, and HEVC (H.265) when the vehicle's decoder supports it. Passed-through HEVC is SDR, 8- or 10-bit, up to 1080p and within the quality's bitrate. A server with a weak CPU and an HEVC library then converts nothing. Settings → Diagnostics → Plays HEVC says whether a screen decodes it.
 
-- **Plex** converts its own titles the vehicle can't play (HEVC, 4K, high bitrate). It uses your GPU if hardware transcoding is on in Plex (Settings → Transcoder; needs Plex Pass). `VIDEO_ENCODER` doesn't affect it.
+- **Plex** converts its own titles the vehicle can't play (HDR, 4K, high bitrate, HEVC on a vehicle without the decoder). It uses your GPU if hardware transcoding is on in Plex (Settings → Transcoder; needs Plex Pass). `VIDEO_ENCODER` doesn't affect it.
 - **TesFlix** converts some IPTV channels (interlaced, or not H.264), Jellyfin titles, some YouTube videos, and anything Plex refuses. `VIDEO_ENCODER` chooses how.
 
 Plex and TesFlix can share an integrated GPU.
@@ -48,8 +47,8 @@ Plex and TesFlix can share an integrated GPU.
 | Setting | Default | What it does |
 |---|---|---|
 | `VIDEO_ENCODER` | `libx264` | How TesFlix converts. See below. |
-| `MAX_HEIGHT` | `1080` | Converted video is no taller. `720` saves data and work. |
-| `MAX_VIDEO_KBPS` | `6000` | The most one stream uses. Keep it × the number of vehicles under your home upload. |
+| `MAX_HEIGHT` | no limit | Set it to cap how tall video is sent, such as `1080`. Vehicles get up to 1080p either way; tablets and computers with bigger screens can choose 1440p or 4K. |
+| `MAX_VIDEO_KBPS` | no limit | Set it to cap what one stream uses of your home upload. Each quality has its own rate: 1080p 8 Mb/s, 1440p 14, 4K 25, 720p 3.5. Below 8000, Plex sends 720p when 1080p is asked for. |
 | `MAX_STREAMS` | no limit | Videos playing at once, across every vehicle and friend. Set a number on a small server: each video TesFlix converts itself uses the CPU or GPU. |
 | `FRIEND_STREAMS` | `2` | How many one friend may have at once: a main screen and a following one. `0` for no limit. |
 | `MAX_MULTIVIEWS` | `4` | Multi-views at once, across every vehicle and friend. Each is the work of several videos, and counts as one of `MAX_STREAMS`. Lower it on a small server; `0` turns multi-view off. |
@@ -111,6 +110,7 @@ Diagnostics tests the one in use and, if it fails, names the ones that work; the
 | Playback → Games | Auto, Best (1080p at 60, about 15 Mb/s), Balanced (720p at 60, about 8) or Data saver (720p at 30, about 4; Xbox stays at 60). Also in the menu during a game. Auto asks for the best and fits the picture to the connection as you play: smaller when the connection falls behind (down to 360p), back up when it has room, without a pause. GeForce NOW fits its own picture. Kept per vehicle. |
 | Playback → Skip intros automatically | Where your server has found a show's intro, a ring counts three seconds and skips it. Tap anywhere else to keep watching. Off, the Skip Intro button still shows. |
 | Playback → Skip credits automatically | The same for the credits. Off unless you turn it on: the credits then show a **Skip Credits** button to tap. When an episode has ended, the next one starts after a count of ten seconds; **Play now** goes at once and a tap elsewhere stops the count. |
+| Playback → Subtitles | **Other languages** (the start): subtitles in your language for speech that isn't in it. A film in another language has them all the way through; a film in your language shows only its forced track, for the scenes in another language, when it has one. **Always**: your language in full. **Off**: none. **Language** chooses which. Kept per screen; a choice from CC applies to that video. Subtitles stored as pictures (a Blu-ray's) are drawn into the video by Plex while it plays, which has Plex convert that film; where a text copy of the same track exists, the text one is used. |
 | Diagnostics | “Is everything working?” One line says so, or how many things need attention, and those are marked red: the server and its start-up checks, the way of converting video in use, and each service. A PC or console that is off is grey, not red. |
 | Diagnostics → This screen | Whether this screen can play video, a 6-second speed test from the server to it, and whether its browser gives the vehicle's position. An owner also has a row at the foot that opens the admin page. |
 | Admin page (`/admin`, owners only) → Server | The detail Diagnostics leaves out: every start-up check, each way of converting video, the hidden browsers' memory over 7 days (each service's usual and high, by what it was doing, measured each minute and kept 30 days in `<config>/stats`), and each build the server has run beside the one before it (failures a day, how much went smoothly, a video's first picture, over its first three days). |
@@ -132,6 +132,7 @@ Diagnostics tests the one in use and, if it fails, names the ones that work; the
 - **The full-screen music player** returns to the bar above the dock when pulled down, or with ⌄.
 - **On a phone** the header has the page's name, a search button that opens the search field in its place (**Cancel** closes it) and the settings button. The dock is a bar at the foot of the screen: Home, Watch, Music, Games. Watch and Music open a sheet from the bottom with every app of theirs, the one you are in lit; tap the tab again, the dimmed page or drag the sheet down to close it. Hold an app in the sheet to pin it: one pin takes a fifth place in the bar, two or three become **Pinned**, which opens them as a short column. Hold a pin to remove it.
 - **A film or show on a phone** opens with its art across the top: Resume and ⋯ under its name, then Start over and **Up Next**. A show's season is one button that opens every season as a sheet; its episodes run down the page. In the player the picture stands at the top, with the controls and the season's episodes under it; turned on its side, the controls lie over the picture. Every player menu opens as a sheet. The phone's own brightness sets the picture's.
+- **Pull down to refresh.** At the top of a service's page, draw a finger down and let go once the button turns white. The page is read again from the service. Up on a controller at the very top does the same.
 - **Arrow keys or a controller** move a white ring between cards and buttons. Enter or A opens; Escape or B goes back. In a video, Space or A plays and pauses; left and right skip.
 - **The controller's other buttons.** LB and RB change the tab at the foot of the screen, and Watch and Music raise their apps. LT and RT change a page's own tabs. The right stick scrolls the page and slides a row. X opens a card's menu, Y the search. In a video, the right stick is the volume (up, down) and moves through it (left, right); LB and RB go to the previous and next. In a game every button is the game's.
 - **In a game,** the speaker at the top right mutes it, its advertisements too, as do the vehicle's Now Playing card and the steering wheel. **Quality** is in the game's menu: a PC or PlayStation changes at once, Xbox takes its data limit at once and its picture size with the next game, GeForce NOW both with the next game.
@@ -186,6 +187,10 @@ Add it under Settings → Sources → Watch → Add. Sign in from its page for H
 - **Up Next plays first**, then the playlist carries on.
 - **A video that can't be played** is skipped. After a few in a row it stops and says why.
 - **Where a video starts.** When the playlist moves on, a video under 20 minutes plays from its start, and a longer one from where you left it.
+- **Autoplay** goes on from a video on its own to the one YouTube suggests next. The Up Next card shows for the last ten seconds and counts to the end. A Short goes on to another Short. The switch is in the player and is each person's own, on to begin with. Up Next and a playlist come first.
+- **Refreshing Home** (pull down) puts first the videos you haven't been shown lately.
+- **More videos** under a video's bar (or a swipe up on the picture) raises YouTube's suggestions for it: a row, then a grid as you scroll, with more for as long as YouTube has them. Tap the picture above it to go back. On an upright phone the list is under the video.
+- **Search results stay.** Closing a video opened from them comes back to the same results, at the same place, without searching again.
 
 ## YouTube TV
 

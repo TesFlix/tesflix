@@ -2,7 +2,8 @@
 import { $, esc, enc, onPhone } from './util.js';
 import { goTo } from './util.js';
 import { backdrop, chrome, gameAttrs, gameSub, gamesIndex, lastArt, matchGames, route } from './app.js';
-import { PLAY_DARK, allSections, api, left, sectionCache, sized, smooth, sourceName, sources, toast, view } from './core.js';
+import { PLAY_DARK, allSections, api, left, refreshing, sectionCache, sized, smooth, sourceName, sources, toast, versionChoice, view } from './core.js';
+import { hevcNow } from './playback.js';
 import { card, channelTile, epCard, epCode, itemAttr, itemKey, itemsByKey, leftLong, pageArt, playHref, skeletonGrid, skeletonRows, skeletonShow } from './cards.js';
 import { fitMeta } from './billboard.js';
 import { musicResults, showMusic, wireMusicResults } from './music.js';
@@ -335,7 +336,7 @@ export async function showMovie(sk, id) {
   await allSections();
   chrome(true, '');
   view.innerHTML = skeletonShow();
-  const m = await api(`/api/src/${sk}/item/${enc(id)}`);
+  const m = await api(`/api/src/${sk}/item/${enc(id)}${hevcNow() ? `?hevc=${hevcNow()}` : ''}`); // (hevc: which version Auto would play here)
   const art = m.bg || m.art || m.thumb;
   backdrop(art);
   const key = itemKey(m);
@@ -355,15 +356,34 @@ export async function showMovie(sk, id) {
           ${key ? `<button class="glass-btn more-btn" type="button" data-item-menu="${esc(key)}" aria-label="More for ${esc(m.title)}">${MORE_SVG}</button>` : ''}
           ${key ? `<button class="btn ghost ph-only tp-queue" type="button" data-item-queue="${esc(key)}">${PLUS_SVG}Up Next</button>` : ''}
         </div>
+        ${versionRow(sk, id, m)}
       </div>
     </div>`;
   if (key) itemsByKey.set(key, m);
   fitMeta(view);
   const logo = view.querySelector('.title-logo');
   if (logo) logo.onerror = () => { logo.outerHTML = `<h1>${esc(logo.dataset.title)}</h1>`; };
+  wireVersions(sk, id);
   if ($('start-over')) $('start-over').onclick = () => {
     try { sessionStorage.setItem('tc-resume', JSON.stringify({ sk, id, t: 0, at: Date.now() })); } catch {}
     goTo(playHref(m));
+  };
+}
+
+// A title with more than one version (Plex, Jellyfin): which one plays, chosen here and kept for this title on this screen
+// (core.js versionChoice). Auto names the one the server picks for this screen; the player's Quality menu has the same choice.
+function versionRow(sk, id, m) {
+  if (!Array.isArray(m.versions) || m.versions.length < 2) return '';
+  const now = versionChoice.get(sk, id), auto = (m.versions[m.autoVersion] || {}).label;
+  const chip = (on, label, v) => `<button class="chip${on ? ' on' : ''}" type="button" data-ver="${v}" aria-pressed="${on}">${esc(label)}</button>`;
+  return `<div class="tp-ver" role="group" aria-label="Version"><div class="muted tp-ver-h">Version</div><div class="chips">${chip(now == null, auto ? `Auto (${auto})` : 'Auto', 'auto')}${m.versions.map(x => chip(now === x.id, x.label, x.id)).join('')}</div></div>`;
+}
+function wireVersions(sk, id) {
+  const row = view.querySelector('.tp-ver');
+  if (row) row.onclick = (e) => {
+    const b = e.target.closest('[data-ver]'); if (!b) return;
+    versionChoice.set(sk, id, b.dataset.ver === 'auto' ? null : Number(b.dataset.ver));
+    for (const x of row.querySelectorAll('[data-ver]')) { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-pressed', String(on)); }
   };
 }
 
@@ -372,6 +392,10 @@ export async function showMovie(sk, id) {
 // Search as you type: each source's results appear as soon as it answers
 // (your library first, YouTube when it's back); older answers are ignored.
 let searchSeq = 0;
+// A search's results are kept ten minutes: come back to (closing what was opened from them, Back), they show as they were,
+// where they were, without searching again. Pulled down to refresh, it searches again; one a source failed in isn't kept.
+const searchKept = new Map(); // `${only}|${q}` -> {at, results, games}
+const SEARCH_KEPT = 10 * 60e3;
 export async function showSearch(q, only) {
   const seq = ++searchSeq;
   await allSections();
@@ -384,7 +408,10 @@ export async function showSearch(q, only) {
   const results = [];
   let games = [];
   const srcs = only ? sources().filter(x => x.kind === only) : sources();
-  if (!only) gamesIndex().then(list => { games = matchGames(list, q); draw(left > 0); });
+  const k = `${only || ''}|${q}`, kept = searchKept.get(k), useKept = !!kept && !refreshing() && Date.now() - kept.at < SEARCH_KEPT;
+  const entry = { at: 0, results, games: [] };
+  let failed = false;
+  if (!only && !useKept) gamesIndex().then(list => { games = matchGames(list, q); entry.games = games; draw(left > 0); });
   const draw = (pending) => {
     if (seq !== searchSeq) return;
     const all = results.flatMap(r => r.items || []);
@@ -409,8 +436,12 @@ export async function showSearch(q, only) {
     if (spot.length) wireMusicResults(page.querySelector('.search-music[data-of="spotify"]'), spot);
     if (ytm.length) wireMusicResults(page.querySelector('.search-music[data-of="ytmusic"]'), ytm);
   };
+  if (useKept) { results.push(...kept.results); games = kept.games; draw(false); return; }
   let left = srcs.length;
   draw(true);
-  await Promise.all(srcs.map(src => api(`/api/src/${src.id}/search?q=${enc(q)}`).catch(() => ({ items: [], channels: [] }))
+  await Promise.all(srcs.map(src => api(`/api/src/${src.id}/search?q=${enc(q)}`).catch(() => { failed = true; return { items: [], channels: [] }; })
     .then(r => { results.push(r); left--; draw(left > 0); })));
+  if (seq !== searchSeq || failed) return;
+  entry.at = Date.now(); searchKept.delete(k); searchKept.set(k, entry);
+  if (searchKept.size > 20) searchKept.delete(searchKept.keys().next().value);
 }

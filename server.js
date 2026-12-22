@@ -56,7 +56,7 @@ import * as who from './lib/who.js';
 import * as friends from './lib/friends.js';
 import { WebSocketServer } from 'ws';
 import { ffmpegVersion } from './lib/probe.js';
-import { buildArgs, canCopyVideo, limitsFor, speedOf, ENCODERS, setHlsPickyOption, upstreamOf } from './lib/ffmpeg-args.js';
+import { buildArgs, canCopyVideo, hevcOf, kbpsFor, limitsFor, speedOf, ENCODERS, setHlsPickyOption, upstreamOf } from './lib/ffmpeg-args.js';
 import QRCode from 'qrcode';
 import { trustProxy, ipOf, networkOf } from './lib/clientip.js';
 import * as update from './lib/update.js';
@@ -86,7 +86,7 @@ for (const level of ['error', 'warn']) {
   };
 }
 
-const VERSION = '1.2.0';
+const VERSION = '1.3.0';
 for (const w of config.warnings) console.error(`Settings: ${w}`);
 if (notify.misconfigured()) console.error('Settings: NOTIFY_URL isn’t a web address; no notifications will be sent');
 if (notify.unknownEvents().length) console.error(`Settings: NOTIFY_EVENTS has ${notify.unknownEvents().join(', ')}, which isn’t one of ${Object.keys(notify.KINDS).join(', ')}`);
@@ -755,7 +755,7 @@ app.use('/api', (req, res, next) => {
 // of the owner's settings, sources, games or friends (lib/friends.js).
 
 const sessionWho = (s) => s.role === 'friend' ? who.make('friend', s.uid, s.profile) : who.make('owner', 'owner', s.profile);
-const LEVEL_OK = (q) => [1080, 720, 480, 360].includes(Number(q)) ? Number(q) : 1080;
+const LEVEL_OK = (q) => [2160, 1440, 1080, 720, 480, 360].includes(Number(q)) ? Number(q) : 1080;
 
 app.use('/api', (req, res, next) => whoFor(req, res, next).catch(err => answerError(req, res, err)));
 // A person's data use (a friend's in Settings → Friends, everyone's on the admin page; the owner's household counts as
@@ -796,8 +796,10 @@ async function whoFor(req, res, next) {
   if (w.role === 'friend') countOut(res, w.uid); else if (s || req.remoteCar || req.watcher) countOut(res, 'owner');
   req.who = w;
   req.carSession = s;
-  who.run(w, next);
+  who.run(w, next, freshOf(req));
 }
+// A page pulled down to refresh: every service's own copy of its pages is passed over (lib/who.js fresh).
+const freshOf = (req) => (req.method === 'GET' && req.get('x-tc-fresh') === '1' ? { fresh: true } : undefined);
 // A signed-in following screen browsing to choose (`choose=<its screen's id>`: the gate above): the screen is one this sign-in
 // has open now (remote.openedBy: not just any screen of the account, and nothing is claimed here), and at Choose on the main
 // screen it acts on (remote.chooserScreen, on every request; 403 below Choose). From here it acts as that main screen's
@@ -811,7 +813,7 @@ app.use('/api', (req, res, next) => {
     const inner = ch.check; ch.check = () => { if (friendGone(cw)) throw new Error('gone'); return inner(); }; // (a friend switched off: its browsing ends)
     req.chooser = ch; req.remoteCar = ch.lead; req.carSession = null; // (as a phone: no sign-in of its own from here)
     req.who = who.make(cw.role, cw.uid, cw.profile);
-    who.run(req.who, next);
+    who.run(req.who, next, freshOf(req));
   } catch (err) { answerError(req, res, err); }
 });
 
@@ -830,6 +832,14 @@ app.post('/api/tips/seen', (req, res) => {
   const b = req.body || {};
   if (!notices.tipSeen(req.who.key, String(b.tip || ''), b.names)) return res.status(400).json({ error: 'Bad tip' });
   res.json({ tipsSeen: notices.tipsSeen(req.who.key) });
+});
+// A service that ended someone's sign-in, removed or turned off by them in Settings: its notice goes, and the settings
+// button's tip and its row under Sources with it (lib/notices.js). Their other screens are told.
+app.post('/api/notices/clear', (req, res) => {
+  const b = req.body || {}, ids = (Array.isArray(b.ids) ? b.ids : []).filter(x => typeof x === 'string' && /^[\w.-]{1,80}$/.test(x)).slice(0, 10);
+  for (const id of ids) notices.clear(req.who.uid, id);
+  if (ids.length) remote.settingsChanged('', req.who.uid);
+  res.json({ ok: true });
 });
 const pinsOf = (w) => { const p = (config.get().pins || {})[w.key]; return Array.isArray(p) ? p : []; };
 app.post('/api/pins', (req, res) => {
@@ -1710,6 +1720,14 @@ app.post('/api/spotify/signout', wrap(async (req, res) => { spotify.signOut(); s
 app.post('/api/yt/enable', wrap(async (req, res) => { const on = (req.body || {}).on !== false; if (!on) await youtube.signOut(); youtube.setEnabled(on); res.json({ ok: true, on }); })); // (each person's own: {on: false} signs them out and turns theirs off)
 // YouTube Music is each person's own switch (it uses their YouTube sign-in).
 app.post('/api/yt/music', wrap(async (req, res) => { youtube.setMusic(!!(req.body || {}).on); res.json({ ok: true, on: youtube.musicOn() }); }));
+// Autoplay: the video YouTube would play after this one, and the person's own switch for going on to it (public/playback.js).
+app.get('/api/yt/next/:id', wrap(async (req, res) => {
+  const skip = String(req.query.skip || '').split(',').filter(Boolean);
+  res.json({ on: youtube.autoplayOn(), next: await youtube.nextAfter(String(req.params.id), skip, req.query.short === '1') });
+}));
+app.post('/api/yt/autoplay', (req, res) => { youtube.setAutoplay((req.body || {}).on !== false); res.json({ ok: true, on: youtube.autoplayOn() }); });
+// More like this: the videos YouTube suggests beside one, page after page (public/morelike.js).
+app.get('/api/yt/related/:id', wrap(async (req, res) => res.json(await youtube.related(String(req.params.id), String(req.query.page || '')))));
 app.get('/api/yt/music-rate/:id', wrap(async (req, res) => res.json(await ytmusic.rating(String(req.params.id)))));
 app.post('/api/yt/music-rate', wrap(async (req, res) => res.json(await ytmusic.rate(String((req.body || {}).id), String((req.body || {}).rating)))));
 app.post('/api/yt/music-warm', (req, res) => { ytmusic.warm((Array.isArray((req.body || {}).ids) ? req.body.ids : []).slice(0, 2).map(String)); res.status(204).end(); });
@@ -1949,7 +1967,8 @@ app.get('/api/src/:sk/item/:id', (req, res, next) => {
 });
 app.get('/api/src/:sk/next/:id', (req, res, next) => (WEB.has(req.params.sk) ? res.json({ next: null }) : next()));
 app.post('/api/src/:sk/progress', (req, res, next) => (WEB.has(req.params.sk) ? res.status(204).end() : next()));
-app.get('/api/src/:sk/item/:id', wrap(async (req, res) => res.json(await sources.item(sk(req), req.params.id, { maxHeight: LEVEL_OK(req.query.q), play: req.query.q !== undefined, at: Math.max(0, Number(req.query.at) || 0) })))); // (q: asked by the player, which needs what will play; at: what was on then, for a live channel with a guide)
+app.get('/api/src/:sk/item/:id', wrap(async (req, res) => res.json(await sources.item(sk(req), req.params.id, { maxHeight: settings.maxHeight && LEVEL_OK(req.query.q) ? Math.min(LEVEL_OK(req.query.q), settings.maxHeight) : LEVEL_OK(req.query.q), // (the version chosen within the owner's cap, as the stream is)
+    play: req.query.q !== undefined, at: Math.max(0, Number(req.query.at) || 0), maxKbps: limits(req).maxKbps, hevc: hevcOf(req.query.hevc), v: req.query.v })))); // (q: asked by the player, which needs what will play; at: what was on then, for a live channel with a guide)
 // Look up YouTube videos ahead of a tap (the top of a feed, a card being touched).
 app.post('/api/yt/warm', (req, res) => { const b = req.body || {}; youtube.warm((Array.isArray(b.ids) ? b.ids : []).slice(0, 4).map(String), LEVEL_OK(b.q)); res.status(204).end(); });
 app.get('/api/src/:sk/music/:key', wrap(async (req, res) => res.json(await sources.musicHome(sk(req), req.params.key))));
@@ -2092,7 +2111,7 @@ app.get('/api/diag/log', (req, res) => {
 });
 app.get('/api/diag', wrap(async (req, res) => res.json({
   version: `${VERSION} (${BUILD})`, node: process.version, ffmpeg: await ffmpegVersion(), cardArt: cardart.recent(), cardMade: cardart.recentMade(),
-  encoder: settings.encoder, maxHeight: settings.maxHeight, maxKbps: settings.maxKbps,
+  encoder: settings.encoder, ...(({ maxHeight, maxKbps }) => ({ maxHeight, maxKbps }))(limitsFor(1080, settings)), // (what a 1080p screen is sent: the caps, or their defaults when unset)
   maxStreams: Number.isFinite(settings.maxStreams) ? settings.maxStreams : 0, friendStreams: Number.isFinite(settings.friendStreams) ? settings.friendStreams : 0, activeStreams: active, ytdlp: await youtube.ytdlpVersion(), // (streams: 0 is no limit)
   ytdlpUpdate: youtube.updateInfo(), update: update.info(), configWritable: configWritable(), publicUrl: settings.publicUrl, notify: notify.enabled(), notifyService: notify.service(), notifyEvents: notify.enabled() ? notify.events().map(k => notify.KINDS[k].label) : [], https: req.secure, host: req.get('host'),
   // Which user the server runs as (the container drops from root to PUID:PGID; see docker-entrypoint.sh).
@@ -2351,7 +2370,7 @@ async function streamRoute(req, res) {
   // How long a video takes to start, from any source: found and checked, then the first of it sent (sendStream ends the timing).
   req.timed = log.timer(req.params.sk.slice(0, 24), 'video start', { item: `${req.params.sk}/${String(req.params.id).slice(0, 60)}`, car: String(req.get('x-tc-car') || '').slice(0, 12) });
   let p;
-  try { p = await sources.playable(req.params.sk, req.params.id, { audio: Number.isInteger(a) ? a : undefined, maxHeight: lim.maxHeight }); }
+  try { p = await sources.playable(req.params.sk, req.params.id, { audio: Number.isInteger(a) ? a : undefined, maxHeight: lim.maxHeight, maxKbps: lim.maxKbps, hevc: hevcOf(req.query.hevc), v: req.query.v }); } // (v: a title's version chosen, else the best for this car)
   catch (err) { if (!(err.status < 500)) req.timed.fail(err); req.timed = null; throw err; } // (a refusal the video makes, a 4xx, is said to the person and is no problem of the server's)
   req.timed.step('found and checked');
   if (p.spotify) req.timed = null; // (Spotify times its own first sound: lib/spotify.js)
@@ -2366,7 +2385,7 @@ async function streamRoute(req, res) {
   // A second refusal drops it again and is said: Try again then looks it up afresh too.
   const stale = p.stale ? () => { p.stale(); if (req.retried) return null; req.retried = true; return streamRoute(req, res); } : null;
   if (p.audioOnly) return sendStream(req, res, buildArgs({ input: p.url, inputHls: !!p.inputHls, headers: p.headers, start, audioOnly: true }), { duration: p.duration, start, height: 0, mode: 'audio', stale });
-  const copyVideo = canCopyVideo(p, lim);
+  const copyVideo = canCopyVideo(p, { ...lim, hevc: hevcOf(req.query.hevc) }); // ('hevc': the screen decodes it; sent as it is)
   const height = copyVideo ? p.height : Math.min(p.height || lim.maxHeight, lim.maxHeight);
   const speed = p.live ? 1 : speedOf(req.query.speed);
   // A live stream that keeps its last while (YouTube): played from so many seconds behind live.
@@ -2374,15 +2393,17 @@ async function streamRoute(req, res) {
   const liveBack = dvr ? Math.round(Math.max(0, Math.min(Number(req.query.behind) || 0, dvr.window - 30)) / dvr.seg) : 0;
   const ours = () => {
     const args = buildArgs({ input: p.url, inputHls: !!p.inputHls, headers: p.headers, extraInputs: p.extraInputs || [], start, restamp, copyVideo, audioStream: p.audioStream, live: !!p.live, deinterlace: !!p.interlaced, speed, liveBack, ...lim });
-    sendStream(req, res, args, { duration: p.duration, start, live: p.live, height, speed, dvr: dvr ? dvr.window : 0, behind: dvr ? Math.round(liveBack * dvr.seg) : 0, mode: copyVideo ? 'copy' : `transcode:${settings.encoder}`, stale, ask: p.ask });
+    sendStream(req, res, args, { duration: p.duration, start, live: p.live, height, speed, dvr: dvr ? dvr.window : 0, behind: dvr ? Math.round(liveBack * dvr.seg) : 0, mode: copyVideo === 'hevc' ? 'copy:hevc' : copyVideo ? 'copy' : `transcode:${settings.encoder}`, stale, ask: p.ask });
   };
   // Plex converts what the car can't take as it is, like a Plex app; we only repackage it. A friend's shared server is
   // played as Plex's apps play it: the file as it is when its Plex says so and no subtitle is wanted, else its conversion,
   // with the chosen subtitle drawn in (`s`). Nothing else is tried there: a conversion it refuses is the answer.
-  const sub = p.plexOnly && /^\d{1,12}$/.test(String(req.query.s || '')) ? String(req.query.s) : null;
-  if (p.plexOnly && !sub && p.subtitleOff) await p.subtitleOff(); // (one TesFlix picked there before is put back to none)
-  if (p.plexOnly && !sub && copyVideo && await p.decide({ maxHeight: lim.maxHeight, maxKbps: lim.maxKbps }) === 'direct') return ours();
-  if ((!copyVideo || p.plexOnly) && p.transcode && (plex.transcodeEnabled() || p.plexOnly)) { // (PLEX_TRANSCODE=0 is for the owner's own server: a shared one's file is never converted here)
+  // On the owner's server, a subtitle drawn as pictures (a Blu-ray's) is drawn in the same way (`s`: lib/plex.js itemInfo
+  // lists those only where Plex converts); text subtitles come apart from the picture.
+  const sub = (p.plexOnly || (p.transcode && plex.transcodeEnabled())) && /^\d{1,12}$/.test(String(req.query.s || '')) ? String(req.query.s) : null;
+  if (!sub && p.subtitleOff) await p.subtitleOff(); // (one TesFlix picked there before is put back to none)
+  if (p.plexOnly && !sub && copyVideo && await p.decide({ maxHeight: lim.maxHeight, maxKbps: lim.maxKbps, hevc: copyVideo === 'hevc' }) === 'direct') return ours();
+  if ((!copyVideo || p.plexOnly || sub) && p.transcode && (plex.transcodeEnabled() || p.plexOnly)) { // (PLEX_TRANSCODE=0 is for the owner's own server: a shared one's file is never converted here)
     const t = await p.transcode({ start, maxHeight: lim.maxHeight, maxKbps: lim.maxKbps, subtitle: sub });
     start = Math.floor(start); // (Plex starts on a whole second: its times are counted from there)
     const args = buildArgs({ input: t.url, inputHls: true, headers: t.headers, start, restamp: true, copyVideo: true, speed, ...lim });
@@ -2427,7 +2448,7 @@ app.post('/api/multi', wrap(async (req, res) => {
   multiStarting.set(car, (multiStarting.get(car) || 0) + 1);
   let entry = null, v, timer = null, late = false;
   try {
-    entry = await takeRoom(req, res, { car, mode: `multi:${settings.encoder}`, height: 1080, kbps: settings.maxKbps });
+    entry = await takeRoom(req, res, { car, mode: `multi:${settings.encoder}`, height: 1080, kbps: kbpsFor(1080, settings) });
     if (!entry) return;
     const made = multiview.create({ car, uid: req.who.uid, tiles, shape: b.shape === undefined ? 'grid' : b.shape });
     const deadline = new Promise((_, no) => { timer = setTimeout(() => { late = true; no(Object.assign(new Error('The multi-view didn’t start. Try again.'), { status: 503, code: 'MULTI_SLOW' })); }, MULTI_START_MS); });
@@ -2547,7 +2568,7 @@ const server = app.listen(settings.port, () => {
   try { console.log(ps.networkLine()); } catch { /* a line for the log, no more */ }
   try { selfcheck.run(); } catch (err) { console.warn(`Start-up check: ${err.message}`); }
   setTimeout(() => { try { selfcheck.run({ late: true }); } catch {} }, 4 * 60e3).unref(); // (Spotify's pages then open without waiting for the control player)
-  console.log(`TesFlix ${VERSION} (${BUILD}) listening on :${settings.port} (encoder ${settings.encoder}, max ${settings.maxHeight}p / ${settings.maxKbps} kb/s)`);
+  console.log(`TesFlix ${VERSION} (${BUILD}) listening on :${settings.port} (encoder ${settings.encoder}, max ${settings.maxHeight ? `${settings.maxHeight}p` : 'no height cap'} / ${settings.maxKbps ? `${settings.maxKbps} kb/s` : 'no rate cap'})`);
   { const gone = identity.retireSaved(config.get().sessions || []); for (const id of gone) { const s = auth.byId(id); if (s) { auth.revoke(id); freeCars(s); } } if (gone.length) console.log(`The list of people allowed in Settings is retired: ${gone.length} screen${gone.length === 1 ? '' : 's'} signed out. They sign in again as friends.`); }
   const allowed = identity.allowedList();
   if (allowed.env.length) console.log(`Sign-in allowed for: ${allowed.env.join(', ')}`);

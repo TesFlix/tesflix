@@ -42,8 +42,26 @@ export const pref = {
   get(k, d) { try { const v = localStorage.getItem('tesflix.' + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem('tesflix.' + k, JSON.stringify(v)); } catch {} },
 };
+// A title's version chosen on this screen (Plex and Jellyfin titles with more than one file), kept for the next time it
+// plays: its index, or null for the one the server picks (lib/ffmpeg-args.js pickVersion). The newest 300 are kept.
+export const versionChoice = {
+  get(sk, id) { const v = (pref.get('versions', {}) || {})[`${sk}/${id}`]; return Number.isInteger(v) ? v : null; },
+  set(sk, id, v) {
+    const all = pref.get('versions', {}) || {}, k = `${sk}/${id}`;
+    delete all[k];
+    if (Number.isInteger(v)) all[k] = v;
+    const keys = Object.keys(all);
+    for (const old of keys.slice(0, Math.max(0, keys.length - 300))) delete all[old];
+    pref.set('versions', all);
+  },
+};
+// The languages Settings → Playback → Subtitles offers (each named in English and in itself there).
+export const SUB_LANGS = ['en', 'es', 'fr', 'de', 'it', 'pt', 'nl', 'sv', 'no', 'da', 'fi', 'pl', 'cs', 'hu', 'ro', 'el', 'tr', 'ru', 'uk', 'ar', 'he', 'hi', 'th', 'vi', 'id', 'ja', 'ko', 'zh'];
 export const prefs = () => ({
-  quality: pref.get('quality', 'auto'), captions: pref.get('captions', false), capSize: pref.get('capSize', 'm'),
+  quality: pref.get('quality', 'auto'), capSize: pref.get('capSize', 'm'),
+  // Subtitles (playback.js autoSub): off, other languages, or always; and in which language. (Before them, one switch:
+  // on is Always.)
+  subMode: pref.get('subMode', pref.get('captions', false) ? 'always' : 'other'), subLang: pref.get('subLang', ((navigator.language || 'en').split('-')[0] || 'en').toLowerCase()),
   resume: pref.get('resume', true), autoNext: pref.get('autoNext', true), skipIntro: pref.get('skipIntro', false), skipCredits: pref.get('skipCredits', false), details: pref.get('details', false), gameQuality: pref.get('gameQuality', 'auto'), flat: pref.get('flat', matchMedia('(prefers-reduced-transparency: reduce)').matches),
 });
 
@@ -61,8 +79,23 @@ addEventListener('hashchange', () => {
   const quiet = (id) => { const e = document.getElementById(id); return !e || e.hidden; };
   if (stale && quiet('player') && quiet('mini')) location.reload();
 });
+// A page pulled down to refresh (public/pullrefresh.js): what it asks for while it draws again carries X-TC-Fresh, so
+// the server passes over what it keeps of each service's pages (lib/who.js fresh). `fetching` counts those still out.
+let freshOn = false, fetching = 0;
+const freshWaits = new Set();
+/** Is a page being refreshed just now? (A page's own copy of what it showed is passed over too.) */
+export const refreshing = () => freshOn;
+export function setRefreshing(on) { freshOn = on; }
+/** Resolves once the requests a refresh started have all come back. */
+export const freshSettled = () => (fetching ? new Promise(r => freshWaits.add(r)) : Promise.resolve());
 export async function api(path, opts = {}) {
   const init = { credentials: 'same-origin', headers: {} };
+  const fresh = freshOn && !opts.body;
+  if (fresh) { init.headers['X-TC-Fresh'] = '1'; fetching++; }
+  try { return await ask(path, opts, init); }
+  finally { if (fresh && --fetching === 0) { for (const r of freshWaits) r(); freshWaits.clear(); } }
+}
+async function ask(path, opts, init) {
   if (opts.body) { init.method = 'POST'; init.headers['Content-Type'] = 'application/json'; init.body = JSON.stringify(opts.body); init.headers['X-TC-Car'] = hooks.carId(); } // a change this screen makes doesn't refresh this screen
   // Nothing waits forever: a minute covers the slow answers (a cold Plex, a YouTube lookup).
   if (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) init.signal = AbortSignal.timeout(opts.timeout || 60000);

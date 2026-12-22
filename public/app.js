@@ -12,7 +12,7 @@ import { closeYtv, showYtv } from './youtubetv.js';
 import { closePrime, searchPrime, showPrime } from './prime.js';
 import { closeAppleTv, searchAppleTv, showAppleTv } from './appletv.js';
 import { $, esc, enc, drawFsBtn, fsCan, fsToggle, isTesla, onFsChange, onPhone, onPhoneChange, pressMedia } from './util.js';
-import { allSections, api, forgetHome, hooks, liveSources, pref, prefs, reloadSession, sectionCache, session, sized, smooth, sourceName, sources, toast, view } from './core.js';
+import { allSections, api, forgetHome, hooks, liveSources, pref, prefs, refreshing, reloadSession, sectionCache, session, sized, smooth, sourceName, sources, toast, view } from './core.js';
 import { BRAND, ICONS, isMark, logo } from './icons.js';
 import { itemHref, playHref } from './cards.js';
 import { logoAttrs, tileClass } from './pics.js';
@@ -33,6 +33,7 @@ import { stepAside as followStepAside } from './follow.js';
 import { gearSync, gearTipAway, gearTipVisit } from './signedout.js';
 import { closePlayer, current, minimizePlayer, nudgeVolume, openPlayer, player, report, scrubBy, scrubEnd, wirePlayer } from './playback.js';
 import { multiCommand, showMulti } from './multiview.js';
+import { initPull, pullRefresh } from './pullrefresh.js';
 import { closeGame, game, inPip, openGame, showGameLib, showGames, showPcAdd, showPsAdd, warmGameArt } from './games.js';
 // What the shared core asks of the other parts (it loads first, so it can't import them).
 Object.assign(hooks, { carId: () => carId, signedOut: showLogin, friendWaiting: showFriendWait, homeChanged: () => showHome(true) });
@@ -689,7 +690,7 @@ let typeTimer = null, dropSeq = 0;
 let gamesCache = null, gamesAt = 0;
 export async function gamesIndex() {
   if (isFriend()) return [];
-  if (gamesCache && Date.now() - gamesAt < 60e3) return gamesCache;
+  if (gamesCache && !refreshing() && Date.now() - gamesAt < 60e3) return gamesCache;
   try {
     const { pcs, ps } = await api('/api/games');
     const list = [];
@@ -850,7 +851,18 @@ $('search').addEventListener('input', () => {
 $('search').addEventListener('focus', () => { const q = $('search').value.trim(); if (q.length >= 2 && $('search-drop').hidden) showDrop(q); });
 $('search').addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeDrop(); $('search').blur(); } });
 document.addEventListener('pointerdown', (e) => { if (!$('search-drop').hidden && !e.target.closest('.s-wrap')) closeDrop(); });
-$('search-drop').addEventListener('click', (e) => { if (e.target.closest('a')) { closeDrop(); $('search').blur(); } });
+$('search-drop').addEventListener('click', (e) => {
+  const a = e.target.closest('a');
+  if (!a) return;
+  const q = $('search').value.trim(), only = searchScope(), href = a.getAttribute('href') || '';
+  closeDrop(); $('search').blur();
+  // What is opened from the list under the box has the search's results page behind it: closing it, or Back, comes to
+  // those results (kept as they were: library.js showSearch) rather than to the page the search was typed over.
+  if (q.length < 2 || !href.startsWith('#/') || href.startsWith('#/search/') || routeNow().startsWith('#/search/') || only === 'netflix' || only === 'appletv' || a.closest('[data-gkind]')) return; // (a game starts where it is: nothing navigates under it)
+  e.preventDefault();
+  goTo(`#/search/${only ? `@${only}/` : ''}${enc(q)}`);
+  setTimeout(() => goTo(href), 0); // (after the results page has been arrived at: it is the page behind)
+});
 window.addEventListener('hashchange', () => closeDrop());
 $('sheet').addEventListener('click', (e) => { if (e.target === $('sheet')) closeSheet(); });
 wirePlayer();
@@ -878,8 +890,11 @@ initNav({
     tab: dockStep, sub: chipStep, step: (d) => pressMedia(d < 0 ? 'prev' : 'next'),
     menu: (at) => { const el = at.closest('[data-item]'), r = el && el.getBoundingClientRect(); if (el) el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 20, clientY: r.top + 20 })); }, // (what holding it opens: watched.js)
     search: () => { const b = $('search-open'); if ($('bar').hidden) return; if (b.offsetWidth) b.click(); else $('search').focus(); },
+    refresh: () => pullRefresh(),
   },
 });
+// Pull to refresh: the page drawn again, each service asked again (public/pullrefresh.js).
+initPull(() => (session.authed ? route() : Promise.resolve()));
 // A controller's LB and RB: the tab before or after, round the ends, pins too. Watch and Music raise their shelf, the ring on
 // the app last used there. LT and RT: the page's own tabs (its .lib-tabs, else its first line of chips with one lit).
 function dockStep(d) {
