@@ -9,6 +9,14 @@ html, body { margin: 0; height: 100%; background: #050506; color: var(--fg); ove
 #bar button svg { display: block; }
 #bar #via { flex: 0 0 auto; width: auto; border-radius: 26px; padding: 0 16px; font: 600 14px var(--font); white-space: nowrap; }
 #bar #close { margin-right: 12px; }
+/* Play in TesFlix: grows out of the bar while the page plays a video our player can take (lib/pagevideo.js), 380 ms, and
+   back the same way. (Its -10px: the bar's gap, not left behind while it isn't there.) */
+#bar #play-in { flex: 0 0 auto; width: auto; max-width: 0; margin-left: -10px; padding: 0; border: 0; border-radius: 26px; display: flex; align-items: center; gap: 8px; overflow: hidden; white-space: nowrap; background: var(--fg); color: #050506; font: 700 17px var(--font); opacity: 0; pointer-events: none; transition: max-width .38s cubic-bezier(.2,.8,.2,1), padding .38s cubic-bezier(.2,.8,.2,1), margin .38s cubic-bezier(.2,.8,.2,1), opacity .2s, transform .12s; }
+#bar #play-in.on { max-width: 220px; margin-left: 0; padding: 0 22px 0 18px; opacity: 1; pointer-events: auto; }
+#bar #play-in svg { flex: none; }
+#bar #play-in:active { background: #d8d8dc; }
+@media (max-width: 760px) { #bar #play-in span { display: none; } #bar #play-in.on { padding: 0 16px; } }
+@media (prefers-reduced-motion: reduce) { #bar #play-in { transition: none; } }
 #go { flex: 1 1 auto; min-width: 120px; margin: 0; position: relative; display: flex; align-items: center; }
 #go .go-ico { position: absolute; left: 18px; color: var(--fg-2); display: grid; pointer-events: none; }
 #addr { width: 100%; height: 52px; box-sizing: border-box; border: 1px solid var(--glass-line); border-radius: 26px; padding: 0 20px 0 46px; background: rgba(255,255,255,.1); color: var(--fg); font: 500 18px var(--font); outline: none; }

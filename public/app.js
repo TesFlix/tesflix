@@ -383,6 +383,8 @@ export function leavePlayer() {
   // One put into the small player carries on there instead.)
   if (current && (current.sk === 'netflix' || current.sk === 'ytv' || isWeb(current.sk))) return closePlayer();
   if (current && !current.mini && !/^#\/(play|multi)\//.test(routeNow())) return closePlayer();
+  // (A video handed over by Browser, public/dev-browse.js: closed, back to its page there. In the small player it carries on here.)
+  try { const from = sessionStorage.getItem('tf-played-in'); if (from && current) { if (!current.mini && from === `${current.sk}/${current.id}`) { closePlayer(true); location.href = '/dev/browse'; return; } sessionStorage.removeItem('tf-played-in'); } } catch {}
   goTo((trail.length && trail[trail.length - 1].hash) || '#/');
 }
 function restoreScroll(y) {

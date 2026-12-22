@@ -48,7 +48,7 @@ function connect() {
   };
   ws.onmessage = (e) => { if (typeof e.data === 'string') onText(e.data); else onBinary(new Uint8Array(e.data)); };
   ws.onclose = () => {
-    closeRtc();
+    closeRtc(); playIn(false);
     if (switching || gone) return;
     note('The connection to the server was lost. Connecting again…');
     setTimeout(connect, 2000);
@@ -82,6 +82,9 @@ $('more').addEventListener('click', (e) => {
 });
 document.addEventListener('pointerdown', (e) => { if (!menu.hidden && !menu.contains(e.target) && !$('more').contains(e.target)) closeMenu(); }, true);
 $('make-start').addEventListener('click', () => { closeMenu(); send({ t: 'make-start' }); });
+// Play in TesFlix: there while the page plays a video our player can take (lib/pagevideo.js).
+function playIn(on) { const b = $('play-in'); b.classList.toggle('on', !!on); b.tabIndex = on ? 0 : -1; b.setAttribute('aria-hidden', String(!on)); }
+$('play-in').addEventListener('click', () => send({ t: 'play-in' }));
 // Clear cookies: asked first (every site here signs out), then done on the server, and said.
 $('clear').addEventListener('click', () => {
   closeMenu();
@@ -92,7 +95,7 @@ $('clear').addEventListener('click', () => {
   n.querySelectorAll('.note-row').forEach(r => r.remove()); n.appendChild(row);
   row.onclick = (e) => { const b = e.target.closest('[data-c]'); if (!b) return; row.remove(); if (b.dataset.c === '1') { send({ t: 'clear' }); note('Clearing…'); } else note(''); };
 });
-$('close').addEventListener('click', () => { let ours = false; try { ours = !!document.referrer && new URL(document.referrer).origin === location.origin; } catch {} if (ours && history.length > 1) history.back(); else location.href = '/'; });
+$('close').addEventListener('click', () => { try { if (sessionStorage.getItem('tf-played-in')) { sessionStorage.removeItem('tf-played-in'); location.href = '/'; return; } } catch {} let ours = false; try { ours = !!document.referrer && new URL(document.referrer).origin === location.origin; } catch {} if (ours && history.length > 1) history.back(); else location.href = '/'; });
 
 function onText(data) {
   let m; try { m = JSON.parse(data); } catch { return; }
@@ -108,6 +111,9 @@ function onText(data) {
   else if (m.t === 'rtc-failed') note(m.reason, true);
   else if (m.t === 'busy') { note(m.reason); via = 'ws'; $('via').textContent = 'Use WebRTC'; }
   else if (m.t === 'url') { pageUrl = m.url || ''; starNow(); if (document.activeElement !== addr) addr.value = m.url || ''; $('back').disabled = !m.back; $('fwd').disabled = !m.fwd; }
+  else if (m.t === 'video') playIn(m.on);
+  // (The page's video, opened by the player at the same second: `tc-resume`, public/playback.js. Its ✕ comes back here.)
+  else if (m.t === 'play-in') { try { sessionStorage.setItem('tc-resume', JSON.stringify({ sk: m.sk, id: m.id, t: m.at, at: Date.now() })); sessionStorage.setItem('tf-played-in', `${m.sk}/${m.id}`); } catch {} gone = true; location.href = `/#/play/${m.sk}/${encodeURIComponent(m.id)}`; }
   else if (m.t === 'favs') { setFavs(m.favs, m.added); if (typed) ask(typed); }
   else if (m.t === 'suggest') suggested(m);
   else if (m.t === 'site-forgot') { if (typed) ask(typed); }
