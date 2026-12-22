@@ -2709,9 +2709,10 @@ server.on('upgrade', (req, socket, head) => {
       return;
     }
     if (q.get('car') && boundTo(null, String(q.get('car')), gs)) mirror.tapGame(String(q.get('car')), ws); // (a rear screen may watch it. The screen's own: another sign-in's game never takes the place of its game for its followers)
-    if (gfnSignal) { try { gfn.signal(ws, { kbps: Number(q.get('kbps')) || 12000 }); } catch (err) { try { ws.send(JSON.stringify({ t: 'quit', error: true, reason: log.withRef(err.message, { svc: 'gfn', op: 'game' }) })); ws.close(); } catch {} } return; }
+    const ownScreen = (id) => id && boundTo(null, String(id), gs) ? String(id) : ''; // (which screen it is played on, for the session's log)
+    if (gfnSignal) { try { gfn.signal(ws, { kbps: Number(q.get('kbps')) || 12000, car: ownScreen(q.get('screen')) }); } catch (err) { try { ws.send(JSON.stringify({ t: 'quit', error: true, reason: log.withRef(err.message, { svc: 'gfn', op: 'game' }) })); ws.close(); } catch {} } return; }
     try {
-      const opts = { height: Number(q.get('h')), fps: Number(q.get('fps')), kbps: Number(q.get('kbps')), hevc: q.get('hevc') === '1', pad: q.get('pad') === 'ps' ? 'ps' : '', auto: q.get('auto') === '1' }; // (auto: the picture follows the vehicle's connection, lib/games/relay.js)
+      const opts = { height: Number(q.get('h')), fps: Number(q.get('fps')), kbps: Number(q.get('kbps')), hevc: q.get('hevc') === '1', pad: q.get('pad') === 'ps' ? 'ps' : '', auto: q.get('auto') === '1', car: ownScreen(q.get('car')) }; // (auto: the picture follows the vehicle's connection, lib/games/relay.js)
       const failed = (err) => { const ref = log.fail({ svc: q.get('kind') || 'game', op: 'game start', error: err.message, code: err.code, status: err.status }); try { ws.send(JSON.stringify({ t: 'quit', error: true, ref, reason: err.message, text: q.get('kind') === 'pc' && err.status ? err.message : undefined })); ws.close(); } catch {} };
       // How long a game takes from being asked for to its stream being set going (the session's own log has the rest).
       const gt = log.timer(String(q.get('kind') || 'game').slice(0, 12), 'game start');

@@ -722,7 +722,7 @@ export async function openGame(kind, id, name, where, here = false) {
     const connect = () => {
       game = playGame($('game-screen'), {
         kind, id, hevc, auto: fitted, car: carId, quiet: quietNow(), ...GAME_QUALITY[level],
-        ...(pc ? { openText: startText, startingText: `Connecting to ${where || 'your PC'}…` } : kind === 'xbox' ? { openText: `Starting ${name || 'the game'} on Xbox…`, startingText: 'Waiting for an Xbox server…' } : kind === 'xhome' ? { openText: `Connecting to ${name || 'your Xbox'}…`, startingText: `Connecting to ${name || 'your Xbox'}…` } : kind === 'gfn' ? { openText: 'Connecting to GeForce NOW…', socket: () => gfnSocket({ kbps: GAME_QUALITY[level].kbps }) } : {}),
+        ...(pc ? { openText: startText, startingText: `Connecting to ${where || 'your PC'}…` } : kind === 'xbox' ? { openText: `Starting ${name || 'the game'} on Xbox…`, startingText: 'Waiting for an Xbox server…' } : kind === 'xhome' ? { openText: `Connecting to ${name || 'your Xbox'}…`, startingText: `Connecting to ${name || 'your Xbox'}…` } : kind === 'gfn' ? { openText: 'Connecting to GeForce NOW…', socket: () => gfnSocket({ kbps: GAME_QUALITY[level].kbps, car: carId, name }) } : {}),
         onState: msg,
         onMenu: () => { if (inPip()) gamePip(false); menu(true); },
         // The connection can't keep up: on Auto, connect again one step lower (the game itself keeps running).
