@@ -5,7 +5,7 @@ TesFlix streams games from your Windows gaming PC to the vehicle's screen. Play 
 ## Set up (about a minute)
 
 1. **In the vehicle** (or on a phone signed in as the owner), open **Settings → Sources → Games → Add → Gaming PC** and leave it open. A PC can link while this page is open, or within 10 minutes of it.
-2. **On the PC**, open `https://<your TesFlix address>/pc` and click **Download for Windows**.
+2. **On the PC**, open `https://<your TesFlix address>/pc`, sign in, and click **Download for Windows**.
 3. **Run `TesFlixSetup.exe`.** Choose **Yes** when Windows asks. If it says *"Windows protected your PC"*, choose **More info → Run anyway**.
 4. **Wait** for its steps: Controller driver, Streaming engine, Your games, Linking this PC.
 5. **Type the code it shows** into the Add a PC page. The code works for an hour.

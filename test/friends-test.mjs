@@ -530,6 +530,13 @@ const fPage = await car5.req('GET', '/admin', null, true), fFile = await car5.re
 ok(fPage.status === 403 && fFile.status === 403 && fData.status === 403 && fSes.status === 403 && !(await fPage.text()).includes('admin.js'), 'a friend who opens /admin by its address gets no access');
 const outPage = await jar().req('GET', '/admin', null, true);
 ok(outPage.redirected && !(await outPage.text()).includes('TesFlix admin'), 'signed out, /admin goes to the sign-in page');
+// TesFlix for PC's page and its download: for whoever may add a PC, so not a friend, and nobody signed out.
+const PC_FILES = ['/pc', '/pc.html', '/v/x/pc.html', '/pc/TesFlixSetup.exe'];
+const pcTo = async (j) => { const out = []; for (const p of PC_FILES) { const r = await j.req('GET', p, null, true); out.push(r.redirected ? new URL(r.url).pathname + new URL(r.url).search : r.status); } return out; };
+const pcOut = await pcTo(jar()), pcFriend = await pcTo(car5), pcOwner = await owner.req('GET', '/pc', null, true);
+ok(pcOut.every(x => x === '/?to=pc'), `signed out, /pc and its download go to the sign-in page (${pcOut.join(', ')})`);
+ok(pcFriend.every(x => x === '/'), `a friend who opens /pc by its address goes home (${pcFriend.join(', ')})`);
+ok(pcOwner.status === 200 && !pcOwner.redirected && (await pcOwner.text()).includes('Download for Windows'), 'the owner gets it');
 await boss.req('POST', '/api/profiles/switch', { id: 'kid1' });
 ok((await boss.req('GET', '/api/admin/today')).status === 403, 'on a Plex Home profile that isn’t the account’s own, no admin page either');
 

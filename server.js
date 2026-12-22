@@ -194,6 +194,15 @@ app.use((req, res, next) => {
   if (!isAdmin(s)) return res.status(403).type('text/plain').send('No access.');
   next();
 });
+// TesFlix for PC's page and its download are for whoever may add a PC: any sign-in but a friend's. Signed out: the front page, and
+// back here after signing in (public/app.js). A friend: the front page. (The app itself isn't signed in: it uses /api/pc/….)
+app.use((req, res, next) => {
+  if (!/^\/pc(\/|$)|\/pc\.html$/i.test(req.path)) return next();
+  const s = auth.sessionOf(req);
+  if (!s) return res.redirect('/?to=pc');
+  if (s.role === 'friend') return res.redirect('/');
+  next();
+});
 const pageCache = new Map();
 app.get('/remote.webmanifest', (req, res) => res.type('application/manifest+json').sendFile(path.join(here, 'public', 'remote.webmanifest')));
 app.get(Object.keys(PAGES), (req, res, next) => {

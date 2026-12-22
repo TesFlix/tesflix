@@ -520,6 +520,7 @@ export async function boot() {
 // Home profiles asks who's watching the first time on this car.
 export async function start() {
   if (isFriend() && session.friend.state !== 'on') return showFriendWait();
+  if (toPc()) return location.replace('/pc');
   connectCar();
   await loadProfiles();
   if (profiles.length > 1 && (!session.profile || !session.profile.chosen || session.profile.ask)) return showWho(true);
@@ -540,7 +541,13 @@ export async function start() {
 // Phones, tablets, Windows and Mac use the Fullscreen API (util.js: with Safari's older names, which an iPad may have).
 export { isTesla };
 const fsApi = fsCan; // (never in the vehicle: util.js isTesla)
+// Sent here from /pc to sign in first (server.js): back to it once, after signing in.
+function toPc() {
+  try { if (sessionStorage.getItem('tc-to') !== 'pc') return false; sessionStorage.removeItem('tc-to'); } catch { return false; }
+  return !isFriend();
+}
 function fsArrived() {
+  if (new URLSearchParams(location.search).get('to') === 'pc') { try { sessionStorage.setItem('tc-to', 'pc'); } catch {} }
   // Back from YouTube's redirect (or our ?fs=1 marker): we're full screen in the car.
   const viaYt = (() => { try { return /(^|\.)youtube\.com$/.test(new URL(document.referrer).hostname); } catch { return false; } })();
   if (viaYt || /[?&]fs=1/.test(location.search)) { try { sessionStorage.setItem('tc-fs', '1'); } catch {} }
