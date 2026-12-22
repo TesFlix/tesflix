@@ -573,10 +573,10 @@ function teslaHop() {
 }
 onFsChange(renderFs);
 
-// Sideways rows show when there's more: the edge with more fades out, and a
-// round arrow (our glass button) on that edge moves one screenful. Every
+// Sideways rows show when there's more: a round arrow (our glass button) on
+// that edge moves one screenful. Every
 // .row and episode strip gets this as it appears, whichever page drew it.
-// A line of chips (a service's categories, a page's tabs: `chips`) gets the same, sized for a chip: a smaller arrow
+// A line of chips (a service's categories, a page's tabs: `chips`) gets the same with its edge faded out, sized for a chip: a smaller arrow
 // inside the line's own ends (a line beside a heading has no margin to put it in), a press moving most of the line's
 // width; the mouse wheel moves it along while there is more that way (at either end the page scrolls as usual), and
 // the chip that is on is brought into view as the line is drawn. A line that wraps, or fits, shows none of it.

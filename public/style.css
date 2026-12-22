@@ -144,17 +144,14 @@ a.diag-row { color: inherit; text-decoration: none; }
 .bb-tick i { display: block; height: 100%; background: #fff; transform: scaleX(0); transform-origin: left center; } /* (filled by an animation of its scale: billboard.js turns) */
 .bb-tick.done i { transform: none; }
 .bb-count { align-self: center; margin-left: 10px; font-size: 15px; font-weight: 600; color: rgba(245,245,247,.75); font-variant-numeric: tabular-nums; white-space: nowrap; }
-/* Sideways rows (app.js rowNav): the edge with more fades, and our glass button sits on it. */
+/* Sideways rows (app.js rowNav): our glass button on the edge with more. The tiles keep clean edges: one cut off says there is more. */
 .rw { position: relative; }
-.rw > .row, .rw > .eps { -webkit-mask-image: linear-gradient(90deg, var(--fade-l, #000) 0, #000 72px, #000 calc(100% - 110px), var(--fade-r, #000) 100%); mask-image: linear-gradient(90deg, var(--fade-l, #000) 0, #000 72px, #000 calc(100% - 110px), var(--fade-r, #000) 100%); }
-.rw.more-l > .row, .rw.more-l > .eps { --fade-l: transparent; }
-.rw.more-r > .row, .rw.more-r > .eps { --fade-r: transparent; }
 .rw-btn { position: absolute; z-index: 3; top: calc(4px + var(--art-h, 120px) / 2); transform: translateY(-50%); display: none; cursor: pointer; }
 .rw-btn.l { left: calc(10px - var(--gut)); }
 .rw-btn.r { right: calc(10px - var(--gut)); }
 .rw.more-l .rw-btn.l, .rw.more-r .rw-btn.r { display: grid; }
 @media (max-width: 640px) { .rw .rw-btn, .rw.more-l .rw-btn.l, .rw.more-r .rw-btn.r { display: none; } } /* (a finger swipes the row; the rule showing them is stronger than ".rw .rw-btn" alone, which they showed through, over the cards, until 2026-12-10) */
-/* A line of chips that runs past its edge (app.js rowNav, `chips`): the same fade and glass arrow, sized for a chip and
+/* A line of chips that runs past its edge (app.js rowNav, `chips`): the edge fades under the same glass arrow, sized for a chip and
    inside the line's own ends; a chip brought into view stops clear of the arrow. The box stands where the line stood
    (in a heading's flex line too), and shades only while there is more, so a line that fits keeps its glass chips' blur. */
 .rw-chips { min-width: 0; max-width: 100%; }
