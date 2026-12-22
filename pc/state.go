@@ -38,7 +38,13 @@ type State struct {
 	Linked  bool              `json:"linked"` // a car typed this PC's code
 	Hidden  []string          `json:"hidden"`
 	Art     map[string]string `json:"art"` // Steam app id -> cover address ("" = none) // games you chose not to show in the car (Game.Key)
-	Gone    int64             `json:"gone,omitempty"` // ms since epoch: when the server first said it doesn't know this PC (stillGone)
+	// "Stream from" (monitors.go): the chosen monitor's id and name ("" = Default), and what Sunshine's settings held
+	// before the first choice (null = it wasn't there).
+	Monitor     string             `json:"monitor,omitempty"`
+	MonitorName string             `json:"monitorName,omitempty"`
+	MonitorSize [2]int             `json:"monitorSize"`
+	MonitorWas  map[string]*string `json:"monitorWas,omitempty"`
+	Gone        int64              `json:"gone,omitempty"` // ms since epoch: when the server first said it doesn't know this PC (stillGone)
 }
 
 func statePath() string { return filepath.Join(dataDir, "pc.json") }

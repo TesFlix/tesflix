@@ -12,6 +12,8 @@ TesFlix streams games from your Windows gaming PC to the vehicle's screen. Play 
 
 Your Steam and Epic games then show in the vehicle. Tap one to play.
 
+**More than one monitor?** TesFlix for PC → **Stream from**, choose the one games should open on, **Save**. It becomes the main monitor while you play in the vehicle, and your monitors go back afterwards. **Default** undoes the choice.
+
 **Choose which games show:** TesFlix for PC (Start menu) → **Choose games**, tap the ones to hide, **Save**.
 
 ## Playing
@@ -27,7 +29,7 @@ Your Steam and Epic games then show in the vehicle. Tap one to play.
 | **Menu** | Hold **Create + Options**, or tap **•••**: Resume, touch controller, stats, picture in picture, **Quit <game>**, **End**. |
 | **End** | Leaves the game running on the PC; tap it again to carry on. |
 | **Quit <game>** | Closes it on the PC. Starting a different game also closes the running one. |
-| Closing the game on the PC | Ends the stream and puts the PC's screen back. |
+| Closing the game on the PC | Ends the stream. |
 | Picture | Up to 1080p at 60 fps; Settings → Playback → Games sets it. HEVC when the vehicle and PC both support it, otherwise H.264. |
 
 ## Already use Sunshine?
@@ -40,6 +42,7 @@ TesFlix for PC keeps your Sunshine and its settings. It asks once for Sunshine's
 |---|---|
 | **Sunshine** | [SunshineStream/Sunshine](https://github.com/SunshineStream/Sunshine) 2026.914, installed only if missing. Downloaded from GitHub and checked against its SHA-256. A fresh install gets a random login only TesFlix for PC knows. |
 | **Controller driver** | ViGEmBus 1.22, installed only if missing, checked the same way. |
+| **Stream from** | Only once you choose a monitor: Sunshine's `output_name` and `dd_configuration_option` (`ensure_primary`), and `dd_resolution_option`, `dd_refresh_rate_option` and `dd_hdr_option` set to `disabled` where you hadn't set them. Sunshine restarts to take them. **Default**, or uninstalling, puts back what was there. |
 | **Sunshine apps** | One entry per installed Steam or Epic game you haven't hidden, marked as TesFlix's. Uninstalled or hidden games are removed. |
 | **Firewall** | A rule named *TesFlix: Sunshine* that lets devices on your local network reach Sunshine. |
 | **TesFlix for PC** | In `C:\Program Files\TesFlix`, the Start menu and *Settings → Apps*. Settings in `C:\ProgramData\TesFlix`, readable by administrators only. |
@@ -78,6 +81,9 @@ Game ─▶ Sunshine on the PC ─▶ your TesFlix server (home network) ─▶ 
 | "No picture arrived from the PC" | Something blocks UDP 47998–48000. Check the firewall rule, and any firewall between the server and the PC (a separate VLAN, for example). |
 | The game never appears; the vehicle's console shows WebSocket errors | Turn on **Websockets Support** for TesFlix's host in your reverse proxy (Nginx Proxy Manager → Proxy Host → Details). |
 | "The PC sent no picture" | Sunshine needs a display. A PC with no monitor needs a dummy HDMI plug or a virtual display. |
+| The game opens on a different monitor | Choose it in TesFlix for PC → **Stream from**. A game that remembers its own monitor needs changing in that game's settings. |
+| **Stream from** isn't shown | It appears with two or more monitors. Choose **Refresh** after plugging one in. |
+| "Sunshine isn't listing this PC's monitors" | In Sunshine's web page, set *Configuration → General → Log Level* to *Info*, then try again. |
 | A game stays open after **Quit**, or the stream stays up after closing a game on the PC | Run the newest `TesFlixSetup.exe`, or **Refresh**. Apps you added to Sunshine yourself close only if they have their own undo command. |
 | "This code ran out" | Choose **New code** in TesFlix for PC. |
 
@@ -85,6 +91,6 @@ The log is `C:\ProgramData\TesFlix\log.txt`.
 
 ## Remove it
 
-*Settings → Apps → TesFlix for PC → Uninstall*. This removes the app, the games it added to Sunshine, the firewall rule (and the older *TesFlix\Sync games* scheduled task), and the PC from your TesFlix.
+*Settings → Apps → TesFlix for PC → Uninstall*. This removes the app, the games it added to Sunshine, its **Stream from** settings, the firewall rule (and the older *TesFlix\Sync games* scheduled task), and the PC from your TesFlix.
 
 Sunshine and ViGEmBus stay. Uninstall them in *Settings → Apps* if you don't use them elsewhere.

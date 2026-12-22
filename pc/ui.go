@@ -32,8 +32,8 @@ type Item struct {
 }
 
 type View struct {
-	Screen  string   `json:"screen"`         // server | setup | login | code | linked | error | choose
-	Art     []string `json:"art"`            // cover art of your games, for the side panel
+	Screen  string   `json:"screen"`         // server | setup | login | code | linked | error | choose | monitors
+	Art     []string `json:"art"`            // cover art of your games, for the wall behind the page
 	Shown   int      `json:"shown"`          // games shown in the car
 	Total   int      `json:"total"`          // games found
 	List    []Item   `json:"list,omitempty"` // the chooser (only while it's open)
@@ -44,6 +44,8 @@ type View struct {
 	Games   int      `json:"games"`
 	Error   string   `json:"error"`
 	Busy    bool     `json:"busy"`
+	From    FromLine `json:"from"`           // "Stream from" on the linked screen (pickmonitor.go)
+	Pick    *Picker  `json:"pick,omitempty"` // its picker, while it is open
 }
 
 type app struct {
@@ -52,6 +54,7 @@ type app struct {
 	st    State
 	games []Game         // last scan, hidden ones flagged
 	login chan [2]string // Sunshine username/password typed in the window
+	sun   sync.Mutex     // held while Sunshine is being changed: a monitor is never chosen (a restart) in the middle of a games sync
 }
 
 func (a *app) set(f func(v *View)) {
@@ -81,7 +84,7 @@ func (a *app) withArt(games []Game) []Game {
 	return games
 }
 
-// Remember the latest games and update the counts and the side panel's art.
+// Remember the latest games and update the counts and the wall's art.
 func (a *app) setGames(all []Game) {
 	var art []string
 	shown, total := 0, 0
@@ -92,7 +95,7 @@ func (a *app) setGames(all []Game) {
 				shown++
 			}
 		}
-		if g.Art != "" && !g.Hidden && len(art) < 16 {
+		if g.Art != "" && !g.Hidden && len(art) < 40 {
 			art = append(art, g.Art)
 		}
 	}
@@ -142,7 +145,7 @@ func runWindow() {
 	a.view = View{Server: strings.TrimPrefix(a.st.Server, "https://"), Steps: []Step{
 		{"Controller driver", "todo"}, {"Streaming engine", "todo"}, {"Your games", "todo"}, {"Linking this PC", "todo"},
 	}}
-	go func() { // art for the side panel straight away (a quick, read-only scan)
+	go func() { // art for the wall straight away (a quick, read-only scan)
 		g := a.withArt(scanGames())
 		h := hiddenSet(a.st.Hidden)
 		for i := range g {
@@ -224,6 +227,9 @@ func runWindow() {
 		go a.refresh()
 	})
 	_ = w.Bind("tcCancelChoice", func() { a.set(func(v *View) { v.Screen, v.List = "linked", nil }) })
+	_ = w.Bind("tcMonitors", func() { a.openMonitors() })
+	_ = w.Bind("tcSaveMonitor", func(id string) { a.saveMonitor(id) })
+	_ = w.Bind("tcCancelMonitors", func() { a.closeMonitors() })
 	_ = w.Bind("tcOpenServer", func() { openURL(a.st.Server) })
 	_ = w.Bind("tcClose", func() { w.Dispatch(func() { w.Terminate() }) })
 	w.SetHtml(pageHTML)
@@ -276,7 +282,7 @@ func (a *app) setup() {
 			logf("restart sunshine: %v", err)
 		}
 	}
-	c := sunClient{a.st.SunUser, a.st.SunPass}
+	c := sunClient{user: a.st.SunUser, pass: a.st.SunPass}
 	if err := c.waitReady(90 * time.Second); err != nil {
 		if errors.Is(err, errLogin) { // the saved login stopped working: ask again
 			a.st.SunUser, a.st.SunPass = "", ""
@@ -327,7 +333,7 @@ func (a *app) askLogin() error {
 	for {
 		creds := <-a.login
 		a.set(func(v *View) { v.Busy = true })
-		c := sunClient{creds[0], creds[1]}
+		c := sunClient{user: creds[0], pass: creds[1]}
 		err := c.waitReady(20 * time.Second)
 		if err == nil {
 			a.st.SunUser, a.st.SunPass = creds[0], creds[1]
@@ -361,6 +367,7 @@ func (a *app) waitForCar() {
 			a.st.Linked = true
 			_ = saveState(a.st)
 			a.set(func(v *View) { v.Screen = "linked" })
+			a.lookAtMonitors(sunClient{user: a.st.SunUser, pass: a.st.SunPass})
 			return
 		}
 		if st.Code != "" {
@@ -395,11 +402,14 @@ func (a *app) resume() {
 func (a *app) refresh() {
 	a.set(func(v *View) { v.Busy = true })
 	defer a.set(func(v *View) { v.Busy = false })
-	c := sunClient{a.st.SunUser, a.st.SunPass}
+	a.sun.Lock()
+	defer a.sun.Unlock()
+	c := sunClient{user: a.st.SunUser, pass: a.st.SunPass}
 	if err := c.waitReady(30 * time.Second); err != nil {
 		logf("refresh: %v", err)
 		return
 	}
+	a.lookAtMonitors(c)
 	games, err := syncSunshineApps(c, hiddenSet(a.st.Hidden))
 	if err != nil {
 		logf("refresh: %v", err)
