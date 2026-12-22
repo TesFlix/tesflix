@@ -20,35 +20,60 @@ const tile = (i) => `<span><i><span><svg viewBox="0 0 24 24" fill="none" stroke=
 const tint = (t, i) => { const h = HUES[(i * 7) % HUES.length]; t.querySelector('span').style.background = `linear-gradient(135deg, hsl(${h} 58% 40%), hsl(${h + 35} 60% 20%))`; };
 // Enough tiles for the window, and more as it grows.
 const free = [];
-let count = 0;
+let count = 0, cols = 0;
 function lay() {
   if (!count) wall.innerHTML = tile(count++);
-  const cs = getComputedStyle(wall), cols = cs.gridTemplateColumns.split(' ').length;
+  const cs = getComputedStyle(wall);
+  cols = cs.gridTemplateColumns.split(' ').length;
   const need = cols * Math.ceil(wall.clientHeight / (wall.firstElementChild.offsetHeight + parseFloat(cs.rowGap)));
   if (need > count) wall.insertAdjacentHTML('beforeend', Array.from({ length: need - count }, () => tile(count++)).join(''));
   [...wall.children].forEach(tint);
-  // Covers go first where the page leaves the wall clearest: the right, mid-height.
-  const seen = (i) => (i % cols) / cols * 2 - Math.abs(Math.floor(i / cols) / (need / cols) - 0.5);
-  free.splice(0, free.length, ...[...wall.querySelectorAll('i:not([data-u])')].map((t) => ({ t, at: seen([...wall.children].indexOf(t.parentElement)) })).sort((a, b) => b.at - a.at).map(x => x.t));
+  // Covers go first where the page leaves the wall clearest, whole and on screen: right of the middle, mid-height.
+  const seen = (t) => { const r = t.parentElement.getBoundingClientRect(); return -Math.hypot((r.left + r.right) / 2 / innerWidth - 0.75, (r.top + r.bottom) / 2 / innerHeight - 0.45); };
+  free.splice(0, free.length, ...[...wall.querySelectorAll('i:not([data-u])')].map((t) => ({ t, at: seen(t) })).sort((a, b) => b.at - a.at).map(x => x.t));
 }
-lay();
-addEventListener('resize', lay);
 
 // A cover only goes up once it has loaded: a missing one never leaves a grey gap.
 let popAt = 0;
-function cover(u) {
-  const img = new Image();
-  img.onload = () => {
-    if (!free.length || img.naturalWidth < 100) return;
-    const t = free.shift();
-    t.dataset.u = '1';
-    t.lastElementChild.style.backgroundImage = `url("${u}")`;
-    const now = performance.now();
-    popAt = Math.max(popAt, now) + 45; // (one after another)
-    setTimeout(() => t.classList.add('in'), popAt - now);
-  };
-  img.src = u;
+function put(u, again) {
+  const t = free.shift();
+  t.dataset.u = again ? 'again' : 'first';
+  t.cover = u;
+  t.lastElementChild.style.backgroundImage = `url("${u}")`;
+  const now = performance.now();
+  popAt = Math.max(popAt, now) + 45; // (one after another)
+  setTimeout(() => t.classList.add('in'), popAt - now);
 }
+const up = []; // the covers on the wall, in the order they went up
+const cover = (u) => new Promise((done) => {
+  const img = new Image();
+  img.onload = () => { if (img.naturalWidth >= 100) { up.push(u); if (free.length) put(u); } done(); };
+  img.onerror = done;
+  img.src = u;
+});
+// Every cover is up and there is wall left: they go up again, each time the one whose copies are farthest away.
+// With only a few games the drawings stay (the same few covers over and over look worse).
+let all = false;
+function fill() {
+  if (!all || up.length < 12) return;
+  const tiles = [...wall.querySelectorAll('i')], at = new Map(up.map(u => [u, []]));
+  const spot = (t) => { const i = tiles.indexOf(t); return [i % cols, Math.floor(i / cols)]; };
+  for (const t of tiles) if (t.dataset.u) at.get(t.cover).push(spot(t));
+  while (free.length) {
+    const [x, y] = spot(free[0]);
+    let best = up[0], far = -1;
+    for (const u of up) { const d = Math.min(...at.get(u).map(([a, b]) => Math.hypot(a - x, b - y))); if (d > far) { far = d; best = u; } }
+    at.get(best).push([x, y]);
+    put(best, true);
+  }
+}
+lay();
+addEventListener('resize', () => {
+  const was = cols;
+  lay();
+  if (cols !== was) { for (const t of wall.querySelectorAll('i[data-u="again"]')) delete t.dataset.u; lay(); } // (the tiles moved: the second copies are chosen anew)
+  fill();
+});
 
 const TICK = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 try {
@@ -59,6 +84,10 @@ try {
     $('linked').innerHTML = pcs.map(pc => `<div><span class="tick">${TICK}</span><span class="t"><b>${esc(pc.name)}</b><span>${n(pc)} game${n(pc) === 1 ? '' : 's'} in your vehicle</span></span></div>`).join('');
     $('linked').hidden = false;
     $('steps').hidden = true;
-    for (const u of new Set(pcs.flatMap(pc => pc.games.map(g => g.art)).filter(a => /^https:\/\/[^"\\]+$/.test(a || '')))) cover(u);
+    $('new').hidden = false;
+    const covers = [...new Set(pcs.flatMap(pc => pc.games.map(g => g.art)).filter(a => /^https:\/\/[^"\\]+$/.test(a || '')))];
+    await Promise.all(covers.map(cover));
+    all = true;
+    fill();
   }
 } catch {} // (the page works without it)
