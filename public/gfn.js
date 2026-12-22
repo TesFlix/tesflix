@@ -2,7 +2,7 @@
 // wait for a rig once a game is asked for on the Games page (the queue and, on the free
 // membership, its advertisements). The games themselves are on the Games page (games.js).
 import { $, autoGameLevel, esc, goTo, routeNow } from './util.js';
-import { HELD, backdrop, chrome, codeTiles } from './app.js';
+import { HELD, backdrop, chrome, codeTiles, pageBefore } from './app.js';
 import { nameCard, endCard, onQuiet, quietNow, setQuiet, soundBtn } from './gamesound.js';
 import { GAME_QUALITY, allSections, api, pref, reloadSession, toast, view } from './core.js';
 import { PAD_SVG, glAccount, glRows, openGame } from './games.js';
@@ -83,8 +83,9 @@ export async function showGfnPlay(id, name) {
   chrome(false);
   backdrop(HELD);
   clearTimeout(timer);
-  const at = routeNow(), opts = { close: '#/games' };
-  const leave = () => { if (routeNow() === at) goTo('#/games', true); };
+  const from = /^#\/games\/lib\/gfn\b/.test(pageBefore()) ? pageBefore() : '#/games'; // (picked from the full list: back to it)
+  const at = routeNow(), opts = { close: from };
+  const leave = () => { if (routeNow() === at) goTo(from, true); };
   let game = { id: /^\d{1,12}$/.test(id || '') ? id : '', name: name || 'Your game' }, waiting = null;
   setupPage(`<div class="sc-body sc-center">${waitLine('Asking GeForce NOW…')}</div>`, { ...opts, narrow: true });
   try { waiting = (await api('/api/gfn/session')).session; } catch {}

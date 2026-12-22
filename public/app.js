@@ -35,6 +35,7 @@ import { gearSync, gearTipAway, gearTipVisit } from './signedout.js';
 import { closePlayer, current, minimizePlayer, nudgeVolume, openPlayer, player, report, scrubBy, scrubEnd, wirePlayer } from './playback.js';
 import { multiCommand, showMulti } from './multiview.js';
 import { initPull, pullRefresh } from './pullrefresh.js';
+import { innerPage, samePage } from './wayback.js';
 import { closeGame, game, inPip, openGame, showGameLib, showGames, showPcAdd, showPsAdd, warmGameArt } from './games.js';
 // What the shared core asks of the other parts (it loads first, so it can't import them).
 Object.assign(hooks, { carId: () => carId, signedOut: showLogin, friendWaiting: showFriendWait, homeChanged: () => showHome(true), chooseEnded });
@@ -352,13 +353,16 @@ let trailNow = null, cameFromPlayer = false;
 // A title's page (a film, a show, a collection, an album, an artist, a playlist, a podcast) has a
 // way back in the brand's place, named after the page it was opened from ("Stremio", a catalog,
 // "Search", "Home"); opened with nothing before it, it goes to the title's app. Netflix opens its
-// titles over its own page, so it needs none.
+// titles over its own page, so it needs none. The pages in public/wayback.js have the same.
 const TITLE_PAGES = /^#\/(movie|show|coll|album|artist|mpl|pod)\/([^/]+)\//;
 let titleBack = null; // {hash, name, app}
 // The name of the page being left: its heading, else what it is.
 function pageName(hash) {
   if (!hash || hash === '#/') return 'Home';
   if (hash.startsWith('#/search')) return 'Search';
+  if (hash === '#/games') return 'Games';
+  const own = view.querySelector('.yt-pl h2, .tw-head h2, #tw-body > .tw-cat'); // (a playlist, a Twitch channel or category: its name, under the app's heading)
+  if (own && innerPage(hash)) return own.textContent.trim() || 'Back';
   const h1 = view.querySelector('h1');
   if (h1) { const c = h1.cloneNode(true); c.querySelectorAll('.count').forEach(x => x.remove()); const t = c.textContent.trim(); if (t) return t.length > 40 ? `${t.slice(0, 38)}…` : t; }
   const img = view.querySelector('.title-logo');
@@ -376,6 +380,8 @@ function titleApp(kind, sk) {
 }
 /** The page the player was opened over (where leaving it goes back to). */
 export const pageBehind = () => (trail.length && trail[trail.length - 1].hash) || '#/';
+/** The page this one was opened from ('' for none). */
+export const pageBefore = () => (trail.length > 1 ? trail[trail.length - 2].hash : '');
 /** A page that hands over to the player at once (YouTube's Shorts tab) taken off the trail, so the player's ✕ goes to the one before it. */
 export function forgetPage(hash) { const i = trail.map(t => t.hash).lastIndexOf(hash); if (i < 0) return; trail.splice(i, 1); if (trailNow === hash) trailNow = null; }
 export function leavePlayer() {
@@ -410,13 +416,14 @@ export async function route() {
   if (!playing && here !== trailNow) {
     const i = trail.map(t => t.hash).lastIndexOf(here);
     if (i >= 0 && i >= trail.length - 2) { backTo = trail[i].y; trail.length = i + 1; }
+    else if (trail.length && samePage(trail[trail.length - 1].hash, here)) trail[trail.length - 1] = { hash: here, y: 0 };
     else { trail.push({ hash: here, y: 0 }); if (trail.length > 30) trail.shift(); }
     trailNow = here;
   }
   if (!playing) {
     const t = TITLE_PAGES.exec(here), prev = trail.length > 1 ? trail[trail.length - 2] : null;
-    const app = t ? titleApp(t[1], decodeURIComponent(t[2])) : null;
-    titleBack = !t ? null : prev ? { hash: prev.hash, name: prev.name || 'Back', app: app ? app.id : '' } : app ? { hash: app.href, name: app.name, app: app.id } : { hash: '#/', name: 'Home', app: '' };
+    const app = t ? titleApp(t[1], decodeURIComponent(t[2])) : null, inner = t ? null : innerPage(here);
+    titleBack = inner ? { ...(prev ? { hash: prev.hash, name: prev.name || 'Back' } : inner.home), app: '' } : !t ? null : prev ? { hash: prev.hash, name: prev.name || 'Back', app: app ? app.id : '' } : app ? { hash: app.href, name: app.name, app: app.id } : { hash: '#/', name: 'Home', app: '' };
   }
   stopWatchingEnd();
   clearTimeout(linkTimer); clearTimeout(pairTimer); clearTimeout(tvTimer); clearTimeout(signinTimer); clearTimeout(ytTimer);
@@ -468,7 +475,7 @@ export async function route() {
     if (parts[0] === 'games' && parts[1] === 'psn') return await showPsn();
     if (parts[0] === 'games' && parts[1] === 'ps') return await showPsAdd();
     if (parts[0] === 'games' && parts[1] === 'at') return await showGames({ kind: parts[2], key: parts.slice(3).join('/') });
-    if (parts[0] === 'games' && parts[1] === 'lib') return await showGameLib(parts[2]);
+    if (parts[0] === 'games' && parts[1] === 'lib') return await showGameLib(parts[2], parts.slice(3).join('/'));
     if (parts[0] === 'games') return await (CHOOSE ? showGuestGames() : showGames());
     if (parts[0] === 'who') return await showWho();
     if (parts[0] === 'yt-signin') return await showYtSignin();

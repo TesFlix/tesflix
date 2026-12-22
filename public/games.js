@@ -9,7 +9,7 @@ import { gameCount, gameWall } from './wall.js';
 import { touchController } from './touchpad.js';
 import { hevcSupported, playGame } from './game.js';
 import { pcInput } from './pcinput.js';
-import { HELD, backdrop, chrome, route } from './app.js';
+import { HELD, backdrop, chrome, forgetPage, route } from './app.js';
 import { GAME_QUALITY, PLAY_DARK, api, pref, session, smooth, toast, view } from './core.js';
 import { BRAND, ICONS } from './icons.js';
 import { SERVICES } from './services.js';
@@ -24,6 +24,7 @@ import { carId, publishState } from './phones.js';
 
 // One set of words for every PC and console: Ready · Playing · Resting · Off.
 const STATUS = { ready: 'Ready', playing: 'Playing', resting: 'Resting', off: 'Off' };
+const READY_PILL = '<span class="g-status ready"><span class="dot"></span>Ready</span>';
 const OFF_PILL = '<span class="g-status off"><span class="dot"></span>Off</span>';
 export function setStatus(el, s) {
   if (!el) return;
@@ -84,6 +85,16 @@ function bindGameCards(pcs) {
     if (g) b.onclick = () => { if (withArt(g)) notePlayed(pc.id, g.key); openGame('pc', `${pc.id}:${g.key}`, g.name, pc.name); };
   }
 }
+function bindXbox() {
+  for (const b of view.querySelectorAll('[data-xbox]')) b.onclick = () => { pref.set('lastXboxGame', b.dataset.xbox); pref.set('lastXboxGameAt', Date.now()); openGame('xbox', b.dataset.xbox, b.dataset.name, 'Xbox Cloud Gaming'); };
+}
+// The cloud services' games: an Xbox one opens at once; a GeForce NOW one is asked for on a page of its own (gfn.js).
+const gfPlayable = (g) => g.available && g.playable === 'PLAYABLE';
+const gfHref = (g) => `#/games/gfn/play/${enc(g.id)}/${enc(g.name)}`;
+const cloudCard = (g, pic, sub) => `<div class="art g-art">${pic ? `<img src="${esc(pic)}" alt="" loading="lazy" data-onerr="remove">` : ''}<span class="g-name" aria-hidden="true">${esc(g.name)}</span></div>
+        <span class="t">${esc(g.name)}</span><span class="s">${esc(sub)}</span>`;
+const xbCard = (g) => `<button class="card g-card" data-xbox="${esc(g.id)}" data-name="${esc(g.name)}" type="button">${cloudCard(g, g.titled || g.art ? `${g.titled || g.art}?w=480` : '', 'Xbox')}</button>`;
+const gfCard = (g) => `<a class="card g-card" href="${gfHref(g)}">${cloudCard(g, g.art, g.store)}</a>`;
 function focusCard(el) {
   el.scrollIntoView({ block: 'center', inline: 'center', behavior: smooth() });
   el.classList.add('g-focus');
@@ -105,7 +116,7 @@ export async function warmGameArt() {
   } catch { /* the panels fall back to what was kept, or to their drawing */ }
   // The cloud services' panels: the picture of the game each will offer.
   if (session.xbox) api('/api/xbox/games').then(r => { const p = xbPicture(lastOfCloud(r.games || [], 'lastXboxGame')); if (p) fetchPicture(p); }).catch(() => {});
-  if (session.gfn) api('/api/gfn/games').then(r => { const p = gfPicture(lastOfCloud((r.games || []).filter(g => g.available && g.playable === 'PLAYABLE'), 'lastGfnGame')); if (p) fetchPicture(p); }).catch(() => {});
+  if (session.gfn) api('/api/gfn/games').then(r => { const p = gfPicture(lastOfCloud((r.games || []).filter(gfPlayable), 'lastGfnGame')); if (p) fetchPicture(p); }).catch(() => {});
 }
 // A cloud service's panel offers the game played last: the later of what the account's own record says (a game played
 // in the service's own app counts) and what was started on this screen (which the record takes a while to catch up
@@ -116,6 +127,12 @@ const lastOfCloud = (games, key) => {
   for (const g of games) { const t = Math.max(g.played || 0, g.id === mine ? mineAt : 0); if (t > at) { best = g; at = t; } }
   return best || games[0];
 };
+// All of a cloud service's games: played last first (by the same two records), then A–Z; or plain A–Z.
+function orderCloud(games, key, by) {
+  const mine = pref.get(key, ''), mineAt = pref.get(key + 'At', 0) || 1;
+  const at = (g) => (by === 'recent' ? Math.max(g.played || 0, g.id === mine ? mineAt : 0) : 0);
+  return [...games].sort((a, b) => at(b) - at(a) || a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true }));
+}
 // Its backdrop: the game's wide picture with no title on it and the logo in the corner, else the one it has.
 const xbPicture = (g) => (g && g.art ? { art: `${g.art}?w=1280`, logo: g.logo || '' } : null);
 const gfPicture = (g) => (g && (g.hero || g.art) ? { art: g.hero || g.art, logo: g.hero ? g.logo || '' : '' } : null);
@@ -163,11 +180,13 @@ export async function showGames(focus) {
     const pc = pcs.find(p => p.id === pcId);
     const g = pc && pc.games.find(x => x.key === key);
     const onPage = g && (featuredGame(pc) === g || !isGame(g) || orderGames(pc, pc.games.filter(isGame).filter(x => x !== featuredGame(pc))).slice(0, ROW_MAX).includes(g));
-    if (pc && !onPage) return showGameLib(pcId, key);
+    if (pc && !onPage) { forgetPage(routeNow()); goTo(`#/games/lib/${enc(pcId)}/${enc(key)}`, true); return; } // (Back from there is Search)
   }
   const psName = psNameOf(consoles);
   // One panel per device: a PC offers the game you played last on it (Big Picture and
   // Desktop beside it); a PlayStation offers to play, or to turn on and play.
+  // A panel's title is the way to all of its games, where it has a list of them (a console gives none).
+  const devTitle = (name, id, status) => `<h2>${id ? `<a href="#/games/lib/${enc(id)}">${name} ${status}</a>` : `${name} ${status}`}</h2>`;
   const pcPanel = (pc) => {
     const feat = featuredGame(pc);
     const bp = pc.games.find(x => x.source === 'bigpicture');
@@ -177,7 +196,7 @@ export async function showGames(focus) {
       : `<div class="g-dev-art g-art g-bigpicture"><span class="g-dev-mark">${BIGPIC_ART}</span></div>`;
     const btn = (g, primary) => `<button class="btn${primary ? '' : ' ghost'}" type="button" data-pc="${esc(pc.id)}" data-key="${esc(g.key)}">${primary ? PLAY_DARK : ''}${primary && feat ? `Play ${esc(g.name)}` : g.source === 'bigpicture' ? 'Big Picture' : g.source === 'desktop' ? 'Desktop' : esc(g.name)}</button>`;
     return `<section class="g-dev pc" data-dev="pc:${esc(pc.id)}">${art}
-      <h2>${esc(pc.name)} <span class="g-status" id="gs-${esc(pc.id)}"><span class="dot"></span>Checking…</span></h2>
+      ${devTitle(esc(pc.name), pc.games.length ? pc.id : '', `<span class="g-status" id="gs-${esc(pc.id)}"><span class="dot"></span>Checking…</span>`)}
       ${main ? `<div class="g-dev-btns rows">${btn(main, true)}${[bp, desk].some(x => x && x !== main) ? `<div class="g-dev-alt">${[bp, desk].filter(x => x && x !== main).map(x => btn(x, false)).join('')}</div>` : ''}</div>` : '<p class="g-dev-sub">No games yet. Open TesFlix for PC and choose Refresh.</p>'}
     </section>`;
   };
@@ -197,26 +216,21 @@ export async function showGames(focus) {
   // Xbox Cloud Gaming: a panel that plays the game the account played last (else the first), and a row of the games the account can play.
   const xbLast = lastOfCloud(xb.games, 'lastXboxGame');
   const xbPanel = !xb.signedIn ? '' : `<section class="g-dev xbox" data-dev="xbox:cloud" data-st="${xb.failed ? 'off' : 'ready'}">${cloudArt(xbPicture(xbLast))}
-      <h2>Xbox Cloud ${xb.failed ? OFF_PILL : '<span class="g-status ready"><span class="dot"></span>Ready</span>'}</h2>
+      ${devTitle('Xbox Cloud', xb.games.length ? 'xbox' : '', xb.failed ? OFF_PILL : READY_PILL)}
       ${xb.failed ? '<p class="g-dev-sub">Not connected</p><div class="g-dev-btns"><a class="btn" href="#/games/xbox">Check sign-in</a></div>' : xbLast ? `<div class="g-dev-btns"><button class="btn" type="button" data-xbox="${esc(xbLast.id)}" data-name="${esc(xbLast.name)}">${PLAY_DARK}Play ${esc(xbLast.name)}</button></div>` : '<p class="g-dev-sub">This account has no games it can play from the cloud yet.</p>'}
     </section>`;
-  const xbRow = !xb.games.length ? '' : `<section class="g-pc" data-row="xbox:cloud"><h2 class="row-title">Games on Xbox Cloud</h2>
-      <div class="row g-row">${xb.games.map(g => `<button class="card g-card" data-xbox="${esc(g.id)}" data-name="${esc(g.name)}" type="button">
-        <div class="art g-art">${(g.titled || g.art) ? `<img src="${esc(g.titled || g.art)}?w=480" alt="" loading="lazy" data-onerr="remove">` : ''}<span class="g-name" aria-hidden="true">${esc(g.name)}</span></div>
-        <span class="t">${esc(g.name)}</span><span class="s">Xbox</span></button>`).join('')}</div></section>`;
+  const xbRow = !xb.games.length ? '' : `<section class="g-pc" data-row="xbox:cloud"><h2 class="row-title"><a href="#/games/lib/xbox">Games on Xbox Cloud</a></h2>
+      <div class="row g-row">${xb.games.map(xbCard).join('')}</div></section>`;
   // GeForce NOW: the same, with the games in the account's library there that can be played now.
   // A game is asked for on a page of its own (the queue, the free membership's advertisements: gfn.js).
-  const gfGames = gf.games.filter(g => g.available && g.playable === 'PLAYABLE');
-  const gfHref = (g) => `#/games/gfn/play/${enc(g.id)}/${enc(g.name)}`;
+  const gfGames = gf.games.filter(gfPlayable);
   const gfLast = lastOfCloud(gfGames, 'lastGfnGame');
   const gfPanel = !gf.signedIn ? '' : `<section class="g-dev gfn" data-dev="gfn:cloud" data-st="${gf.failed ? 'off' : 'ready'}">${cloudArt(gfPicture(gfLast))}
-      <h2>GeForce NOW ${gf.failed ? OFF_PILL : '<span class="g-status ready"><span class="dot"></span>Ready</span>'}</h2>
+      ${devTitle('GeForce NOW', gfGames.length ? 'gfn' : '', gf.failed ? OFF_PILL : READY_PILL)}
       ${gf.failed ? '<p class="g-dev-sub">Not connected</p><div class="g-dev-btns"><a class="btn" href="#/games/gfn">Check sign-in</a></div>' : gfLast ? `<div class="g-dev-btns"><a class="btn" id="gfn-go" href="${gfHref(gfLast)}">${PLAY_DARK}Play ${esc(gfLast.name)}</a></div>` : '<p class="g-dev-sub">No game in this account’s GeForce NOW library can be played yet.</p>'}
     </section>`;
-  const gfRow = !gfGames.length ? '' : `<section class="g-pc" data-row="gfn:cloud"><h2 class="row-title">Games on GeForce NOW</h2>
-      <div class="row g-row">${gfGames.map(g => `<a class="card g-card" href="${gfHref(g)}">
-        <div class="art g-art">${g.art ? `<img src="${esc(g.art)}" alt="" loading="lazy" data-onerr="remove">` : ''}<span class="g-name" aria-hidden="true">${esc(g.name)}</span></div>
-        <span class="t">${esc(g.name)}</span><span class="s">${esc(g.store)}</span></a>`).join('')}</div></section>`;
+  const gfRow = !gfGames.length ? '' : `<section class="g-pc" data-row="gfn:cloud"><h2 class="row-title"><a href="#/games/lib/gfn">Games on GeForce NOW</a></h2>
+      <div class="row g-row">${gfGames.map(gfCard).join('')}</div></section>`;
   // Each PC's games: the ones you're likely to want next, and a page with all of them.
   const pcRow = (pc) => {
     const feat = featuredGame(pc);
@@ -270,7 +284,7 @@ export async function showGames(focus) {
   for (const sec of devs.children) {
     const sid = sec.dataset.dev.split(':')[0];
     const svc = SERVICES.find(v => v.id === (sid === 'xhome' ? 'xbox' : sid)) || {}, t = svc.tile || {}, h2 = sec.querySelector('h2'); // (a person's console is part of their Xbox)
-    const name = h2 ? h2.firstChild.textContent.trim() : svc.name || '';
+    const name = h2 ? (h2.querySelector('a') || h2).firstChild.textContent.trim() : svc.name || '';
     sec.setAttribute('aria-label', name);
     sec.insertAdjacentHTML('beforeend', `<div class="g-spine" aria-hidden="true"><i class="g-lamp"></i><b>${esc(name)}</b><span class="kind ${esc(t.cls || '')}">${BRAND[t.icon] || (t.icon === 'pc' ? PC_SVG : PAD_SVG)}</span></div>`);
     // A tap pulls it out. With a controller or keys, landing on a spine pulls it out and goes on to its button.
@@ -300,7 +314,7 @@ export async function showGames(focus) {
   bindGameCards(pcs);
   for (const b of view.querySelectorAll('[data-play]')) b.onclick = () => openGame('ps', b.dataset.play, b.dataset.name);
   for (const b of view.querySelectorAll('[data-xhome]')) b.onclick = () => openGame('xhome', b.dataset.xhome, b.dataset.name);
-  for (const b of view.querySelectorAll('[data-xbox]')) b.onclick = () => { pref.set('lastXboxGame', b.dataset.xbox); pref.set('lastXboxGameAt', Date.now()); openGame('xbox', b.dataset.xbox, b.dataset.name, 'Xbox Cloud Gaming'); };
+  bindXbox();
   if (focus) { // from Search: show that game or console and give it a moment of attention
     const el = focus.kind === 'ps' ? view.querySelector(`[data-dev="ps:${CSS.escape(focus.key)}"]`)
       : [...view.querySelectorAll('[data-pc][data-key]')].find(b => `${b.dataset.pc}:${b.dataset.key}` === focus.key);
@@ -355,31 +369,40 @@ export async function showGames(focus) {
   }
 }
 
-// All the games on one PC: Recently played or A–Z, with the A–Z bar on a long list.
-export async function showGameLib(pcId, focusKey) {
+// All the games on one PC, or of a cloud service (`id`: xbox, gfn): Recently played or A–Z, with the A–Z bar on a long list.
+async function gamesOf(id, by) {
+  if (id === 'xbox' || id === 'gfn') {
+    const xb = id === 'xbox', key = xb ? 'lastXboxGame' : 'lastGfnGame', r = await api(`/api/${id}/games`), games = (r.games || []).filter(g => xb || gfPlayable(g));
+    if (!games.length) return null;
+    const pic = (xb ? xbPicture : gfPicture)(lastOfCloud(games, key));
+    return { name: xb ? 'Xbox Cloud' : 'GeForce NOW', games: orderCloud(games, key, by), extras: [], card: xb ? xbCard : gfCard, bind: bindXbox, art: pic && pic.art };
+  }
+  const { pcs } = await api('/api/games'), pc = pcs.find(p => p.id === id);
+  if (!pc) return null;
+  const games = orderGames(pc, pc.games.filter(isGame), by), lead = featuredGame(pc) || games.find(withArt);
+  return { name: pc.name, games, extras: pc.games.filter(g => !isGame(g)), card: (g) => gameCard(pc.id, g), bind: () => bindGameCards(pcs), art: lead && lead.art };
+}
+export async function showGameLib(id, focusKey) {
   chrome(true, 'games');
   view.innerHTML = skeletonGrid();
-  const { pcs } = await api('/api/games');
-  if (!routeNow().startsWith('#/games')) return;
-  const pc = pcs.find(p => p.id === pcId);
-  if (!pc) { goTo('#/games'); return; }
-  const by = pref.get('gameSort', 'recent');
-  const extras = pc.games.filter(g => !isGame(g));
-  const games = orderGames(pc, pc.games.filter(isGame), by);
-  const lead = featuredGame(pc) || games.find(withArt);
-  backdrop(lead ? lead.art : HELD);
-  view.innerHTML = `<h1>Games on ${esc(pc.name)} <span class="count">${games.length}</span></h1>
+  const here = routeNow(), by = pref.get('gameSort', 'recent');
+  const lib = await gamesOf(id, by);
+  if (routeNow() !== here) return;
+  if (!lib) { forgetPage(here); goTo('#/games', true); return; }
+  const { games, extras } = lib;
+  backdrop(lib.art || HELD);
+  view.innerHTML = `<h1>Games on ${esc(lib.name)} <span class="count">${games.length}</span></h1>
     <div class="lib-tools"><div class="chips" role="radiogroup" aria-label="Sort">${[['recent', 'Recently played'], ['title', 'A–Z']].map(([v, l]) => `<button class="chip${by === v ? ' on' : ''}" role="radio" aria-checked="${by === v}" data-gsort="${v}">${l}</button>`).join('')}</div></div>
-    <div class="vgrid g-grid fade-in" id="grid">${[...extras, ...games].map(g => gameCard(pc.id, g)).join('')}</div>
+    <div class="vgrid g-grid fade-in" id="grid">${[...extras, ...games].map(lib.card).join('')}</div>
     <nav class="az" id="az" aria-label="Jump to letter" hidden></nav>`;
-  view.querySelectorAll('[data-gsort]').forEach(b => { b.onclick = () => { pref.set('gameSort', b.dataset.gsort); showGameLib(pcId); }; });
-  bindGameCards(pcs);
+  view.querySelectorAll('[data-gsort]').forEach(b => { b.onclick = () => { pref.set('gameSort', b.dataset.gsort); showGameLib(id); }; });
+  lib.bind();
   if (focusKey) { const el = [...view.querySelectorAll('.g-card[data-key]')].find(b => b.dataset.key === focusKey); if (el) focusCard(el); }
   // A–Z bar: only in A–Z order and on a long list. Tap a letter, or slide along it and lift.
   if (by !== 'title' || games.length < 30) return;
   const letterOf = (n) => { const c = (n || '').trim().charAt(0).toUpperCase(); return /[A-Z]/.test(c) ? c : '#'; };
   const firsts = new Map();
-  for (const b of view.querySelectorAll('#grid .g-card[data-key]')) { const g = pc.games.find(x => x.key === b.dataset.key); if (g && isGame(g) && !firsts.has(letterOf(g.name))) firsts.set(letterOf(g.name), b); }
+  [...view.querySelectorAll('#grid .g-card')].slice(extras.length).forEach((b, i) => { const l = letterOf(games[i].name); if (!firsts.has(l)) firsts.set(l, b); });
   const az = $('az');
   az.innerHTML = [...firsts.keys()].map(l => `<button data-l="${esc(l)}" aria-label="Jump to ${esc(l)}">${esc(l)}</button>`).join('');
   az.hidden = false;

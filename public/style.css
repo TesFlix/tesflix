@@ -1802,6 +1802,9 @@ body.flat .setup.has-games .ob-glow { display: block; }
 .g-dev:not(.open) .g-dev-logo { display: none; }
 @media (max-width: 1000px) { .g-dev-art img.g-dev-logo { right: 20px; top: 30px; max-width: 30%; max-height: 30%; } }
 .g-dev h2 { margin: 0 0 18px; font-size: 44px; letter-spacing: -.03em; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.g-dev h2 a { gap: inherit; flex-wrap: wrap; min-height: 56px; margin: -8px 0; }
+.g-dev h2 a::after { margin-left: -6px; border-color: var(--fg); }
+.g-dev h2 a .g-status { order: 1; } /* (after the name and its chevron) */
 .g-dev .g-status { font-size: 17px; padding: 6px 14px; border-radius: 18px; background: rgba(0,0,0,.45); }
 .g-dev-sub { margin: -6px 0 18px; font-size: 19px; color: #D1D1D6; }
 .g-dev-btns { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }

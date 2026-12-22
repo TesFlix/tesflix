@@ -46,7 +46,7 @@ export async function showTwitch(tab = '', arg = '') {
     } else if (tab === 'cat' && arg) {
       const r = await api(`/api/twitch/category/${enc(arg)}`);
       if (!still()) return;
-      body.innerHTML = `<h2>${esc(r.title)}</h2>${grid(r.items)}`;
+      body.innerHTML = `<h2 class="tw-cat">${esc(r.title)}</h2>${grid(r.items)}`;
     } else if (tab === 'live') {
       const { items } = await api('/api/twitch/top');
       if (!still()) return;

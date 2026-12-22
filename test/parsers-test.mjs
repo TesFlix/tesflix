@@ -2597,5 +2597,16 @@ lines
   const got = [asks('dev'), asks('release'), asks('')];
   check(got.join() === 'abcdef0 dev,abcdef0 latest,abcdef0 latest', `the update check asks about the image this server is on (${got.join(', ')})`);
 }
+{ // Which pages have a way back in the brand's place (public/wayback.js), and where it goes with nothing before them.
+  const { innerPage, samePage } = await import('../public/wayback.js');
+  const home = (h) => { const p = innerPage(h); return p ? p.home.hash : ''; };
+  const inner = { '#/games/lib/abc123abc123': '#/games', '#/games/lib/xbox': '#/games', '#/yt/ch/UC1': '#/yt', '#/yt/pl/PL1': '#/yt', '#/twitch/ch/one': '#/twitch', '#/twitch/cat/Chess': '#/twitch',
+    '#/lib/stremio/movie%2Ftop': '#/stremio', '#/lib/plex/2/genre/31/Comedy': '#/lib/plex/2/genres' };
+  const wrong = Object.entries(inner).filter(([h, to]) => home(h) !== to).map(([h]) => h);
+  check(!wrong.length, `an inner page has a way back to its own app${wrong.length ? `: not ${wrong.join(', ')}` : ''}`);
+  const none = ['', '#/', '#/games', '#/games/pc', '#/games/gfn/play/1/One', '#/yt', '#/yt/live/news', '#/twitch/live', '#/lib/plex/2', '#/lib/plex/2/genres', '#/movie/plex/5'].filter(home);
+  check(!none.length, `an app's own pages and tabs have none${none.length ? `: ${none.join(', ')}` : ''}`);
+  check(samePage('#/yt/ch/UC1/videos', '#/yt/ch/UC1/shorts') && !samePage('#/yt/ch/UC1', '#/yt/ch/UC12') && !samePage('#/games', '#/games'), 'a channel’s tabs are one page, another channel is not');
+}
 console.log(failed ? `\n${failed} check(s) failed` : '\nall checks passed');
 process.exit(failed ? 1 : 0);
