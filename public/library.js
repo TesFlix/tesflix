@@ -1,5 +1,6 @@
 // Library pages: a library's grid, a film, a show and its seasons, collections, and Search.
-import { $, esc, enc, onPhone } from './util.js';
+import { $, esc, enc, onPhone, CHOOSE } from './util.js';
+import { guestSearched, nextBtn, whereLine } from './guest.js';
 import { goTo } from './util.js';
 import { HELD, backdrop, chrome, gameAttrs, gameSub, gamesIndex, matchGames, route } from './app.js';
 import { PLAY_DARK, allSections, api, left, refreshing, sectionCache, sized, smooth, sourceName, sources, toast, versionChoice, view } from './core.js';
@@ -291,7 +292,7 @@ export async function showShow(sk, id, seasonId) {
         <h1>${esc(title)}</h1>
         <div class="meta tp-plain">${esc(plain.join(' · '))}</div><div class="meta tp-meta">${facts}</div>
         ${info && info.summary ? `<p class="muted show-sum">${esc(info.summary)}</p>` : ''}
-        ${next || showKey ? `<div class="row-btns">${next ? `<a class="btn" href="${playHref(next)}">${PLAY_DARK}${next.viewOffset ? 'Resume' : 'Play'} ${esc(epCode(next))}</a>` : ''}${showKey ? `<button class="glass-btn more-btn" type="button" data-item-menu="${esc(showKey)}" aria-label="More for ${esc(title)}">${MORE_SVG}</button>` : ''}</div>` : ''}
+        ${next || showKey ? `<div class="row-btns">${next ? `<a class="btn" href="${playHref(next)}">${PLAY_DARK}${CHOOSE ? `Play ${esc(epCode(next))} for everyone` : `${next.viewOffset ? 'Resume' : 'Play'} ${esc(epCode(next))}`}</a>${CHOOSE ? nextBtn(next) : ''}` : ''}${showKey ? `<button class="glass-btn more-btn" type="button" data-item-menu="${esc(showKey)}" aria-label="More for ${esc(title)}">${MORE_SVG}</button>` : ''}</div>${CHOOSE ? whereLine() : ''}` : ''}
       </div>
     </div>
     ${many ? `<div class="season-row"><button class="season-pick" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="ss-sheet">${esc(season.title)}${CHEV_SVG}</button><span class="season-n">${eps.length} episode${eps.length === 1 ? '' : 's'}</span></div>` : ''}
@@ -351,12 +352,13 @@ export async function showMovie(sk, id) {
         <div class="meta tp-plain">${esc(plain.join(' · '))}</div><div class="meta tp-meta">${facts}</div>
         ${m.summary ? `<p class="muted show-sum">${esc(m.summary)}</p>` : ''}
         <div class="row-btns">
-          <a class="btn" href="${playHref(m)}">${PLAY_DARK}${resume ? `Resume <span class="btn-sub"><span class="ph-no">${esc(left(m.duration - m.viewOffset))}</span><span class="ph-only">${esc(leftLong(m.duration - m.viewOffset))}</span></span>` : 'Play'}</a>
-          ${resume ? `<button class="btn ghost" type="button" id="start-over">${RESTART_SVG}Start over</button>` : ''}
+          <a class="btn" href="${playHref(m)}">${PLAY_DARK}${CHOOSE ? 'Play for everyone' : resume ? `Resume <span class="btn-sub"><span class="ph-no">${esc(left(m.duration - m.viewOffset))}</span><span class="ph-only">${esc(leftLong(m.duration - m.viewOffset))}</span></span>` : 'Play'}</a>
+          ${CHOOSE ? nextBtn(m) : ''}
+          ${resume && !CHOOSE ? `<button class="btn ghost" type="button" id="start-over">${RESTART_SVG}Start over</button>` : ''}
           ${key ? `<button class="glass-btn more-btn" type="button" data-item-menu="${esc(key)}" aria-label="More for ${esc(m.title)}">${MORE_SVG}</button>` : ''}
-          ${key ? `<button class="btn ghost ph-only tp-queue" type="button" data-item-queue="${esc(key)}">${PLUS_SVG}Up Next</button>` : ''}
+          ${key && !CHOOSE ? `<button class="btn ghost ph-only tp-queue" type="button" data-item-queue="${esc(key)}">${PLUS_SVG}Up Next</button>` : ''}
         </div>
-        ${versionRow(sk, id, m)}
+        ${CHOOSE ? whereLine() : versionRow(sk, id, m)}
       </div>
     </div>`;
   if (key) itemsByKey.set(key, m);
@@ -407,7 +409,7 @@ export async function showSearch(q, only) {
   const page = view.querySelector('.search-page');
   const results = [];
   let games = [];
-  const srcs = only ? sources().filter(x => x.kind === only) : sources();
+  const srcs = only ? sources().filter(x => x.kind === only) : CHOOSE ? [...sources(), ...guestSearched()] : sources();
   const k = `${only || ''}|${q}`, kept = searchKept.get(k), useKept = !!kept && !refreshing() && Date.now() - kept.at < SEARCH_KEPT;
   const entry = { at: 0, results, games: [] };
   let failed = false;

@@ -1,7 +1,8 @@
 // TesFlix car UI: sign-in and first-run setup, sources (Plex, Jellyfin, IPTV),
 // library, search, Live TV, the player, settings, and phones as remotes.
 import { initNav } from './nav.js';
-import { goTo, routeNow, startRoutes } from './util.js';
+import { CHOOSE, goTo, routeNow, startRoutes } from './util.js';
+import { chooseEnded, guestMay, guestService, showGuestService, startGuest } from './guest.js';
 import { SERVICES, isLibraryKind, isWeb, serviceOf, signInAt } from './services.js';
 import { placeNews } from './news.js';
 import { infoSync, infoTipAway, infoTipVisit } from './info.js';
@@ -36,7 +37,7 @@ import { multiCommand, showMulti } from './multiview.js';
 import { initPull, pullRefresh } from './pullrefresh.js';
 import { closeGame, game, inPip, openGame, showGameLib, showGames, showPcAdd, showPsAdd, warmGameArt } from './games.js';
 // What the shared core asks of the other parts (it loads first, so it can't import them).
-Object.assign(hooks, { carId: () => carId, signedOut: showLogin, friendWaiting: showFriendWait, homeChanged: () => showHome(true) });
+Object.assign(hooks, { carId: () => carId, signedOut: showLogin, friendWaiting: showFriendWait, homeChanged: () => showHome(true), chooseEnded });
 
 // ---- Dock: at most four tabs, by kind ----------------------------------------------
 // Home, Watch, Music, Games. Every app (a library, YouTube, Live TV, Spotify) belongs to a
@@ -115,6 +116,7 @@ const leadApp = (list, kind) => list.find(a => a.id === lastApp()[kind]) || list
 
 /** Pin or unpin an app for this person (the server keeps it, and tells their other cars). */
 export async function togglePin(id) {
+  if (CHOOSE) return false; // (a guest's dock is the vehicle's, to use as it is)
   const app = dockApps().find(a => a.id === id), had = pins().includes(id);
   if (!had && pins().length >= MAX_PINS) { toast(`Three pinned. Hold one in the ${dockWord()} to remove it.`); return false; }
   try {
@@ -269,7 +271,7 @@ export function chrome(show, active) {
     if (list.length === 1) tabs.push(`<a href="${list[0].href}" class="${on ? 'on' : ''}"${cur(on)}>${icon}<span class="dl">${KIND_NAME[kind]}</span></a>`);
     else tabs.push(`<a href="${leadApp(list, kind).href}" data-kind="${kind}" class="${on ? 'on' : ''}${shelfKind === kind ? ' shelf-open' : ''}"${cur(on)} aria-haspopup="true" aria-expanded="${shelfKind === kind}">${icon}<span class="dl">${KIND_NAME[kind]}</span><span class="dock-up">${UP_SVG}</span></a>`);
   }
-  if (!isFriend() || session.xbox || session.gfn || session.psn) tabs.push(`<a href="#/games" class="${active === 'games' ? 'on' : ''}"${cur(active === 'games')}>${ICONS.games}<span class="dl">Games</span></a>`); // a friend has Games once they've signed in to
+  if (!CHOOSE && (!isFriend() || session.xbox || session.gfn || session.psn)) tabs.push(`<a href="#/games" class="${active === 'games' ? 'on' : ''}"${cur(active === 'games')}>${ICONS.games}<span class="dl">Games</span></a>`); // a friend has Games once they've signed in to
   if (session.browser) tabs.push(`<a href="/dev/browse">${ICONS.globe}<span class="dl">Browser</span></a>`); // (the browser on the server: a page of its own, its ✕ back here) a cloud game service of their own
   if (pinned.length) tabs.push('<span class="dock-sep"></span>', ...pinned.map(a => `<a href="${a.href}" class="dock-pin${a === now ? ' on' : ''}" data-app="${esc(a.id)}" draggable="false" aria-label="${esc(a.name)}, pinned"${cur(a === now)}>${a.icon}<span class="pin-name${isMark(a.icon) ? ' sr-only' : ''}">${esc(a.name)}</span></a>`));
   // Two or three pins: a phone's bar has "Pinned" in their place, which raises them (the fan); wider screens never show it.
@@ -391,8 +393,9 @@ function restoreScroll(y) {
 }
 
 export async function route() {
-  if (session.netflix) prefetchNetflix(); // (its front page is fetched ahead, so Netflix opens at once)
+  if (session.netflix && !CHOOSE) prefetchNetflix(); // (its front page is fetched ahead, so Netflix opens at once)
   const parts = routeNow().replace(/^#\/?/, '').split('/').map(decodeURIComponent);
+  if (CHOOSE && !guestMay(routeNow())) { goTo('#/', true); return; } // (Settings, a sign-in, a player: none of a guest's)
   const playing = parts[0] === 'play' || parts[0] === 'multi'; // (the player's own pages: a video, a multi-view)
   // Remember this page's place before leaving it; coming back to the page before it restores that.
   const here = routeNow() || '#/';
@@ -432,6 +435,7 @@ export async function route() {
     searchHint();
     if (parts[0] !== 'search') { closeDrop(); if (document.activeElement !== $('search')) { $('search').value = ''; searchField(false); } }
     else searchField(true); // (a phone's results page keeps its field open, with what was searched in it)
+    if (CHOOSE) { const svc = guestService(parts); if (svc) return await showGuestService(svc, parts[1]); }
     if (parts[0] === 'add' && parts[1] === 'plex') return await showPlexLink();
     if (parts[0] === 'add' && parts[1] === 'spotify') return await showSpotifyAdd();
     if (parts[0] === 'add') return await showAdd(parts[1]);
@@ -483,7 +487,7 @@ export async function route() {
     // A visit to Home: one tip, the first that has something to say: the settings button's (public/signedout.js), then the
     // info button's (public/info.js: while the gear speaks it only turns white), then the phone button's (public/phones.js).
     // The others wait for a later visit.
-    if (arrived && chromeActive === 'home' && !$('bar').hidden) { const g = gearTipVisit(); if (!infoTipVisit(!g) && !g) phoneTipVisit(); }
+    if (!CHOOSE && arrived && chromeActive === 'home' && !$('bar').hidden) { const g = gearTipVisit(); if (!infoTipVisit(!g) && !g) phoneTipVisit(); }
     return;
   } catch (err) {
     if (err.message === 'signed out') return;
@@ -505,6 +509,7 @@ export async function boot() {
     setTimeout(() => { if (card && card.isConnected) boot(); }, 5000);
     return;
   }
+  if (CHOOSE) return startGuest(route, settingsChangedElsewhere);
   if (!session.authed) return showLogin();
   start();
 }
@@ -538,7 +543,7 @@ function fsArrived() {
   if (viaYt || /[?&]fs=1/.test(location.search)) { try { sessionStorage.setItem('tc-fs', '1'); } catch {} }
   if (location.search) history.replaceState(history.state, '', location.pathname);
 }
-fsArrived();
+if (!CHOOSE) fsArrived();
 const fsDone = () => { try { return sessionStorage.getItem('tc-fs') === '1'; } catch { return false; } };
 export function renderFs() {
   // Hidden in the car once the YouTube hop has made it full screen (Settings → Display can still do it again).
@@ -689,7 +694,7 @@ $('search-form').onsubmit = (e) => {
 // One search box, which follows where you are: on Spotify's pages it searches Spotify, on
 // YouTube's it searches YouTube, anywhere else everything. ('netflix', 'appletv', 'prime', a web service's id, 'spotify', 'ytmusic', 'youtube', 'twitch' or '').
 const webScope = () => { const m = /^#\/w\/([a-z0-9]+)$/.exec(routeNow()); return m && isWeb(m[1]) ? m[1] : ''; };
-export const searchScope = () => routeNow() === '#/netflix' ? 'netflix' : /^#\/appletv(\/|$)/.test(routeNow()) ? 'appletv' : /^#\/prime(\/|$)/.test(routeNow()) ? 'prime' : webScope() ? webScope() : /^#\/((lib|pod|album|artist|mpl)\/spotify(\/|$)|search\/@spotify\/)/.test(routeNow()) ? 'spotify'
+export const searchScope = () => CHOOSE && guestService(routeNow().replace(/^#\/?/, '').split('/')) ? '' : routeNow() === '#/netflix' ? 'netflix' : /^#\/appletv(\/|$)/.test(routeNow()) ? 'appletv' : /^#\/prime(\/|$)/.test(routeNow()) ? 'prime' : webScope() ? webScope() : /^#\/((lib|pod|album|artist|mpl)\/spotify(\/|$)|search\/@spotify\/)/.test(routeNow()) ? 'spotify'
   : /^#\/((lib|album|artist|mpl)\/ytmusic(\/|$)|search\/@ytmusic\/)/.test(routeNow()) ? 'ytmusic'
   : /^#\/(yt(\/|$)|search\/@youtube\/)/.test(routeNow()) ? 'youtube' : /^#\/(twitch(\/|$)|search\/@twitch\/)/.test(routeNow()) ? 'twitch' : '';
 const SCOPE_NAME = { netflix: 'Netflix', appletv: 'Apple TV', prime: 'Prime Video', spotify: 'Spotify', ytmusic: 'YouTube Music', youtube: 'YouTube', twitch: 'Twitch' };
@@ -704,7 +709,7 @@ let typeTimer = null, dropSeq = 0;
 // A game never starts from Search: it opens on the Games tab, highlighted.
 let gamesCache = null, gamesAt = 0;
 export async function gamesIndex() {
-  if (isFriend()) return [];
+  if (CHOOSE || isFriend()) return [];
   if (gamesCache && !refreshing() && Date.now() - gamesAt < 60e3) return gamesCache;
   try {
     const { pcs, ps } = await api('/api/games');
@@ -883,7 +888,7 @@ $('sheet').addEventListener('click', (e) => { if (e.target === $('sheet')) close
 wirePlayer();
 // (Capture: before anything redraws, note how far down the page being left is.)
 window.addEventListener('hashchange', () => { if ($('player').hidden && trail.length && trail[trail.length - 1].hash === trailNow) { trail[trail.length - 1].y = scrollY; trail[trail.length - 1].name = pageName(trailNow); } }, true);
-window.addEventListener('hashchange', () => { placeNews(); if (session.authed) route().then(() => publishState()); });
+window.addEventListener('hashchange', () => { if (!CHOOSE) placeNews(); if (session.authed) route().then(() => publishState()); });
 startRoutes();
 boot();
 

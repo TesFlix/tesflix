@@ -1,5 +1,6 @@
 // Home: the billboard and its rows.
-import { $, continueOrder, esc, enc, routeNow } from './util.js';
+import { $, continueOrder, esc, enc, routeNow, CHOOSE } from './util.js';
+import { nextBtn } from './guest.js';
 import { serviceOfKind } from './services.js';
 import { HELD, backdrop, chrome, rememberArt } from './app.js';
 let missTimer = null; // asks a source that didn't answer again (below)
@@ -52,8 +53,9 @@ function bbText(it) {
     ${isEp ? `<div class="line">${esc([epCode(it), it.title].filter(Boolean).join(': '))}</div>` : ''}
     ${bbMeta(it)}
     <div class="row-btns">
-      <a class="btn" href="${playHref(it)}">${PLAY_DARK}${pct ? 'Resume' : 'Play'}${pct ? `<span class="resume-left"><span class="resume-bar"><i data-w="${pct}"></i></span>${left(it.duration - it.viewOffset)}</span>` : ''}</a>
+      <a class="btn" href="${playHref(it)}">${PLAY_DARK}${CHOOSE ? 'Play for everyone' : pct ? 'Resume' : 'Play'}${pct ? `<span class="resume-left"><span class="resume-bar"><i data-w="${pct}"></i></span>${left(it.duration - it.viewOffset)}</span>` : ''}</a>
       ${it.showId ? `<a class="btn ghost" href="#/show/${it.sk}/${enc(it.showId)}">Episodes</a>` : ''}
+      ${CHOOSE ? nextBtn(it) : ''}
     </div>`;
 }
 // The glow behind the page is the title showing, kept as the one a page with no picture of its own opens on.
@@ -105,13 +107,13 @@ view.addEventListener('click', (e) => { // (a tap on a tick picks its title; a s
 });
 
 // Signed in to Twitch: their follows can be asked for.
-const twitchMine = () => sources().some(x => x.kind === 'twitch' && x.signedIn);
+const twitchMine = () => !CHOOSE && sources().some(x => x.kind === 'twitch' && x.signedIn);
 export async function showHome(quiet) {
   // YouTube is on from the start, so "no media yet" means no library besides it.
   const media = sources().filter(x => x.kind !== 'youtube');
-  if (!media.length && !(sources().length && pref.get('skipWelcome', false))) return showWelcome();
+  if (!CHOOSE && !media.length && !(sources().length && pref.get('skipWelcome', false))) return showWelcome();
   const pending = sources().find(x => !x.librariesChosen);
-  if (pending) return showLibraries(pending.id, true);
+  if (pending && !CHOOSE) return showLibraries(pending.id, true);
   if (!quiet) {
     if (homeCache) { buildSections(); loadHomes(() => homeRefreshed()); }        // been here: show it, refresh behind
     else if (keptHome()) await allSections();                                    // reload: the copy kept on this car
@@ -141,7 +143,7 @@ export async function showHome(quiet) {
     ${cont.length > 1 ? `<h2>Continue Watching</h2><div class="row" data-cw>${cont.map(i => card(i, true, true)).join('')}</div>` : ''}
     ${ytSignedIn() ? `<h2><a href="#/yt">Recommended on YouTube</a></h2><div class="row" data-yt-home>${skeletonWideCards()}</div>` : ''}
     ${twitchMine() ? '<div data-live-now hidden><h2><a href="#/twitch">Live now</a></h2><div class="row"></div></div>' : ''}
-    ${live.length ? `<h2><a href="#/tv">Your Channels</a></h2><div class="row" data-fav="${live[0].id}"><p class="muted">Tap ☆ on a channel to keep it here.</p></div>` : ''}
+    ${live.length ? `<h2><a href="#/tv">Your Channels</a></h2><div class="row" data-fav="${live[0].id}"><p class="muted">${CHOOSE ? 'The vehicle’s favorite channels show here.' : 'Tap ☆ on a channel to keep it here.'}</p></div>` : ''}
     ${homeRows(many)}
     ${homeCache.some(x => x.failed && !x.h) ? `<p class="home-miss">${homeCache.filter(x => x.failed && !x.h).map(x => esc(x.s.name)).join(', ')} didn’t answer. <button class="btn-s" id="home-retry">Retry</button></p>` : ''}
     ${homeCache.some(x => !x.h && !x.failed) ? skeletonRows(1) : ''}`;
@@ -192,13 +194,13 @@ export async function showHome(quiet) {
       el.innerHTML = items.map(i => card(i, true)).join('');
     };
     const drop = () => { const el = view.querySelector('[data-yt-home]'); if (el) { const box = el.closest('.rw') || el; box.previousElementSibling.remove(); box.remove(); } };
-    try { const k = JSON.parse(localStorage.getItem(ytKey) || 'null'); if (k && Date.now() - k.at < 864e5 && k.items.length) draw(k.items); } catch {}
+    if (!CHOOSE) try { const k = JSON.parse(localStorage.getItem(ytKey) || 'null'); if (k && Date.now() - k.at < 864e5 && k.items.length) draw(k.items); } catch {}
     api('/api/yt/feed/home').then(r => {
       if (!r.items.length) { if (!shown) drop(); return; }
       const items = r.items.slice(0, 20);
       draw(items);
       ytWarm(items.slice(0, 3));
-      try { localStorage.setItem(ytKey, JSON.stringify({ at: Date.now(), items })); } catch {}
+      if (!CHOOSE) try { localStorage.setItem(ytKey, JSON.stringify({ at: Date.now(), items })); } catch {}
     }).catch(() => { if (!shown) drop(); });
   }
   if (live.length) {

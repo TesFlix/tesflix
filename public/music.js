@@ -1,5 +1,6 @@
 // Music from Plex or Jellyfin: the library pages, the queue, and the Now Playing screen.
-import { $, esc, enc, queueRows, queueTo } from './util.js';
+import { $, esc, enc, queueRows, queueTo, CHOOSE } from './util.js';
+import { guestMusic } from './guest.js';
 import { askWhere, serverNow } from './follow.js';
 import { cardMeta, keepMedia, keepPlaying, keepPosition, mediaButtons, skipTally } from './util.js';
 import { goTo, routeNow } from './util.js';
@@ -8,7 +9,7 @@ import { HELD, backdrop, chrome, route } from './app.js';
 import { PLAY_DARK, allSections, api, myBuild, sectionCache, sized, sources, toast, view } from './core.js';
 import { itemHref, pageArt, skeletonRows, skeletonShow } from './cards.js';
 import { watchEnd } from './library.js';
-import { carId, publishState } from './phones.js';
+import { QUEUE_AT, carId, publishState } from './phones.js';
 import { isOne, mayPlay } from './takeover.js';
 
 // ---- Music (Plex, Jellyfin) --------------------------------------------------------
@@ -105,7 +106,7 @@ export function wireMusicResults(root, items) {
 }
 const SHUF_SVG = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"></path></svg>';
 /** Play and Shuffle for a whole list (a YouTube playlist's page has them too: public/youtube.js). `more`: what stands after them. */
-export const mzPlayButtons = (play, shuf, more = '') => `<div class="row-btns"><button class="btn" type="button" id="${play}">${PLAY_DARK}Play</button><button class="btn ghost" type="button" id="${shuf}">${SHUF_SVG}Shuffle</button>${more}</div>`;
+export const mzPlayButtons = (play, shuf, more = '') => `<div class="row-btns"><button class="btn" type="button" id="${play}">${PLAY_DARK}${CHOOSE ? 'Play for everyone' : 'Play'}</button><button class="btn ghost" type="button" id="${shuf}">${SHUF_SVG}Shuffle</button>${more}</div>`;
 const mzButtons = () => mzPlayButtons('mz-play', 'mz-shuf', `<button class="btn ghost" type="button" id="mz-next">${PLUS_SVG}Up Next</button>`);
 const PLUS_SVG = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>';
 // An album, artist or playlist into Up Next, to play through when its turn comes.
@@ -113,7 +114,7 @@ function wireUpNext(it) {
   const b = $('mz-next'); if (!b) return;
   b.onclick = async () => {
     try {
-      await api('/api/car/queue', { body: { car: carId, op: 'add', music: it.from, sk: it.sk, id: String(it.id), title: String(it.title || '').slice(0, 200), sub: String(it.sub || '').slice(0, 200), thumb: it.thumb && String(it.thumb).startsWith('/api/src/') ? it.thumb : '' } });
+      await api(QUEUE_AT, { body: { car: carId, op: 'add', music: it.from, sk: it.sk, id: String(it.id), title: String(it.title || '').slice(0, 200), sub: String(it.sub || '').slice(0, 200), thumb: it.thumb && String(it.thumb).startsWith('/api/src/') ? it.thumb : '' } });
       toast('Added to Up Next');
     } catch (err) { toast(err.code === 'QUEUED' ? 'Already in Up Next' : err.message); }
   };
@@ -151,6 +152,7 @@ export async function showArtist(sk, id) {
       <div class="txt"><h1>${esc(m.title)}</h1><div class="meta">${albums.length} album${albums.length === 1 ? '' : 's'}</div>${mzButtons()}</div></div>
     <h2>Albums</h2><div class="mz-grid">${albums.map(mzCard).join('')}</div>`;
   const all = async (shuffle) => {
+    if (CHOOSE) return guestMusic({ list: [], i: 0, shuffle });
     unlockAudio();
     try { playMusic((await api(`/api/src/${sk}/tracks/${enc(id)}`)).items, 0, shuffle); } catch (err) { toast(err.message); }
   };

@@ -1,5 +1,6 @@
 // Phones as remotes: pairing, what the car tells them, their commands, and Up Next.
-import { $, esc, enc, LEVEL_NAME, LEVEL_SAY, PHONE_SAY, levelChip, levelSaid, levelSays, levelSeg, rowSay, showSay } from './util.js';
+import { $, esc, enc, LEVEL_NAME, LEVEL_SAY, PHONE_SAY, levelChip, levelSaid, levelSays, levelSeg, rowSay, showSay, CHOOSE } from './util.js';
+import { pickNow } from './guest.js';
 import { goTo, routeNow } from './util.js';
 import { audioUnlocked, soundHeard } from './player.js';
 import { NAMED } from './pcinput.js';
@@ -26,6 +27,10 @@ import { buttonTip, comeGo } from './tip.js';
 
 export let carId = pref.get('carId', null);
 if (!carId) { carId = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now()); pref.set('carId', carId); }
+/** Where a change to Up Next goes: this screen's own, or, from a guest's pages (public/guest.js), the main screen's. */
+export const QUEUE_AT = CHOOSE ? '/api/remote/queue' : '/api/car/queue';
+/** The main screen's Up Next, as a guest's pages hear of it. */
+export function guestQueue(list) { carQueue = list; renderNext(); }
 export let carEvents = null, lastPublish = 0, publishTimer = null, remoteCount = 0, carQueue = [];
 // This tab's own id (another screen of the same browser shares the car's id: see 'busy').
 const screenId = (() => { try { let v = sessionStorage.getItem('tesflix.screen'); if (!v) { v = crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now(); sessionStorage.setItem('tesflix.screen', v); } return v; } catch { return ''; } })();
@@ -346,7 +351,7 @@ function renderHomeNext() {
   const clear = box.querySelector('[data-un-clear]');
   clear.onclick = () => {
     clearingQ = true; renderHomeNext();
-    undoable('Up Next cleared', () => api('/api/car/queue', { body: { car: carId, op: 'clear' } }), () => { clearingQ = false; renderHomeNext(); });
+    undoable('Up Next cleared', () => api(QUEUE_AT, { body: { car: carId, op: 'clear' } }), () => { clearingQ = false; renderHomeNext(); });
   };
   row.onclick = (e) => {
     const c = e.target.closest('[data-qid]'); if (!c) return;
@@ -357,7 +362,7 @@ function renderHomeNext() {
 }
 function removeOne(q) {
   goneQ.add(q.qid); renderHomeNext();
-  undoable(`Removed ${q.title}`, () => api('/api/car/queue', { body: { car: carId, op: 'remove', qid: q.qid } }), () => { goneQ.delete(q.qid); renderHomeNext(); });
+  undoable(`Removed ${q.title}`, () => api(QUEUE_AT, { body: { car: carId, op: 'remove', qid: q.qid } }), () => { goneQ.delete(q.qid); renderHomeNext(); });
 }
 function upNextSheet(q) {
   const card = $('sheet-card');
@@ -373,9 +378,10 @@ function upNextSheet(q) {
   card.onclick = async (e) => {
     const b = e.target.closest('[data-un]'); if (!b) return;
     closeSheet();
-    const op = (body) => api('/api/car/queue', { body: { car: carId, ...body } });
+    const op = (body) => api(QUEUE_AT, { body: { car: carId, ...body } });
     try {
-      if (b.dataset.un === 'play') { await op({ op: 'remove', qid: q.qid }); await playQueued(q); }
+      if (CHOOSE && b.dataset.un === 'play') { if (await pickNow(q)) await op({ op: 'remove', qid: q.qid }); }
+      else if (b.dataset.un === 'play') { await op({ op: 'remove', qid: q.qid }); await playQueued(q); }
       else if (b.dataset.un === 'top') await op({ op: 'move', qid: q.qid, to: 0 });
       else if (b.dataset.un === 'remove') await op({ op: 'remove', qid: q.qid });
     } catch (err) { toast(err.message); }

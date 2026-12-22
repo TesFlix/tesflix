@@ -1,5 +1,5 @@
 // Cards, tiles and the grey placeholders shown while a page loads.
-import { $, esc, enc } from './util.js';
+import { $, esc, enc, CHOOSE } from './util.js';
 import { clock, fmt, left, sized, smooth, sources } from './core.js';
 import { autoSpeed, boost, flingVelocity, glideDone, glideStep, topShown } from './glide.js';
 import { ICONS } from './icons.js';
@@ -7,7 +7,9 @@ import { logoAttrs, tileClass } from './pics.js';
 
 // ---- Library ---------------------------------------------------------------
 
-export const playHref = (it) => `#/play/${it.sk}/${enc(it.id)}`;
+export const playHref = (it) => { const h = `#/play/${it.sk}/${enc(it.id)}`; if (CHOOSE) offered.set(h, it); return h; };
+/** On a guest's pages: what each address that plays was drawn for, so a tap on it can say its name (public/guest.js). */
+export const offered = new Map();
 const hasPages = (sk) => { const s = sources().find(x => x.id === sk); return !!s && (s.kind === 'plex' || s.kind === 'jellyfin' || s.kind === 'stremio'); };
 export const itemHref = (it) => it.type === 'playlist' ? `#/yt/pl/${enc(it.id)}` : it.type === 'collection' ? `#/coll/${it.sk}/${enc(it.id)}` : it.type === 'show' || it.type === 'season' ? `#/show/${it.sk}/${enc(it.id)}`
   : it.type === 'movie' && hasPages(it.sk) ? `#/movie/${it.sk}/${enc(it.id)}`

@@ -197,9 +197,9 @@ app.get('/remote.webmanifest', (req, res) => res.type('application/manifest+json
 app.get(Object.keys(PAGES), (req, res, next) => {
   const file = PAGES[req.path];
   if (file === 'watch.html' && !watch.on()) return res.status(404).type('text/plain').send('Not found'); // (watch along is off on this server: lib/watch.js)
-  // The phone remote's pages as a follower's Browse (public/choose.js) are framed by TesFlix's own pages, over the picture:
-  // only then, and only by this same address (every other page, and this one opened as a phone's, may be framed by nothing).
-  if (file === 'remote.html' && req.query.choose) { res.set('X-Frame-Options', 'SAMEORIGIN'); res.set('Content-Security-Policy', String(res.get('Content-Security-Policy')).replace("frame-ancestors 'none'", "frame-ancestors 'self'")); }
+  // The vehicle's own pages (or the phone remote's) as a follower's Browse (public/choose.js, public/guest.js) are framed by
+  // TesFlix's own pages, over the picture: only then, and only by this same address (every other page, and this one opened as a phone's, may be framed by nothing).
+  if ((file === 'remote.html' || file === 'index.html') && req.query.choose) { res.set('X-Frame-Options', 'SAMEORIGIN'); res.set('Content-Security-Policy', String(res.get('Content-Security-Policy')).replace("frame-ancestors 'none'", "frame-ancestors 'self'")); }
   let html = pageCache.get(file);
   if (!html) {
     try { html = fs.readFileSync(path.join(here, 'public', file), 'utf8'); } catch { return next(); }
@@ -245,7 +245,7 @@ app.post('/api/logout', (req, res) => {
 });
 // The car's session is answered further down, once we know who it is (owner or friend).
 app.get('/api/session', (req, res, next) => {
-  if (auth.isAuthed(req)) return next();
+  if (auth.isAuthed(req) || req.query.choose !== undefined) return next(); // (browsing to choose: the /api gate below says whether it may)
   res.json({ authed: false, accessCode: auth.accessCodeEnabled(), claimable: identity.claimable() });
 });
 
@@ -852,7 +852,19 @@ app.post('/api/pins', (req, res) => {
   res.json({ pins: list });
 });
 
+// To a follower browsing to choose: what the vehicle's own pages need to be drawn for it, each named here (so anything added
+// to a source or to the answer below stays the vehicle's until it is put here too). Not whose accounts these are, where the
+// owner's servers are, who asks to be let in, or anything of Settings.
+const CHOOSER_SOURCE = ['id', 'kind', 'type', 'name', 'live', 'shared', 'youtube', 'ytmusic', 'twitch', 'spotify', 'stremio', 'signedIn', 'noSearch', 'noWatched', 'slow'];
+const chooserSession = (req) => ({
+  authed: true, role: req.who.role, version: `${VERSION} (${BUILD})`, chooser: { name: req.chooser.name, main: remote.nameOf(req.remoteCar) },
+  sources: sources.all().map(sources.publicInfo).map(s => Object.fromEntries(CHOOSER_SOURCE.filter(k => s[k] !== undefined).map(k => [k, s[k]]))),
+  netflix: netflix.enabled() && netflix.kept(), prime: prime.enabled(), appletv: appletv.on() && appletv.kept(),
+  ...Object.fromEntries([...WEB.values()].map(s => [s.id, s.enabled() && s.kept()])),
+  pins: pinsOf(req.who), profile: null,
+});
 app.get('/api/session', wrap(async (req, res) => {
+  if (req.chooser) return res.json(chooserSession(req));
   // Where the owner reaches this server (kept for the page a Chrome on the server opens for a friend's advertisements, below).
   if (req.who && req.who.role !== 'friend' && req.protocol === 'https' && HOST_OK.test(String(req.get('host') || '')) && String(req.get('host')).toLowerCase() !== config.get().reachedAt) config.update({ reachedAt: String(req.get('host')).toLowerCase() });
   const w = req.who, s = req.carSession;
@@ -1539,6 +1551,21 @@ app.post('/api/car/take', wrap(async (req, res) => {
   res.json(players.claim(req.who, main, sk, { over: o.over, title: o.title, by: fid }));
 }));
 
+// A title's page, for a follower browsing to choose: what the page shows, each field named here. Its sound tracks, versions and
+// markers are the player's, and nothing plays there. Only a library's titles and music: another service's answers what plays now.
+// (Ahead of every service's own address for an item, which would answer first.)
+const CHOOSER_ITEM_KINDS = new Set(['plex', 'jellyfin', 'stremio', 'spotify', 'ytmusic']);
+const CHOOSER_ITEM = ['sk', 'id', 'type', 'title', 'year', 'duration', 'viewOffset', 'watched', 'unwatched', 'leafCount', 'viewedLeafCount', 'thumb', 'poster', 'art', 'bg', 'logo', 'cover', 'hero',
+  'summary', 'contentRating', 'genres', 'resolution', 'grandparent', 'parent', 'parentIndex', 'index', 'showId', 'artist', 'artistId', 'album', 'albumId', 'subtitle'];
+app.use('/api/src/:sk/item/:id', (req, res, next) => {
+  if (!req.chooser) return next();
+  wrap(async () => {
+    const s = sources.all().find(x => x.id === req.params.sk);
+    if (!s || !CHOOSER_ITEM_KINDS.has(s.kind)) return res.status(403).json({ error: 'Only the vehicle can do that.', code: 'REMOTE_DENIED' });
+    const m = await sources.item(s.id, req.params.id);
+    res.json(Object.fromEntries(CHOOSER_ITEM.filter(k => m[k] !== undefined).map(k => [k, m[k]])));
+  })(req, res);
+});
 // ---- YouTube TV (lib/youtubetv.js): each person's own account, signed in with a code as its TV app is. ----
 app.get('/api/ytv/status', (req, res) => res.json({ signedIn: ytv.signedIn(), plan: ytv.plan(), on: ytv.enabled(), account: ytv.account() }));
 app.post('/api/ytv/signin', wrap(async (req, res) => {

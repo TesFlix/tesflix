@@ -18,7 +18,8 @@
 // it for everyone. No subtitles.
 import { FrameMeter, Player, audioContext, filmShift, followPlace, followSongKey, followVolume, movedOnFrom, setMasterVolume, soundLines } from './player.js';
 import { playGame } from './game.js';
-import { $, LEVEL_NAME, closeLockCard, drawFsBtn, enc, esc, fsToggle, levelChip, lockCard, onFsChange, pulseChip, queueRows, queueTo, routeNow, skipTally } from './util.js';
+import { $, LEVEL_NAME, closeLockCard, drawFsBtn, enc, esc, fsToggle, levelChip, lockCard, onFsChange, pulseChip, queueRows, queueTo, routeNow, skipTally, CHOOSE } from './util.js';
+import { guestMusic } from './guest.js';
 import { carId, isRear, setScreenRole } from './phones.js';
 import { PAUSE_SVG, PLAY_SVG, api, fmt, pref, prefs, sized, toast } from './core.js';
 import { goTo } from './util.js';
@@ -875,6 +876,7 @@ function clearStopOffer() { clearTimeout(stopTimer); if (stopEl) { stopEl.remove
 // and asked here if another of the person's screens is playing one (public/takeover.js). `x.title`: for Up Next, where
 // the service's own item says only what is playing now.
 export function askWhere(kind, x, here) {
+  if (CHOOSE) { if (kind === 'music') guestMusic(x); return true; } // (a guest's pages play nothing here)
   if (!isRear || !front.present || level !== 'choose') return false;
   if (kind === 'video' && keptHere(x.sk, x.id)) return false; // (kept watching here after the main screen stopped)
   if (kind === 'game' && x.kind === 'gfn') return false; // (GeForce NOW's picture never passes through the server: no one else could see it)

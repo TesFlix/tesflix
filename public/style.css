@@ -3083,6 +3083,19 @@ body.flat .lk-card { backdrop-filter: none; -webkit-backdrop-filter: none; backg
 /* (A phone: the player's tools keep only their icons; a follower's keeps its level's chip, without the main screen's name.) */
 @media (max-width: 640px) { .p-tools .cap.f-who span.f-who-l, .p-tools .cap.f-who span.lvl { display: inline-flex; } .follow .p-tools .f-who { padding: 0 4px; } }
 /* Browse, for a follower at Choose (public/choose.js): the phone remote's pages over the picture, which plays on under them. */
+/* The vehicle's pages for a guest browsing to choose (public/guest.js): whom they choose for in the brand's place, and the way back. */
+.guest-pill { flex: 0 1 auto; min-width: 0; height: 56px; display: flex; align-items: center; gap: 12px; padding: 0 22px 0 18px; border-radius: 28px; background: rgba(255,255,255,.08); border: 1px solid var(--line); backdrop-filter: blur(30px); -webkit-backdrop-filter: blur(30px); font-weight: 600; font-size: 18px; }
+.guest-pill > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.guest-pill > i { flex: 0 0 10px; height: 10px; border-radius: 50%; background: #30D158; box-shadow: 0 0 0 4px rgba(48,209,88,.18); }
+.guest-back { flex: 0 0 auto; padding: 0 22px 0 18px; cursor: pointer; }
+.guest-pill[hidden], .guest-back[hidden] { display: none; }
+body.flat .guest-pill { backdrop-filter: none; -webkit-backdrop-filter: none; background-color: var(--panel-2); }
+body.guest :is(.brand, .bar-name, #info-btn, #remote-btn, #fs-btn, #settings-btn, #who-btn, #news), body.guest button[data-fav] { display: none !important; }
+.guest-where { margin: 18px 0 0; font-size: 17px; }
+.item-sheet .guest-where { margin: 6px 0 0; font-size: 15px; text-align: center; }
+.is-head img.square { width: 72px; height: 72px; object-fit: contain; }
+@media (max-width: 900px) { .guest-back span { display: none; } .guest-back { width: 56px; padding: 0; justify-content: center; } }
+@media (max-width: 640px) { .guest-pill { height: 44px; padding: 0 16px 0 14px; font-size: 15px; margin-right: auto; } .guest-back { width: 44px; height: 44px; } .bar.titled .guest-pill { display: none; } body.guest .bar.titled .guest-back { margin-right: 0; } body.guest .tp-head .guest-where { order: 1; margin: 12px 0 0; font-size: 15px; } body.guest .tp-head .row-btns > [data-guest-next] { grid-column: 1 / -1; } }
 .browse-layer { position: fixed; inset: 0; z-index: 70; width: 100%; height: 100%; border: 0; background: #050506; color-scheme: dark; }
 
 /* ===== On a phone (the owner's choice from the phone mockups, 2026-12-12) =====================================================

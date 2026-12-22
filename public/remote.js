@@ -8,9 +8,7 @@
 // returns it to the picture. Every request says so (`choose`): the server checks its level on each one.
 import { ICONS } from './icons.js';
 import { logoAttrs, tileClass } from './pics.js'; // (pictures that fail, and Live TV logos' tiles, as on the vehicle)
-import { $, esc, enc, clean, continueOrder, LEVEL_NAME, levelChip, pretty, pulseChip, skipTally, sleep } from './util.js';
-const CHOOSE = (new URLSearchParams(location.search).get('choose') || '').slice(0, 64);
-const chooseUrl = (p) => (CHOOSE ? `${p}${p.includes('?') ? '&' : '?'}choose=${encodeURIComponent(CHOOSE)}` : p);
+import { CHOOSE, chooseUrl, $, esc, enc, clean, continueOrder, LEVEL_NAME, levelChip, pretty, pulseChip, skipTally, sleep } from './util.js';
 if (CHOOSE) document.body.classList.add('chooser');
 let chooserMe = null; // {name, main}: this follower's name on the main screen, and the main screen's
 /** Back to the picture (Picture, a pick played now, Choose taken back, the main screen gone). */
