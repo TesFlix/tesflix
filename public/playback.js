@@ -319,10 +319,19 @@ export function setSpeed(v) {
   player.reload();
   renderLabels();
 }
+// The HEVC to ask for now: none while a screen or a device follows this one. They read this screen's own stream (lib/mirror.js),
+// and one whose decoder doesn't take HEVC would have no picture.
+export const hevcNow = () => (following.length || watchers.length ? 0 : hevcDepth());
+// Someone began to follow while HEVC is sent as it is: the stream again from here, converted.
+function plainForFollowers() {
+  if (!current || !player || !current.hevc || hevcNow() || player.stats.mode !== 'copy:hevc') return;
+  current.hevc = 0; // (once)
+  player.reload();
+}
 // The title's details as the player needs them: what plays at this quality on this screen, and of a title with more than one
 // version, the one chosen here (`v`) or, with none chosen, the one the server picks for this screen (pickVersion).
 function itemUrl() {
-  return `/api/src/${current.sk}/item/${enc(current.id)}?q=${current.level}${hevcDepth() ? `&hevc=${hevcDepth()}` : ''}${current.version != null ? `&v=${current.version}` : ''}`;
+  return `/api/src/${current.sk}/item/${enc(current.id)}?q=${current.level}${hevcNow() ? `&hevc=${hevcNow()}` : ''}${current.version != null ? `&v=${current.version}` : ''}`;
 }
 // Its sound and subtitle tracks, and its versions, from those details. (The tracks are the version's: each file has its own.)
 function takeTracks(meta) {
@@ -340,7 +349,8 @@ function streamUrl(t, behind = 0) {
   if (current.sk === 'multi') return `/api/multi/${enc(current.id)}/stream?t=${t.toFixed(2)}&car=${enc(carId)}`; // (a multi-view: public/multiview.js)
   const a = current.audio != null ? `&a=${current.audio}` : '';
   const s = current.sub != null && subInVideo(current.sub) ? `&s=${enc(current.sub)}` : '';
-  const h = (hevcDepth() ? `&hevc=${hevcDepth()}` : '') + (current.versions.length ? `&v=${current.versionAt}` : ''); // (an HEVC file is then sent as it is: lib/ffmpeg-args.js canCopyVideo; v: the version the item lookup said plays)
+  current.hevc = hevcNow();
+  const h = (current.hevc ? `&hevc=${current.hevc}` : '') + (current.versions.length ? `&v=${current.versionAt}` : ''); // (an HEVC file is then sent as it is: lib/ffmpeg-args.js canCopyVideo; v: the version the item lookup said plays)
   return `/api/stream/${current.sk}/${enc(current.id)}?t=${t.toFixed(2)}&q=${current.level}${a}${s}${h}${sp}${behind > 0 ? `&behind=${Math.round(behind)}` : ''}&car=${enc(carId)}`; // (the car: a rear screen following this one reads the same stream, lib/mirror.js)
 }
 
@@ -474,7 +484,7 @@ export async function openPlayer(sk, id, here = false, opened = false) {
   player.addEventListener('time', renderTime);
   player.addEventListener('time', warmNext);
   player.addEventListener('time', autoTick);
-  player.addEventListener('info', () => { renderTime(); renderLive(); });
+  player.addEventListener('info', () => { renderTime(); renderLive(); if (player === me) plainForFollowers(); });
   player.addEventListener('ended', async () => {
     report('stopped');
     if (player === me && current && current.mini) {
@@ -1879,6 +1889,7 @@ export function setWatchNotice(list) {
 let following = [];
 export function setRear(d) {
   following = (d && Array.isArray(d.list)) ? d.list : [];
+  plainForFollowers();
   drawRear();
   document.dispatchEvent(new Event('tf-followers')); // (the info (i) button names them: public/info.js)
 }

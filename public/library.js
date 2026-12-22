@@ -3,7 +3,7 @@ import { $, esc, enc, onPhone } from './util.js';
 import { goTo } from './util.js';
 import { backdrop, chrome, gameAttrs, gameSub, gamesIndex, lastArt, matchGames, route } from './app.js';
 import { PLAY_DARK, allSections, api, left, refreshing, sectionCache, sized, smooth, sourceName, sources, toast, versionChoice, view } from './core.js';
-import { hevcDepth } from './player.js';
+import { hevcNow } from './playback.js';
 import { card, channelTile, epCard, epCode, itemAttr, itemKey, itemsByKey, leftLong, pageArt, playHref, skeletonGrid, skeletonRows, skeletonShow } from './cards.js';
 import { fitMeta } from './billboard.js';
 import { musicResults, showMusic, wireMusicResults } from './music.js';
@@ -336,7 +336,7 @@ export async function showMovie(sk, id) {
   await allSections();
   chrome(true, '');
   view.innerHTML = skeletonShow();
-  const m = await api(`/api/src/${sk}/item/${enc(id)}${hevcDepth() ? `?hevc=${hevcDepth()}` : ''}`); // (hevc: which version Auto would play here)
+  const m = await api(`/api/src/${sk}/item/${enc(id)}${hevcNow() ? `?hevc=${hevcNow()}` : ''}`); // (hevc: which version Auto would play here)
   const art = m.bg || m.art || m.thumb;
   backdrop(art);
   const key = itemKey(m);
