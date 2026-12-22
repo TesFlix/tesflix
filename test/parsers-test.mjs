@@ -2347,16 +2347,17 @@ lines
     check(kept.teams.map(t => t.pin).join() === 'true,true,true', 'scores: any favorite may be pinned');
     const pin = (id, state, start = 0) => ({ league: 'nfl', id, game: { state, start } });
     const four = [pin('1', 'post'), pin('2', 'pre', 300), pin('3', 'in'), pin('4', 'pre', 100)];
-    const shownAt = (turn, held) => sv.pinsShown(four, turn, held).map(p => p.id).join();
-    check(shownAt(0) === '3,4' && shownAt(1) === '2,1' && shownAt(2) === '3,4' && sv.pinsShown(four.slice(0, 2)).map(p => p.id).join() === '2,1' && shownAt(0, ['nfl|1']) === '1,3'
-      && sv.pinsShown([pin('1', 'in'), pin('2', 'in'), pin('3', 'in')], 1).map(p => p.id).join() === '3,1',
-      'scores: two pinned cards at a time, in play first, then the soonest to start, then finished; more take turns, two at a time, wrapping round; one with a moment first, whatever the turn');
+    const shownAt = (turn, held, n) => sv.pinsShown(four, turn, held, n).map(p => p.id).join();
+    check([0, 1, 2, 3, 4].map(t => shownAt(t)).join() === '3,4,2,1,3' && shownAt(0, ['nfl|1']) === '1' && shownAt(0, [], 2) === '3,4' && shownAt(1, [], 2) === '2,1' && shownAt(0, ['nfl|1'], 2) === '1,3',
+      'scores: pinned cards take turns, one at a time (two with the strip to themselves), in play first, then the soonest to start, then finished; one with a moment first, whatever the turn');
+    const same = { id: 'g', state: 'in' };
+    check(sv.pinsShown([{ league: 'nfl', id: '1', game: same }, { league: 'nfl', id: '2', game: { ...same } }], 0, [], 2).length === 1, 'scores: two pinned teams playing each other are one card');
     const day = new Date('2026-12-20T15:00:00');
     check(sv.playsToday({ state: 'in', start: 0 }, day) && sv.playsToday({ state: 'pre', start: new Date('2026-12-20T19:00:00').getTime() }, day) && sv.playsToday({ state: 'post', start: new Date('2026-12-20T09:00:00').getTime() }, day)
       && !sv.playsToday({ state: 'pre', start: new Date('2026-12-21T19:00:00').getTime() }, day) && !sv.playsToday({ state: 'post', start: new Date('2026-12-19T19:00:00').getTime() }, day) && !sv.playsToday(null, day),
       'scores: a pinned team’s card only on a day it plays: being played, or starting or ended today; not for tomorrow’s game or yesterday’s, nor with none');
-    check(sc.LEAGUES.some(l => l.id === 'wnba' && l.path === 'basketball/wnba') && sv.momentOf('wnba', { id: 'g', state: 'in', teams: [{ id: '5', score: '80' }, { id: '6', score: '82' }] }, { id: 'g', state: 'in', teams: [{ id: '5', score: '84' }, { id: '6', score: '82' }] }, '5').text === 'LEAD',
-      'scores: the WNBA is offered, and plays as basketball');
+    check(sc.LEAGUES.some(l => l.id === 'wnba' && l.path === 'basketball/wnba') && sc.LEAGUES.every(l => sv.sportOf(l.id)) && sv.sportOf('wnba') === 'basketball',
+      'scores: the WNBA is offered, and plays as basketball; every league offered has its sport');
     const gg = (id, state) => ({ id, state, teams: [{ id: 'a' + id }, { id: 'b' + id }] });
     check(sv.scored([gg('1', 'post'), gg('2', 'pre'), gg('3', 'in'), gg('4', 'post'), gg('5', 'in')], 'nfl', [], false).map(x => x.id).join() === '3,5,1,4', 'scores: the moving strip has scores only: games being played, then those ended; none not yet started');
     const mk = [{ left: 0, w: 100, id: 'nfl' }, { left: 500, w: 100, id: 'nhl' }, { left: 900, w: 100, id: 'nba' }];
@@ -2369,14 +2370,60 @@ lines
     const g = (id, state, start, a = '1') => ({ id, state, start, teams: [{ id: a }, { id: '99' }] });
     check(sc.pinGame([g('p', 'post', 1), g('n', 'pre', 9), g('l', 'in', 5)], '1').id === 'l' && sc.pinGame([g('p', 'post', 1), g('n2', 'pre', 9), g('n1', 'pre', 7)], '1').id === 'n1'
       && sc.pinGame([g('a', 'post', 1), g('b', 'post', 3)], '1').id === 'b' && sc.pinGame([g('x', 'in', 1, '5')], '1') === null, 'scores: a pinned team’s game is the one being played, else the next, else the last; none when it has none');
-    const at = (state, a, b2, last = '') => ({ id: 'G', state, last, teams: [{ id: '3', score: String(a) }, { id: '9', score: String(b2) }] });
-    const m = (lg, b1, a1, o = {}) => { const r = sv.momentOf(lg, b1, a1, '3', o); return r ? `${r.text}${r.big ? '!' : ''}` : '-'; };
-    check([m('nfl', at('in', 17, 14), at('in', 23, 14)), m('nfl', at('in', 23, 14), at('in', 24, 14)), m('nfl', at('in', 23, 14), at('in', 26, 14)), m('nfl', at('in', 24, 14), at('in', 26, 14), { tdAt: Date.now() - 60e3 }), m('nfl', at('in', 24, 14), at('in', 26, 14))].join() === 'TOUCHDOWN!,EXTRA POINT,FIELD GOAL,TWO-POINT,SAFETY',
-      'scores: football’s moments: a touchdown, an extra point, a field goal, a two-point conversion soon after a touchdown, a safety');
-    check([m('nhl', at('in', 1, 1), at('in', 2, 1)), m('epl', at('in', 0, 0), at('in', 1, 0)), m('mlb', at('in', 1, 1), at('in', 2, 1, 'Smith homers to left')), m('mlb', at('in', 1, 1), at('in', 3, 1)), m('nba', at('in', 88, 90), at('in', 92, 90)), m('nba', at('in', 92, 90), at('in', 94, 90))].join() === 'GOAL!,GOAL!,HOME RUN!,2 RUNS,LEAD,-',
-      'scores: a goal, a home run, runs, and a lead taken in basketball (a basket alone is no moment)');
-    check([m('nfl', at('in', 24, 14), at('post', 24, 14)), m('nfl', at('in', 10, 14), at('post', 10, 14)), m('nhl', at('in', 1, 1), at('in', 2, 1), { hide: true }), m('nfl', at('in', 17, 14), at('in', 17, 21)), m('nfl', at('pre', 0, 0), at('in', 7, 0))].join() === 'WIN!,FINAL,SCORE!,-,-',
-      'scores: a win or the final at the end; with spoilers kept out of sight only that it scored; nothing for the other team’s score or a game just starting');
+    const at = (state, a, b2, last = '', x = {}) => ({ id: 'G', state, last, x, teams: [{ id: '3', abbr: 'CHI', score: String(a) }, { id: '9', abbr: 'GB', score: String(b2) }] });
+    const m = (lg, b1, a1, o = {}) => { const r = sv.momentOf(lg, b1, a1, o); return r ? (r.soft ? `soft${r.t}` : `${r.text}@${r.t}${r.big ? '!' : ''}`) : '-'; };
+    const td = { t: 0, at: Date.now() - 60e3 };
+    check([m('nfl', at('in', 17, 14), at('in', 23, 14)), m('nfl', at('in', 23, 14), at('in', 24, 14)), m('nfl', at('in', 23, 14), at('in', 23, 17)), m('nfl', at('in', 24, 14), at('in', 26, 14), { td }), m('nfl', at('in', 24, 14), at('in', 24, 16), { td })].join() === 'TOUCHDOWN@0!,EXTRA POINT@0,FIELD GOAL@1,TWO-POINT@0,SAFETY@1',
+      'scores: football’s moments, either team’s: a touchdown, an extra point, a field goal, a two-point conversion soon after its own touchdown, a safety');
+    check([m('nhl', at('in', 1, 1), at('in', 2, 1)), m('epl', at('in', 0, 0), at('in', 0, 1)), m('mlb', at('in', 1, 1), at('in', 2, 1, 'Smith homers to left')), m('mlb', at('in', 1, 1), at('in', 3, 1)), m('cvb', at('in', 1, 1), at('in', 1, 2))].join() === 'GOAL@0!,GOAL@1!,HOME RUN@0!,2 RUNS@0,SET WON@1!',
+      'scores: a goal, a home run, runs and a set won');
+    check([m('nba', at('in', 88, 90), at('in', 91, 90, 'makes 26-foot three point jumper')), m('nba', at('in', 88, 90), at('in', 88, 92)), m('nba', at('in', 88, 90), at('in', 91, 90, 'makes free throw 1 of 1')), m('nba', at('in', 88, 90), at('in', 93, 90))].join() === 'THREE@0,soft1,soft0,soft0',
+      'scores: a three-pointer; another basket, a basket with its free throw and more than one at once only a bounce');
+    const missed = { pid: '2', play: 'Field Goal Missed', by: 0 }, red = (n) => ({ ev: Array.from({ length: n }, () => ({ m: 55, t: 1, red: true })) });
+    check([m('nfl', { ...at('in', 7, 7, '', { pid: '1' }), poss: '3' }, at('in', 7, 7, '', missed)), m('nfl', at('in', 7, 7, '', missed), at('in', 7, 7, '', missed)), m('epl', at('in', 1, 1, '', red(0)), at('in', 1, 1, '', red(1))), m('cvb', at('in', 1, 1, '', { q: 3, pt: [4, 4] }), at('in', 1, 1, '', { q: 3, pt: [4, 5] }))].join() === 'NO GOOD@0,-,RED CARD@1,soft1',
+      'scores: a missed field goal once, a red card, a volleyball point');
+    check([m('nfl', at('in', 24, 14), at('post', 24, 14)), m('nfl', at('in', 10, 14), at('post', 10, 14)), m('epl', at('in', 1, 1), at('post', 1, 1)), m('nfl', at('pre', 0, 0), at('in', 7, 0)), m('nfl', at('in', 7, 0), at('in', 0, 0))].join() === 'CHI WINS@0!,GB WINS@1!,FINAL@0,-,-',
+      'scores: who won at the end; nothing for a game just starting or a score taken back');
+    const hid = sv.momentOf('nhl', at('in', 1, 1), at('in', 2, 1), { hide: true });
+    check(hid.text === 'SCORE' && hid.s === 'plain' && hid.quiet && m('nfl', at('in', 7, 7, '', { pid: '1' }), at('in', 7, 7, '', missed), { hide: true }) === '-' && m('nba', at('in', 88, 90), at('in', 91, 90), { hide: true }) === '-',
+      'scores: with spoilers kept out of sight every score looks the same and says not whose; a miss and a basket nothing');
+    // The ball: who has it, and its going over.
+    const ball = (poss, play = '') => ({ ...at('in', 7, 7, '', { play }), poss });
+    check(sv.ballSide(ball('9')) === 1 && sv.ballSide(ball('')) === null && JSON.stringify(sv.turnOf('nfl', ball('3'), ball('9', 'Punt'))) === '{"from":0,"to":1,"kick":true,"word":""}' && sv.turnOf('nfl', ball('3'), ball('9', 'Pass Interception Return')).word === 'INTERCEPTION'
+      && sv.turnOf('nfl', ball('3'), ball('3')) === null && sv.turnOf('nfl', ball(''), ball('9', 'Kickoff'), 0).from === 0 && sv.turnOf('nfl', ball(''), ball('9')) === null, 'scores: the ball goes over with a kick or a turnover, from the side that last had it');
+    // The card's middle and its line, from answers in the source's shape.
+    const L = (id) => sc.LEAGUES.find(l => l.id === id);
+    const live = (lg, sit, status, a, h, more = {}) => { const bd = sc.parseBoard({ events: [{ id: '900', date: '2026-12-20T18:00Z', competitions: [{ status: { type: { state: 'in', shortDetail: status.d }, displayClock: status.c || '', period: status.q }, situation: sit, ...more, competitors: [{ homeAway: 'away', score: a.s, linescores: a.l, team: team('3', 'CHI', 'Chicago', { color: '0b1c3a', alternateColor: 'e64100' }) }, { homeAway: 'home', score: h.s, linescores: h.l, team: team('9', 'GB', 'Green Bay', { color: '204e32' }) }] }] }] }, L(lg)); sc.remember(L(lg), bd, status.now); return bd.games[0]; };
+    const nflAt = (poss, words, yl, down, play, a = 7) => live('nfl', { possession: poss, possessionText: words, yardLine: yl, distance: 7, downDistanceText: down, isRedZone: false, awayTimeouts: 2, homeTimeouts: 3, lastPlay: { id: '77', type: { text: play }, team: { id: poss } } }, { d: '9:40 - 4th', c: '9:40', q: 4 }, { s: String(a) }, { s: '3' });
+    const f1 = nflAt('3', 'CHI 40', 60, '2nd & 7 at CHI 40', 'Rush'), f2 = nflAt('3', 'GB 18', 18, '1st & 10 at GB 18', 'Pass Reception'), l1 = sv.lineOf('nfl', f1), l2 = sv.lineOf('nfl', f2);
+    check(f1.x.spot === 40 && f1.x.start === 40 && f2.x.spot === 82 && f2.x.start === 40 && f1.x.to.join() === '2,3' && l1.dot === 40 && l1.fd === 47 && l1.fills.length === 0 && l2.fills[0].x === 40 && l2.fills[0].w === 42 && l2.fills[0].c === 0 && l2.red === 1 && l2.fd === 89,
+      `scores: football’s line: the away team’s goal at the left, the drive from where it began, the first-down mark, the red zone (${JSON.stringify([f1.x, l2])})`);
+    const f3 = nflAt('9', 'GB 25', 25, '1st & 10 at GB 25', 'Kickoff', 14), l3 = sv.lineOf('nfl', f3), goal = nflAt('9', 'CHI 5', 95, '1st & Goal at CHI 5', 'Pass Reception', 14);
+    check(f3.x.start === 75 && l3.fd === 68 && l3.red === null && sv.lineOf('nfl', goal).fd === null && sv.lineOf('nfl', goal).red === 0, 'scores: the home team plays to the left; its drive starts anew; no first-down mark with goal to go');
+    check(sv.midOf('nfl', f1).clk === '4th 9:40' && sv.midOf('nfl', f1).sub === '2nd & 7 at CHI 40', 'scores: the clock with its quarter first, and the down');
+    // (As the source answered after a real kickoff, 2026-12-21: the down and the place, but not who has the ball; and at a coin toss.)
+    const ko = live('nfl', { down: 1, yardLine: 31, distance: 10, downDistanceText: '1st & 10 at GB 31', possessionText: 'GB 31', lastPlay: { id: '80', type: { text: 'Kickoff' }, team: { id: '9' }, end: { yardLine: 31, team: { id: '9' } } } }, { d: '9:49 - 1st', c: '9:49', q: 1 }, { s: '14' }, { s: '3' });
+    const toss = live('nfl', { down: 0, yardLine: 0, distance: 0, lastPlay: { type: { text: 'Coin Toss' }, end: { team: { id: '9' } } } }, { d: '15:00 - 1st', q: 1 }, { s: '0' }, { s: '0' });
+    check(ko.poss === '9' && ko.x.spot === 69 && ko.x.start === 69 && toss.poss === '' && toss.x.spot === null, 'scores: after a kickoff, who has the ball from the play itself; at a coin toss, no ball on the field');
+    const cfb = live('cfb', { possession: '3', yardLine: 30, homeTimeouts: 0, awayTimeouts: 0 }, { d: 'x', q: 1 }, { s: '0' }, { s: '0' });
+    check(cfb.x.to === null && cfb.x.spot === 70, 'scores: timeouts only where the source counts them; the yard line alone also places the ball');
+    const mlb = live('mlb', { balls: 1, strikes: 2, outs: 1, onFirst: true }, { d: 'Bot 3rd', q: 3 }, { s: '2', l: [{ value: 0 }, { value: 2 }, { value: 0 }] }, { s: '1', l: [{ value: 1 }, { value: 0 }, { value: 0 }] }), lm = sv.lineOf('mlb', mlb), mm = sv.midOf('mlb', mlb);
+    check(mlb.poss === '9' && mm.sub === '1-2' && mm.count.outs === 1 && mm.count.on.join() === 'true,false,false' && lm.marks.map(e => `${e.c}:${e.x.toFixed(1)}`).join() === '0:13.9,1:8.3' && lm.dot.toFixed(1) === '30.6' && sv.lineOf('mlb', mlb, true).marks.length === 0,
+      `scores: baseball’s team at bat, count, outs and runners; a block for each half inning with a run, none with spoilers hidden (${JSON.stringify(lm.marks)})`);
+    const nhl = (clock, q, a, h) => live('nhl', {}, { d: `${clock} - ${q}`, c: clock, q }, { s: String(a) }, { s: String(h) });
+    nhl('12:00', 1, 0, 0); nhl('10:00', 1, 0, 1); nhl('8:00', 2, 1, 1); const h4 = nhl('7:00', 2, 1, 0);
+    check(h4.x.goals.map(e => `${e.t}@${e.m}`).join() === '0@32' && h4.x.at === 33 && sv.lineOf('nhl', h4).marks.length === 1 && sv.lineOf('nhl', h4, true).marks.length === 0, `scores: hockey’s goals remembered with when they came, one taken back gone (${JSON.stringify(h4.x)})`);
+    check(JSON.stringify(sc.goalsOf({ plays: [{ scoringPlay: true, team: { id: '3' }, period: { number: 2 }, clock: { displayValue: '9:30' } }, { scoringPlay: false }, { scoringPlay: true, team: { id: '9' }, period: { number: 4 }, clock: { displayValue: '2:00' } }, null] }, '3', 20, 3)) === '[{"m":30.5,"t":0},{"m":63,"t":1}]' && sc.goalsOf(null, '3', 20, 3).length === 0, 'scores: the goals from before anyone watched, from the game’s own plays');
+    const nba = live('nba', { lastPlay: { id: '5', type: { text: 'Jump Shot' }, scoreValue: 2, team: { id: '9' }, probability: { homeWinPercentage: 1, awayWinPercentage: 0 } } }, { d: '5:21 - 4th', q: 4 }, { s: '90' }, { s: '95' });
+    check(sv.midOf('nba', nba).sub === 'GB by 5 · GB 99% to win' && sv.midOf('nba', nba, true).sub === '' && sv.lineOf('nba', nba).dot === 62 && sv.lineOf('nba', nba, true).dot === null, 'scores: basketball’s lead, its chance to win and the pull towards the leader; none of it with spoilers hidden');
+    const epl = live('epl', {}, { d: "61'", c: "61'", q: 2 }, { s: '1' }, { s: '0' }, { details: [{ clock: { displayValue: "45'+2'" }, team: { id: '3' }, scoringPlay: true }, { clock: { displayValue: "55'" }, team: { id: '9' }, redCard: true }, { clock: {}, team: { id: '3' }, scoringPlay: true }, 'x'] });
+    check(epl.x.ev.length === 2 && sv.lineOf('epl', epl).marks.map(e => `${e.c}@${e.x}`).join().startsWith('0@50,red@61') && sv.midOf('epl', epl).sub === 'GB down to 10', 'scores: soccer’s goals and red cards on the match’s line; one without a time left out');
+    check([null, 'x', 7, []].every(j => { const g2 = sc.parseBoard({ events: [{ id: '1', competitions: [{ status: { type: { state: 'in' } }, situation: j, details: j, competitors: [{ homeAway: 'away', linescores: j, team: team('3', 'A', 'A') }, { homeAway: 'home', team: team('9', 'B', 'B') }] }] }] }, L('mlb')).games[0]; return g2 && sv.lineOf('mlb', g2) && sv.midOf('mlb', g2); }), 'scores: an answer without these, or with something else there, still draws');
+    const cs = sv.colorsOf([{ color: '0b1c3a', alt: 'e64100' }, { color: '002a5c', alt: 'c60c30' }]), near = sv.colorsOf([{ color: 'c8102e', alt: '1d428a' }, { color: 'ce1141', alt: '000000' }]), none = sv.colorsOf([{}, {}]);
+    check(cs[0] === '#e64100' && near[0] !== near[1] && none[0] !== none[1] && [...cs, ...near, ...none].every(c => /^#[0-9a-f]{6}$/.test(c)), `scores: each team in a color that can be seen, the two told apart (${[cs, near, none]})`);
+    const art = await import('../public/scoreballs.js'), odd2 = /NaN|undefined|Infinity/;
+    check(sc.LEAGUES.every(l => art.ballSvg(art.KIND[sv.sportOf(l.id)]).startsWith('<svg')) && Object.keys(art.KIND).every(k => [0, .13, .5, .87].every(t => !odd2.test(art.ballArt(k, t)))) && Object.values(art.SCENES).every(q => [0, .3, .62, 1].every(t => !odd2.test(q.draw(t, 'soccer')))),
+      'scores: every league has its ball, and every ball and scene draws at any moment');
   }
   check(b.id === 'nfl' && b.name === 'NFL' && b.logo === 'https://a.espncdn.com/i/teamlogos/leagues/500-dark/nfl.png', 'scores: a league is our own id and name, with the logo drawn for dark backgrounds');
   check(b.games.map(g => `${g.id}:${g.state}`).join() === '401:post,402:in,403:pre,406:post', `scores: final, in-progress and upcoming games kept; the same game twice, an unknown state, one team and nonsense left out (${b.games.map(g => g.id).join()})`);

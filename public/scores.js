@@ -13,18 +13,21 @@
 // 10 s while a pinned team is playing), and not at all while it doesn't (hidden, the player put away, the tab hidden).
 // Whatever goes wrong, it shows nothing.
 //
-// Pinned teams (two at most, Settings → Playback → Scores): a card each at the strip's left, in the team's own colour,
-// staying while the games move: its game's score and clock (and in football who has the ball, and with one pinned the
-// down), when it starts or how it ended. Only on a day the team plays: on any other, no card. A score is a moment (scoresview.js momentOf): the card
-// fills with the team's colour from its logo, the moment's name takes the clock's place (never over a number), and it all
-// drains back. With spoilers off, a game in play stays blurred and the moment says only "SCORE".
+// Pinned teams (Settings → Playback → Scores): a card at the strip's left, the two teams face to face (public/scorecard.js),
+// staying while the games move; several pinned teams playing today take turns, one card at a time (two with "Pinned teams
+// only", where the strip is theirs). Only on a day the team plays. What happens in the game is acted out on the card, and a
+// team that scores while another's card shows comes in for it. With spoilers off, a game in play stays blurred and a score
+// says only "SCORE", and not whose.
+// In the moving games football and baseball say who has the ball (or is at bat) with a small ball, which turns on each play.
 import { $, esc, onPhone, onPhoneChange } from './util.js';
 import { api, clock, pref, session, sized } from './core.js';
-import { blurred, isFav, loser, momentOf, ordered, pageSteps, pagesOf, pinKey, pinsShown, playsToday, scored, speedFor, stepOn, tabAt } from './scoresview.js';
+import { ballSide, blurred, isFav, loser, momentOf, onePerGame, pageSteps, pagesOf, pinKey, pinsShown, playsToday, scored, speedFor, sportOf, stepOn, tabAt } from './scoresview.js';
+import { KIND, ballArt, ballSvg, easeOut } from './scoreballs.js';
+import { makeCard } from './scorecard.js';
 
 const EVERY = 20e3, LIVE_EVERY = 10e3, IDLE_EVERY = 60e3, KEEP_FOR = 5 * 60e3, WAIT = 3000, PAGE_MS = 5000, SWIPE = 40;
 const motion = matchMedia('(prefers-reduced-motion: reduce)'), reduced = () => motion.matches;
-const S = { data: null, at: 0, timer: 0, asking: false, sig: '', mode: '', raf: 0, page: null, held: null, x: 0, half: 0, marks: [], holdUntil: 0, last: 0, lg: '', every: 0, pinSig: '', pinKeys: '', pinTurn: 0, pinHold: null, pinWas: new Map(), tdAt: new Map() };
+const S = { data: null, at: 0, timer: 0, asking: false, sig: '', mode: '', raf: 0, page: null, held: null, x: 0, half: 0, marks: [], holdUntil: 0, last: 0, lg: '', every: 0, pinKeys: '', pinTurn: 0, pinHold: null, pinWas: new Map(), tds: new Map(), cards: new Map(), plays: new Map() };
 
 /** Offered on this server and turned on by this person: the button shows. */
 const offered = () => !!session.scoresOk && !!session.scores;
@@ -37,7 +40,7 @@ const setting = () => (S.data && S.data.settings) || {};
 const favToday = () => ((S.data && S.data.fav) || []).some(g => g.state === 'in' || (g.start && new Date(g.start).toDateString() === new Date().toDateString()));
 const favLive = () => ((S.data && S.data.fav) || []).some(g => g.state === 'in');
 // The pinned teams shown: only those playing today (a card for a team with no game today says nothing worth its room).
-const pinsToday = () => ((S.data && S.data.on && S.data.pins) || []).filter(p => playsToday(p.game));
+const pinsToday = () => onePerGame(((S.data && S.data.on && S.data.pins) || []).filter(p => playsToday(p.game)));
 const pinsOnly = () => !!setting().pinsOnly && pinsToday().length > 0; // (none playing today: every game, as before)
 /** Where the strip shows now: 'player', 'page' (the foot of the page, On pages too) or '' (nowhere). */
 function place() {
@@ -104,7 +107,7 @@ function show(where) {
   pl.classList.toggle('sc-on', where === 'player');
   if (changed) {
     strip.hidden = !on;
-    S.sig = ''; S.pinSig = '';
+    S.sig = ''; S.pinKeys = '';
     if (!on || only) stop();
     dispatchEvent(new Event('resize')); // (a multi-view lays its tiles' controls over the picture again: multiview.js place)
   }
@@ -117,62 +120,41 @@ function show(where) {
 }
 
 // ---- Pinned teams ----------------------------------------------------------------------------------------------------
-const numOf = (v) => { const n = Number(v); return Number.isFinite(n) ? n : null; };
-function pinHtml(p, st, one, only) {
-  const g = p.game, me = g && g.teams.find(t => t.id === p.id), op = g && g.teams.find(t => t.id !== p.id);
-  const c = /^[0-9a-f]{6}$/.test(p.color || '') ? `#${p.color}` : '#5a5a62';
-  const ball = (t) => (g && g.poss && t && g.poss === t.id ? '<span class="sc-ball" aria-label="Has the ball"></span>' : '');
-  const score = (t) => (g && g.state !== 'pre' && t ? `<span class="sc-s">${esc(t.score)}</span>` : '');
-  let say = '', live = false;
-  if (g && g.state === 'in') { say = g.detail; live = true; }
-  else if (g && g.state === 'pre') say = said(g);
-  else if (g && g.state === 'post') { const a = numOf(me && me.score), b = numOf(op && op.score); say = a != null && b != null && a !== b ? `${a > b ? 'Won' : 'Lost'} · ${g.detail}` : g.detail; }
-  // (Each team named the same way: its short name with the strip to itself, else as every game in the strip is, by its letters.)
-  const down = live && (only || one) ? [g.down, only && !blurred(g, st.spoilers) ? g.last : ''].filter(Boolean).join(' · ') : '';
-  const nameOf = (t, pinned) => (only ? (pinned ? p.nick : t && t.nick) || (t || p).abbr : (t || p).abbr);
-  return `<div class="sc-pin${g && blurred(g, st.spoilers) ? ' hide' : ''}" data-pin="${esc(`${p.league}|${p.id}`)}" data-c="${c}">
-    <span class="sc-t">${logo(p.logo, 'sc-me')}${esc(nameOf(me, true))}</span>${score(me)}${ball(me)}
-    ${op ? `<span class="sc-t sc-op">${logo(op.logo)}<span>${esc(nameOf(op))}</span></span>${score(op)}${ball(op)}` : ''}
-    <span class="sc-slot"><span class="sc-st${live ? ' live' : ''}">${esc(say)}</span><span class="sc-what"></span></span>${down ? `<span class="sc-down">${esc(down)}</span>` : ''}</div>`;
-}
-// Drawn again when what they show changes; then each pinned team's moment since the last answer, if it had one. Two cards
-// at most: more pinned teams playing today take turns, the next two pushing the shown ones out every 10 s, as the league's
-// name is pushed (pinsShown); a team that scores comes in at once and stays through its moment.
-const TURN_MS = 10e3, HOLD_MS = 4500;
+// Their cards, kept while the same games show (each plays what changed itself); other teams' turn pushes the shown ones out,
+// as the league's name is pushed. A team that scores comes in at once, its card made as the game was and then told.
+const TURN_MS = 10e3, HOLD_MS = 5500;
+const perTurn = () => { const s = $('sc-strip'); return s && s.classList.contains('only') && s.clientWidth >= 68 * parseFloat(getComputedStyle(s).fontSize) ? 2 : 1; };
 function drawPins() {
   const box = $('sc-pins'), d = S.data;
   if (!box) return;
-  const all = pinsToday(), st = (d && d.settings) || {}, only = $('sc-strip').classList.contains('only');
-  const moments = [];
-  for (const p of all) { // (every pinned team's, shown or not: one not showing comes in for it)
-    const k = pinKey(p), was = S.pinWas.get(k), g = p.game;
-    S.pinWas.set(k, g ? JSON.parse(JSON.stringify(g)) : null);
-    if (!g || !was) continue;
-    const m = momentOf(p.league, was, g, p.id, { tdAt: S.tdAt.get(g.id) || 0, hide: blurred(g, st.spoilers) });
-    if (!m) continue;
-    if (m.text === 'TOUCHDOWN' || (m.text === 'SCORE' && /^(nfl|cfb)$/.test(p.league))) S.tdAt.set(g.id, Date.now());
-    moments.push({ k, m });
+  const all = pinsToday(), st = (d && d.settings) || {}, only = $('sc-strip').classList.contains('only'), big = [], before = new Map();
+  for (const p of all) { // (every pinned team's, shown or not)
+    const k = pinKey(p), was = S.pinWas.get(k);
+    S.pinWas.set(k, p.game);
+    if (!was || was === p.game) continue;
+    before.set(k, was);
+    const m = momentOf(p.league, was, p.game, { hide: blurred(p.game, st.spoilers), td: S.tds.get(p.game.id) });
+    if (m && m.s === 'td') S.tds.set(p.game.id, { t: m.t, at: Date.now() });
+    if (m && !m.soft) big.push(k);
   }
-  if (moments.length) S.pinHold = { keys: moments.map(x => x.k).slice(0, 2), until: Date.now() + HOLD_MS };
-  const held = S.pinHold && S.pinHold.until > Date.now() ? S.pinHold.keys : [];
-  const pins = pinsShown(all, S.pinTurn, held);
-  const sig = JSON.stringify([pins, st.spoilers, only, new Date().toDateString()]);
-  if (sig === S.pinSig && !moments.length) return;
-  S.pinSig = sig;
-  const keys = pins.map(pinKey).join(), moved = !!S.pinKeys && keys !== S.pinKeys && !box.hidden;
-  S.pinKeys = keys;
+  if (big.length) S.pinHold = { keys: big, until: Date.now() + HOLD_MS };
+  const pins = pinsShown(all, S.pinTurn, S.pinHold && S.pinHold.until > Date.now() ? S.pinHold.keys : [], perTurn());
+  const opts = (p) => ({ hide: blurred(p.game, st.spoilers), only, td: S.tds.get(p.game.id), logo, said });
+  const keys = pins.map(p => `${pinKey(p)}|${p.game.id}|${only}`).join(), had = S.pinKeys;
   box.hidden = !pins.length;
-  box.classList.toggle('many', pins.length > 1);
-  const pg = putPins(box, pins.map(p => pinHtml(p, st, pins.length === 1, only)).join(''), moved, only);
-  pg.querySelectorAll('[data-c]').forEach(el => el.style.setProperty('--c', el.dataset.c)); // (its colour, set here: the page takes no style written in it)
-  for (const { k, m } of moments) { const card = pg.querySelector(`[data-pin="${CSS.escape(k)}"]`); if (card) flood(card, m); }
+  if (keys === had) { for (const p of pins) { const c = S.cards.get(pinKey(p)); if (c) c.update(p, opts(p)); } return; }
+  const moved = !!had && had.endsWith(String(only)) && !!keys;
+  S.pinKeys = keys;
+  S.cards = new Map(pins.map(p => { const was = big.includes(pinKey(p)) && before.get(pinKey(p)); return [pinKey(p), makeCard(was ? { ...p, game: was } : p, opts(p))]; }));
+  putPins(box, [...S.cards.values()].map(c => c.el), moved, only);
+  for (const p of pins) if (big.includes(pinKey(p))) { const c = S.cards.get(pinKey(p)); setTimeout(() => { if (S.cards.get(pinKey(p)) === c) drawPins(); }, moved ? 420 : 60); } // (told once it is in place)
 }
 // The cards in a holder of their own; `moved` (other teams now): the new holder pushes the old one out to the left, the
 // box as wide as the wider of them meanwhile (380 ms, the league name's easing).
-function putPins(box, html, moved, only) {
+function putPins(box, cards, moved, only) {
   const old = box.querySelector('.sc-pinset'), pg = document.createElement('div');
-  pg.className = 'sc-pinset'; pg.innerHTML = html;
-  if (!moved || !old || reduced() || !box.offsetWidth) { box.replaceChildren(pg); return pg; }
+  pg.className = 'sc-pinset'; pg.append(...cards);
+  if (!moved || !old || reduced() || !box.offsetWidth) { box.replaceChildren(pg); return; }
   for (const a of old.getAnimations()) a.finish();
   const w0 = old.offsetWidth;
   box.appendChild(pg);
@@ -186,39 +168,15 @@ function putPins(box, html, moved, only) {
     for (const p of ['position', 'top', 'bottom', 'left', 'right']) pg.style[p] = '';
     box.style.width = ''; box.style.overflow = '';
   };
-  return pg;
 }
-// Their turns: every 10 s while more than two play today, unless a moment is showing.
+// Their turns: every 10 s while more play today than show, unless a moment is showing.
 setInterval(() => {
-  if (pinsToday().length <= 2 || (S.pinHold && S.pinHold.until > Date.now()) || document.hidden) return;
+  if (pinsToday().length <= perTurn() || (S.pinHold && S.pinHold.until > Date.now()) || document.hidden) return;
   const strip = $('sc-strip');
   if (!strip || strip.hidden) return;
   S.pinTurn++;
   drawPins();
 }, TURN_MS);
-// The colour flood: from the team's logo across the card, its words turning white and the moment's name in the clock's
-// place, held, and drained back the way it came. With reduced motion, the colour and the name only, at once.
-function flood(card, m) {
-  const ease = 'cubic-bezier(.3,0,.2,1)', hold = m.big ? 3000 : 2200, slow = reduced();
-  const clockEl = card.querySelector('.sc-st'), what = card.querySelector('.sc-what'), me = card.querySelector('.sc-me') || card.querySelector('.sc-t');
-  what.textContent = m.text;
-  const f = document.createElement('span'); f.className = 'sc-flood'; card.prepend(f);
-  const r = card.getBoundingClientRect(), lr = me.getBoundingClientRect();
-  f.style.left = `${lr.left - r.left + lr.width / 2}px`;
-  const far = (Math.hypot(r.width, r.height) * 2.2) / Math.max(1, f.offsetWidth);
-  const play = (el, frames, ms, delay = 0) => el.animate(frames, { duration: slow ? 1 : ms, delay: slow ? 0 : delay, easing: ease, fill: 'forwards' });
-  play(f, [{ transform: 'scale(0)' }, { transform: `scale(${far.toFixed(1)})` }], 520);
-  setTimeout(() => card.classList.add('lit'), slow ? 0 : 220);
-  play(clockEl, [{ opacity: 1 }, { opacity: 0 }], 200);
-  play(what, [{ opacity: 0, transform: 'scale(.55)' }, { opacity: 1, transform: 'scale(1)' }], 380, 80);
-  setTimeout(() => {
-    if (!card.isConnected) return;
-    play(what, [{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(.55)' }], 380);
-    play(clockEl, [{ opacity: 0 }, { opacity: 1 }], 260, 240);
-    card.classList.remove('lit');
-    play(f, [{ transform: `scale(${far.toFixed(1)})` }, { transform: 'scale(0)' }], 520).onfinish = () => f.remove();
-  }, hold);
-}
 function stop() { cancelAnimationFrame(S.raf); S.raf = 0; clearInterval(S.page && S.page.timer); S.page = null; S.held = null; }
 
 const said = (g) => {
@@ -227,13 +185,14 @@ const said = (g) => {
   return d.toDateString() === today.toDateString() ? clock(g.start) : `${d.toLocaleDateString([], { weekday: 'short' })} ${clock(g.start)}`;
 };
 const logo = (u, cls = '') => (u ? `<img${cls ? ` class="${cls}"` : ''} src="${esc(sized(u, 96, 96))}" alt="" draggable="false">` : '');
-// A football game being played also says who has the ball (a dot by that team's score) and the down, under the clock.
+// A football game being played also says the down, under the clock; it and baseball, who has the ball (a ball by that team).
 const FOOTBALL = new Set(['nfl', 'cfb', 'ufl']);
 function gameHtml(g, lg, st) {
   const lose = loser(g), pre = g.state === 'pre', field = FOOTBALL.has(lg) && g.state === 'in';
-  const team = (t, k) => `<span class="sc-t${k === lose ? ' lose' : ''}${isFav(st.teams, lg, t) ? ' fav' : ''}">${logo(t.logo)}${esc(t.abbr)}</span>${pre ? '' : `<span class="sc-s">${esc(t.score)}</span>`}${field && g.poss && g.poss === t.id ? '<span class="sc-ball" aria-label="Has the ball"></span>' : ''}`;
+  const has = ballSide(g), art = has == null ? '' : ballSvg(KIND[sportOf(lg)], 'sc-ball', sportOf(lg) === 'baseball' ? 'At bat' : 'Has the ball');
+  const team = (t, k) => `<span class="sc-t${k === lose ? ' lose' : ''}${isFav(st.teams, lg, t) ? ' fav' : ''}">${logo(t.logo)}${esc(t.abbr)}</span>${pre ? '' : `<span class="sc-s">${esc(t.score)}</span>`}${k === has ? art : ''}`;
   const down = field && g.down ? `<small class="sc-dn">${esc(g.down)}</small>` : '';
-  return `<span class="sc-g${blurred(g, st.spoilers) ? ' hide' : ''}">${g.teams.map(team).join('')}<span class="sc-st${g.state === 'in' ? ' live' : ''}${down ? ' two' : ''}"><span>${esc(said(g))}</span>${down}</span></span>`;
+  return `<span class="sc-g${blurred(g, st.spoilers) ? ' hide' : ''}" data-g="${esc(`${lg}|${g.id}`)}">${g.teams.map(team).join('')}<span class="sc-st${g.state === 'in' ? ' live' : ''}${down ? ' two' : ''}"><span>${esc(said(g))}</span>${down}</span></span>`;
 }
 const markHtml = (l) => `${logo(l.logo)}<span>${esc(l.name)}</span>`;
 function setTab(l, page = '') {
@@ -283,6 +242,21 @@ function draw() {
   const keep = S.mode === mode;
   S.mode = mode;
   if (mode === 'scroll') drawRun(leagues, st, keep); else drawPages(leagues, st, keep);
+  spinPlays(leagues);
+}
+// The small balls turn once for a new play (its words, the score, the down or the side with the ball changed).
+function spinPlays(leagues) {
+  const fresh = [];
+  for (const l of leagues) for (const g of l.games) {
+    if (ballSide(g) == null) continue;
+    const k = `${l.id}|${g.id}`, now = JSON.stringify([g.last, g.down, g.poss, g.teams.map(t => t.score)]), was = S.plays.get(k);
+    S.plays.set(k, now);
+    if (was && was !== now) fresh.push([k, KIND[sportOf(l.id)]]);
+  }
+  if (!fresh.length || reduced()) return;
+  const balls = fresh.flatMap(([k, kind]) => [...$('sc-win').querySelectorAll(`[data-g="${CSS.escape(k)}"] .sc-ball`)].map(el => [el, kind])), t0 = performance.now();
+  const go = (t) => { const p = Math.min(1, Math.max(0, (t - t0) / 1000)); for (const [el, kind] of balls) if (el.isConnected) el.innerHTML = ballArt(kind, easeOut(p)); if (p < 1) requestAnimationFrame(go); };
+  if (balls.length) requestAnimationFrame(go);
 }
 
 // Scrolling: the leagues one after another, twice, on one layer that comes round.
