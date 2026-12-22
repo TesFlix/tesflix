@@ -74,6 +74,7 @@ Game ─▶ Sunshine on the PC ─▶ your TesFlix server (home network) ─▶ 
 | You see | Try |
 |---|---|
 | "In TesFlix, open Settings → Sources → Games → Add → Gaming PC, then try again" | Open the Add a PC page (step 1) and try again on the PC. |
+| "Not linked" | The PC was removed from TesFlix. Open the Add a PC page (step 1), then choose **Link again**. Your hidden games and **Stream from** are kept. |
 | "Your TesFlix server couldn't reach this PC" | Put the server and PC on the same network. Check the *TesFlix: Sunshine* firewall rule exists and nothing else blocks TCP 47984 and 47989. |
 | "Sunshine didn't accept that username and password" | Use the login from Sunshine's web page (`https://localhost:47990`). Reset it there, or reinstall Sunshine. |
 | The vehicle shows the PC as **Off** | The PC must be on and awake, with Sunshine running (Services → *SunshineService*). |

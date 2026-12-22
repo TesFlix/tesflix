@@ -197,7 +197,7 @@ func (a *app) saveMonitor(id string) {
 		time.Sleep(1400 * time.Millisecond) // (the green check)
 		a.set(func(v *View) {
 			if v.Pick == &done {
-				v.Screen, v.Pick = "linked", nil
+				v.Screen, v.Pick = a.home(), nil
 			}
 		})
 	}()
@@ -218,7 +218,7 @@ func (a *app) closeMonitors() {
 		if v.Pick != nil && (v.Pick.Phase == "saving" || v.Pick.Phase == "saved") {
 			return
 		}
-		v.Screen, v.Pick = "linked", nil
+		v.Screen, v.Pick = a.home(), nil
 	})
 }
 

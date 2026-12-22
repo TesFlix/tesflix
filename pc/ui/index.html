@@ -242,6 +242,10 @@ function render(v) {
       ${v.from.show ? `<button class="from${v.from.missing ? ' bad' : ''}" id="from">${MON}<span class="t"><small>${v.from.missing ? 'Not connected' : 'Stream from'}</small><b>${esc(v.from.name || (v.from.before ? 'Default' : 'Default (main monitor)'))}</b></span>${GO}</button>` : ''}
       <div class="grow"></div>
       <div class="row"><button class="btn alt" id="choose">Choose games</button><button class="btn alt" id="refresh"${v.busy ? ' disabled' : ''}>${v.busy ? 'Refreshing…' : 'Refresh'}</button><span class="grow"></span><button class="btn" id="done">Done</button></div>`;
+  } else if (v.screen === 'removed') {
+    h = `${dots({ steps: ['done', 'done', 'done', 'todo'].map(state => ({ state })) })}<div class="head"><h1>Not linked</h1><p>This PC was removed from TesFlix. To add it back, open Games → Add → Gaming PC there.</p><p class="muted">${esc(v.server)}</p></div>
+      <div class="grow"></div>
+      <div class="row"><button class="btn" id="again"${v.busy ? ' disabled' : ''}>Link again</button><span class="grow"></span><button class="btn alt" id="done">Done</button></div>`;
   } else if (v.screen === 'error') {
     h = `${dots(v)}<div class="head"><h1>That didn’t work</h1><p>${esc(v.error)}</p></div><div class="grow"></div>
       <div class="row"><button class="btn" id="retry">Try again</button><button class="btn alt" id="done">Close</button></div>`;
@@ -327,6 +331,7 @@ function wire(v) {
   on('retry', () => tcRetry());
   on('new', () => tcNewCode());
   on('refresh', () => tcRefresh());
+  on('again', () => tcLinkAgain());
   on('choose', () => tcChoose());
   on('from', () => tcMonitors());
   on('code', async () => {

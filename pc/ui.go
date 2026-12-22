@@ -32,7 +32,7 @@ type Item struct {
 }
 
 type View struct {
-	Screen  string   `json:"screen"`         // server | setup | login | code | linked | error | choose | monitors
+	Screen  string   `json:"screen"`         // server | setup | login | code | linked | removed | error | choose | monitors
 	Art     []string `json:"art"`            // cover art of your games, for the wall behind the page
 	Shown   int      `json:"shown"`          // games shown in the car
 	Total   int      `json:"total"`          // games found
@@ -54,6 +54,7 @@ type app struct {
 	st    State
 	games []Game         // last scan, hidden ones flagged
 	login chan [2]string // Sunshine username/password typed in the window
+	gone  bool           // the server says this PC was removed (removed.go)
 	sun   sync.Mutex     // held while Sunshine is being changed: a monitor is never chosen (a restart) in the middle of a games sync
 }
 
@@ -218,15 +219,22 @@ func runWindow() {
 	})
 	_ = w.Bind("tcNewCode", func() { go a.newCode() })
 	_ = w.Bind("tcCopy", func(s string) bool { return copyText(s) == nil })
-	_ = w.Bind("tcRefresh", func() { go a.refresh() })
+	_ = w.Bind("tcRefresh", func() {
+		go func() {
+			if a.look() {
+				a.refresh()
+			}
+		}()
+	})
+	_ = w.Bind("tcLinkAgain", func() { go a.linkAgain() })
 	_ = w.Bind("tcChoose", func() { a.openChooser() })
 	_ = w.Bind("tcSaveChoice", func(hidden []string) {
 		a.st.Hidden = hidden
 		_ = saveState(a.st)
-		a.set(func(v *View) { v.Screen, v.List = "linked", nil })
+		a.set(func(v *View) { v.Screen, v.List = a.home(), nil })
 		go a.refresh()
 	})
-	_ = w.Bind("tcCancelChoice", func() { a.set(func(v *View) { v.Screen, v.List = "linked", nil }) })
+	_ = w.Bind("tcCancelChoice", func() { a.set(func(v *View) { v.Screen, v.List = a.home(), nil }) })
 	_ = w.Bind("tcMonitors", func() { a.openMonitors() })
 	_ = w.Bind("tcSaveMonitor", func(id string) { a.saveMonitor(id) })
 	_ = w.Bind("tcCancelMonitors", func() { a.closeMonitors() })
@@ -367,6 +375,7 @@ func (a *app) waitForCar() {
 			a.st.Linked = true
 			_ = saveState(a.st)
 			a.set(func(v *View) { v.Screen = "linked" })
+			go a.watch()
 			a.lookAtMonitors(sunClient{user: a.st.SunUser, pass: a.st.SunPass})
 			return
 		}
@@ -380,16 +389,16 @@ func (a *app) waitForCar() {
 func (a *app) resume() {
 	st, err := status(a.st)
 	if errors.Is(err, errForgotten) {
-		if a.stillForgotten() {
-			a.forget()
-			return
-		}
-		st, err = status(a.st)
+		a.removed(a.st.PCID, true)
+		a.watch()
+		return
 	}
 	if err == nil {
 		a.known()
 	}
-	if err == nil && !st.Linked {
+	if err != nil || st.Linked {
+		go a.watch()
+	} else {
 		a.set(func(v *View) { v.Screen, v.Code, v.Expires = "code", st.Code, st.Expires })
 		if st.Code == "" {
 			a.newCode()
@@ -479,12 +488,20 @@ func (a *app) known() {
 
 // The server forgot this PC (removed in the car): register again from scratch.
 func (a *app) forget() {
+	if a.drop() {
+		go a.setup()
+	}
+}
+
+// drop gives up this PC's id, and nothing else it keeps. False: it was given up already (another check got there first).
+func (a *app) drop() bool {
 	a.mu.Lock()
-	if a.st.PCID == "" { // (forgotten already: another check got there first)
+	if a.st.PCID == "" {
 		a.mu.Unlock()
-		return
+		return false
 	}
 	a.st.PCID, a.st.Secret, a.st.Paired, a.st.Linked, a.st.Gone = "", "", false, false, 0
+	a.gone = false
 	st := a.st
 	a.mu.Unlock()
 	_ = saveState(st)
@@ -494,7 +511,7 @@ func (a *app) forget() {
 			v.Steps[i].State = "todo"
 		}
 	})
-	go a.setup()
+	return true
 }
 
 // The chooser: every game, tap to show or hide it in the car.
