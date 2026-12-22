@@ -62,6 +62,16 @@ const sock = (withCookie) => new Promise((res) => {
 });
 ok((await req('POST', '/api/login', { code: 'DEV' })).status === 200, 'the vehicle signs in');
 
+// ---- A touch's time ----------------------------------------------------------------------------------------------------
+{
+  const t = devbrowse.touchTimes(), skew = 5e8, way = [30, 80, 35, 140, 60, 30, 31]; // (a screen whose clock is far off, 16 ms between touches)
+  const got = way.map((w, i) => t(1e12 + i * 16 - skew, 1e12 + i * 16 + w));
+  ok(got.slice(1).every((x, i) => Math.abs(x - got[i] - 16) < 0.5), `touches that arrive unevenly keep their own times (${got.slice(1).map((x, i) => Math.round(x - got[i])).join(',')} ms apart)`);
+  ok(got.every((x, i) => x <= 1e12 + i * 16 + way[i]), '…never ahead of now');
+  const b = t(2e12, 1e12 + 5000), c = t(2e12 + 16, 1e12 + 5020);
+  ok(b === 1e12 + 5000 && c - b >= 15 && c - b < 17, '…another screen’s clock is taken up at once');
+  ok(t(undefined, 1e12 + 6000) === 1e12 + 6000 && t(1, 1e12 + 5900) === 1e12 + 6000, '…none given: now; and never before the last');
+}
 // ---- Off ------------------------------------------------------------------------------------------------------------
 {
   const got = [];

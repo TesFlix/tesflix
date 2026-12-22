@@ -309,9 +309,11 @@ function at(t) {
   return [Math.round((t.clientX - r.left) * view.w / r.width), Math.round((t.clientY - r.top) * view.h / r.height)];
 }
 const pts = () => [...fingers].map(([id, [x, y]]) => [id, x, y]);
-function touch(type, changed, first) {
+// Each carries the time it happened here (`at`): the messages arrive unevenly, and the page there works out a flick's speed
+// from the times (lib/devbrowse.js touchTimes).
+function touch(type, e, first) {
   if (!view.w) return;
-  const m = { t: 'touch', type, pts: pts() };
+  const m = { t: 'touch', type, pts: pts(), at: Math.round((performance.timeOrigin + e.timeStamp) * 10) / 10 };
   // A fresh touch is timed, unless the last square may still be showing or one is being timed. Only for testing (?debug=1):
   // the square is drawn on the page itself, in its corner, where anyone sees it (2026-12-21).
   if (timing && first && !tap && performance.now() - lastMark > 500) { m.mark = 1; tap = { t0: performance.now() }; }
@@ -321,17 +323,17 @@ canvas.addEventListener('touchstart', (e) => {
   e.preventDefault(); unlockAudio(); typeAgain();
   const first = fingers.size === 0;
   for (const t of e.changedTouches) fingers.set(t.identifier % 1000, at(t));
-  touch('start', e.changedTouches, first);
+  touch('start', e, first);
 }, { passive: false });
-canvas.addEventListener('touchmove', (e) => { e.preventDefault(); for (const t of e.changedTouches) fingers.set(t.identifier % 1000, at(t)); touch('move'); }, { passive: false });
-const lift = (type) => (e) => { e.preventDefault(); for (const t of e.changedTouches) fingers.delete(t.identifier % 1000); touch(type); };
+canvas.addEventListener('touchmove', (e) => { e.preventDefault(); for (const t of e.changedTouches) fingers.set(t.identifier % 1000, at(t)); touch('move', e); }, { passive: false });
+const lift = (type) => (e) => { e.preventDefault(); for (const t of e.changedTouches) fingers.delete(t.identifier % 1000); touch(type, e); };
 canvas.addEventListener('touchend', lift('end'), { passive: false });
 canvas.addEventListener('touchcancel', lift('cancel'), { passive: false });
 // A mouse (a computer, for trying it out) steers as one finger.
 let mouseDown = false;
-canvas.addEventListener('mousedown', (e) => { e.preventDefault(); unlockAudio(); typeAgain(); mouseDown = true; fingers.set(0, at(e)); touch('start', null, true); });
-window.addEventListener('mousemove', (e) => { if (!mouseDown) return; fingers.set(0, at(e)); touch('move'); });
-window.addEventListener('mouseup', () => { if (!mouseDown) return; mouseDown = false; fingers.delete(0); touch('end'); });
+canvas.addEventListener('mousedown', (e) => { e.preventDefault(); unlockAudio(); typeAgain(); mouseDown = true; fingers.set(0, at(e)); touch('start', e, true); });
+window.addEventListener('mousemove', (e) => { if (!mouseDown) return; fingers.set(0, at(e)); touch('move', e); });
+window.addEventListener('mouseup', (e) => { if (!mouseDown) return; mouseDown = false; fingers.delete(0); touch('end', e); });
 // A mouse's wheel (or a trackpad's two fingers): the page scrolled where the pointer is, gathered to one message a frame.
 let wheel = null;
 canvas.addEventListener('wheel', (e) => {
