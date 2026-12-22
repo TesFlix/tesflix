@@ -2624,7 +2624,7 @@ const server = app.listen(settings.port, () => {
   try { console.log(ps.networkLine()); } catch { /* a line for the log, no more */ }
   try { selfcheck.run(); } catch (err) { console.warn(`Start-up check: ${err.message}`); }
   setTimeout(() => { try { selfcheck.run({ late: true }); } catch {} }, 4 * 60e3).unref(); // (Spotify's pages then open without waiting for the control player)
-  console.log(`TesFlix ${VERSION} (${BUILD}) listening on :${settings.port} (encoder ${settings.encoder}, max ${settings.maxHeight ? `${settings.maxHeight}p` : 'no height cap'} / ${settings.maxKbps ? `${settings.maxKbps} kb/s` : 'no rate cap'} kb/s)`);
+  console.log(`TesFlix ${VERSION} (${BUILD}) listening on :${settings.port} (encoder ${settings.encoder}, max ${settings.maxHeight ? `${settings.maxHeight}p` : 'no height cap'} / ${settings.maxKbps ? `${settings.maxKbps} kb/s` : 'no rate cap'})`);
   { const gone = identity.retireSaved(config.get().sessions || []); for (const id of gone) { const s = auth.byId(id); if (s) { auth.revoke(id); freeCars(s); } } if (gone.length) console.log(`The list of people allowed in Settings is retired: ${gone.length} screen${gone.length === 1 ? '' : 's'} signed out. They sign in again as friends.`); }
   const allowed = identity.allowedList();
   if (allowed.env.length) console.log(`Sign-in allowed for: ${allowed.env.join(', ')}`);
