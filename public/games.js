@@ -4,7 +4,8 @@ import { gfnSocket } from './gfn-stream.js';
 import { askWhere } from './follow.js';
 import { $, autoGameLevel, enc, esc, GAME_STEPS } from './util.js';
 import { nameCard, endCard, onQuiet, quietNow, setQuiet, soundBtn } from './gamesound.js';
-import { goTo, routeNow } from './util.js';
+import { goTo, isTesla, routeNow } from './util.js';
+import { gameCount, gameWall } from './wall.js';
 import { touchController } from './touchpad.js';
 import { hevcSupported, playGame } from './game.js';
 import { pcInput } from './pcinput.js';
@@ -809,6 +810,8 @@ export const glAccount = ({ tile, title, who = '', left, right, open = true, out
     ${note ? `<p class="gl-as muted">${esc(note)}</p>` : ''}
   </div>`;
 
+const OK_SVG = '<svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+const COPY_SVG = '<svg class="cp" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5.5 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v.5"/></g><path class="y" d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 export function showPcAdd() {
   chrome(true, 'games');
   setupPage(`<div class="gl">
@@ -816,7 +819,7 @@ export function showPcAdd() {
       <div class="gl-steps">
         <section class="gl-step"><h2><span class="gl-n">1</span>Get TesFlix for PC</h2>
           <p class="gl-how">On the PC, open this address:</p>
-          <div class="gl-addr">${esc(location.host)}/pc</div>
+          ${isTesla ? `<div class="gl-addr">${esc(location.host)}/pc</div>` : `<button type="button" class="gl-addr" id="pc-addr" aria-label="Copy ${esc(location.host)}/pc"><span>${esc(location.host)}/pc</span>${COPY_SVG}</button>`}
           <p class="gl-how">Then run <b>TesFlix for PC</b>. It shows a code.</p>
         </section>
         <form class="gl-step" id="pc-form" autocomplete="off">
@@ -828,10 +831,25 @@ export function showPcAdd() {
         </form>
       </div>
     </div>`, { close: '#/games' });
+  // Behind the card, drawings; once the PC is linked, its games turn up in their places, the ones around the card first.
+  const setup = document.querySelector('.setup');
+  setup.classList.add('has-games');
+  setup.insertAdjacentHTML('afterbegin', '<div class="gw-box" aria-hidden="true"><div class="g-wall"></div></div>');
+  const show = gameWall(setup.querySelector('.g-wall'), (x, y) => (x < 0.06 || x > 0.94 || y < 0.12 || y > 0.88 ? -1 : 0) - Math.abs(Math.max(Math.abs(x - 0.5), Math.abs(y - 0.5)) - 0.36));
   // A new PC can only register while this page is open (and for 10 minutes after).
   const keepOpen = () => { if (!$('pc-form')) return clearInterval(openTimer); api('/api/games/pc/window', { body: {} }).catch(() => {}); };
   const openTimer = setInterval(keepOpen, 4 * 60e3);
   keepOpen();
+  // The address, copied on a press (in the vehicle it is only read: it is for the PC).
+  let copied = 0;
+  if ($('pc-addr')) $('pc-addr').onclick = async (e) => {
+    const b = e.currentTarget;
+    try { await navigator.clipboard.writeText(`${location.origin}/pc`); } catch { return toast('Couldn’t copy. Type the address on the PC.'); }
+    b.classList.add('ok');
+    toast('Copied');
+    clearTimeout(copied);
+    copied = setTimeout(() => b.classList.remove('ok'), 1600);
+  };
   const input = $('pc-code');
   input.oninput = () => {
     const raw = input.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
@@ -844,8 +862,10 @@ export function showPcAdd() {
     $('pc-link').disabled = true;
     try {
       const { pc } = await api('/api/games/link', { body: { code: input.value } });
-      toast(`${pc.name} added`);
-      goTo('#/games');
+      if (!$('pc-form')) return; // (left the page meanwhile)
+      document.querySelector('.setup-card .gl').outerHTML = `<div class="gl gl-linked" role="status"><span class="gl-ok">${OK_SVG}</span><h1>${esc(pc.name)}</h1><p>${gameCount(pc)} in your vehicle</p><a class="btn" id="pc-go" href="#/games">See your games</a></div>`;
+      $('pc-go').focus({ preventScroll: true });
+      show(pc.games.map(x => x.art));
     } catch (err) {
       $('pc-err').textContent = err.message;
       $('pc-link').disabled = false;

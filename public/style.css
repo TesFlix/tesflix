@@ -1705,6 +1705,29 @@ body.flat .search-drop { backdrop-filter: none; -webkit-backdrop-filter: none; b
 .gl div.gl-dev { cursor: default; }
 .gl-tag.off { background: rgba(255,159,10,.2); color: #FFD08A; }
 .gl-addr { min-height: 92px; display: grid; place-items: center; padding: 8px 18px; border-radius: 22px; background: rgba(255,255,255,.06); border: 1px dashed rgba(255,255,255,.28); font-size: 26px; font-weight: 700; overflow-wrap: anywhere; text-align: center; }
+button.gl-addr { width: 100%; display: flex; align-items: center; justify-content: center; gap: 14px; color: var(--fg); font-family: inherit; cursor: pointer; transition: transform .18s cubic-bezier(.2,.8,.2,1), background-color .2s; }
+button.gl-addr:hover { background: rgba(255,255,255,.10); }
+button.gl-addr:active { transform: scale(.98); }
+.gl-addr span { min-width: 0; }
+.gl-addr .cp { flex: 0 0 24px; opacity: .7; }
+.gl-addr .y, .gl-addr.ok .cp g { display: none; }
+.gl-addr.ok .cp { opacity: 1; color: #30D158; }
+.gl-addr.ok .y { display: inline; stroke-width: 3; }
+/* …with the wall of games behind it (wall.js), and what the card says once the PC is linked */
+.gw-box { position: fixed; inset: 0; overflow: hidden; pointer-events: none; background: #0B0B0D; }
+.gw-box::after { content: ""; position: absolute; inset: 0; background: radial-gradient(70% 80% at 50% 50%, rgba(5,5,6,.72), rgba(5,5,6,.46)), linear-gradient(rgba(5,5,6,.6), transparent 22%, transparent 74%, rgba(5,5,6,.66)); }
+.setup.has-games .ob-glow { display: none; }
+body.flat .gw-box { display: none; }
+body.flat .setup.has-games .ob-glow { display: block; }
+.gl-linked { align-items: center; text-align: center; gap: 8px; padding: 14px 0 10px; }
+.gl-linked h1 { margin: 12px 0 0; overflow-wrap: anywhere; }
+.gl-linked p { margin: 0; font-size: 19px; color: #D1D1D6; }
+.gl-linked .btn { margin-top: 20px; }
+.gl-ok { width: 72px; height: 72px; border-radius: 50%; background: #30D158; color: #04260F; display: grid; place-items: center; animation: gl-ok .35s cubic-bezier(.2,.8,.2,1) both; }
+.gl-ok path { stroke-dasharray: 24; animation: gl-draw .35s .12s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes gl-ok { from { opacity: 0; transform: scale(.7); } to { opacity: 1; transform: none; } }
+@keyframes gl-draw { from { stroke-dashoffset: 24; } to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) { .gl-ok, .gl-ok path { animation: none; } }
 .gl-meter { display: flex; flex-direction: column; gap: 10px; padding: 18px 20px; border-radius: 18px; background: rgba(255,255,255,.08); }
 .gl-meter b { font-size: 30px; font-weight: 700; }
 .gl-meter .muted { font-size: 15px; }
