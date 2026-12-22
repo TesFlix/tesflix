@@ -1504,6 +1504,17 @@ lines
     await ctx.window.fetch('https://x.com/i/api/graphql/AbC123/UserTweets', { body: '{}' });
     await new Promise(r => setTimeout(r, 0));
     const sx = ((ctx.__tfX.runs['p:/launches'] || {}).posts || [])[0];
+    // The "Live on X" box beside the page: broadcasts on now; ended and locked ones, and a Space, left out; on Home alone.
+    const lv = (id, more = {}) => ({ live_content: { livevideo: { id, state: 'RUNNING', is_locked: false, status: `Show ${id}`, user_display_name: 'Host', image_url: 'https://prod-fastly-a.video.pscp.tv/Transcoding/v1/live_thumbnail/x.jpg?a=b', ...more } } });
+    queue.push({ threads: [lv('AAAAAA1'), lv('BBBBBB2', { state: 'ENDED' }), lv('CCCCCC3', { is_locked: true }), { live_content: { audiospace: { broadcast_id: 'DDDDDD4' } } }, lv('1LyxBqKnmZXJN')] });
+    ctx.location.pathname = '/home';
+    await ctx.window.fetch('https://x.com/i/api/fleets/v1/fleetline?only_spaces=true');
+    await new Promise(r => setTimeout(r, 0));
+    const lb = ctx.__tfX.live, readAs = async (p) => { ctx.location.pathname = p; ctx.scrollTo = () => {}; ctx.document.documentElement = { scrollHeight: 1 }; ctx.document.querySelectorAll = () => []; const st = ctx.setTimeout; ctx.setTimeout = (f) => st(f, 0); const r = xh.homeOf(await vm.runInContext(xh.READ_JS, ctx)); ctx.setTimeout = st; return ((r.rows.find(x => x.title === 'Live') || {}).items || []).map(x => x.id); };
+    const homeLive = await readAs('/home'), launchLive = await readAs('/launches');
+    check(lb.map(x => x.href).join() === '/i/broadcasts/AAAAAA1,/i/broadcasts/1LyxBqKnmZXJN' && lb[0].name === 'Host' && lb[0].text === 'Show AAAAAA1' && homeLive.join() === lb.map(x => x.href).join() && launchLive.join() === '/i/broadcasts/1LyxBqKnmZXJN',
+      `x: the "Live on X" box’s broadcasts join Home’s Live row, each once; ended, locked and sound-only ones left out; a topic’s page keeps its own (${homeLive}; ${launchLive})`);
+    check(xh.pic(lb[0].art) === lb[0].art && xh.pic('https://prod-x.video.pscp.tv.evil.example/a.jpg') === '' && xh.pic('http://prod-fastly-a.video.pscp.tv/a.jpg') === '', 'x: a live broadcast’s own picture is shown, and only from X’s servers');
     queue.push(answer([entry('tweet-9', vid('999999', 'codes', 'Codes', 'a &gt; b &amp; c &lt; d', 1280, 720, 9000))]));
     ctx.location.pathname = '/codes';
     await ctx.window.fetch('https://x.com/i/api/graphql/AbC123/UserMedia', { body: '{}' });

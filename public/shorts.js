@@ -49,8 +49,19 @@ export function stepShorts(d) {
 }
 function open(replace) {
   const v = run.list[run.at];
-  if (run.sk === 'youtube') { markShort(v.id); ahead(); }
+  if (run.sk === 'youtube') { markShort(v.id); ahead(); } else aheadX();
   goTo(`#/play/${run.sk}/${enc(v.id)}`, replace);
+}
+// X's next two: the start of each fetched by the server, once this one has had a moment to start itself.
+let aheadT = null;
+function aheadX() {
+  clearTimeout(aheadT);
+  const r = run, at = run.at;
+  aheadT = setTimeout(() => {
+    if (run !== r || r.at !== at) return;
+    const ids = [1, 2].map(shortAt).filter(Boolean).map(v => v.id);
+    if (ids.length) api('/api/xfile/warm', { body: { ids } }).catch(() => {});
+  }, 1500);
 }
 // The next two looked up on the server now, so each starts at once; and more of the feed asked for while three are left.
 function ahead() {

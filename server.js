@@ -2009,6 +2009,8 @@ app.get('/api/src/:sk/item/:id', wrap(async (req, res) => res.json(await sources
     play: req.query.q !== undefined, at: Math.max(0, Number(req.query.at) || 0), maxKbps: limits(req).maxKbps, hevc: hevcOf(req.query.hevc), v: req.query.v })))); // (q: asked by the player, which needs what will play; at: what was on then, for a live channel with a guide)
 // Look up YouTube videos ahead of a tap (the top of a feed, a card being touched).
 app.post('/api/yt/warm', (req, res) => { const b = req.body || {}; youtube.warm((Array.isArray(b.ids) ? b.ids : []).slice(0, 4).map(String), LEVEL_OK(b.q)); res.status(204).end(); });
+// X's next videos in a run: the start of each fetched ahead (lib/rangeproxy.js ahead).
+app.post('/api/xfile/warm', (req, res) => { const b = req.body || {}; sources.warmX((Array.isArray(b.ids) ? b.ids : []).slice(0, 2).map(String)); res.status(204).end(); });
 app.get('/api/src/:sk/music/:key', wrap(async (req, res) => res.json(await sources.musicHome(sk(req), req.params.key))));
 app.get('/api/src/:sk/music/:key/:what', wrap(async (req, res) => res.json(await sources.musicList(sk(req), req.params.key, req.params.what, Math.max(0, Number(req.query.start) || 0), String(req.query.sort || 'title')))));
 app.get('/api/src/:sk/mpl/:id', wrap(async (req, res) => youtubeOwn(req) ? res.status(403).json(OWN_LIST) : res.json(await sources.playlistItems(sk(req), req.params.id))));
