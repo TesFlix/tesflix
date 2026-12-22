@@ -2387,6 +2387,9 @@ lines
     const hid = sv.momentOf('nhl', at('in', 1, 1), at('in', 2, 1), { hide: true });
     check(hid.text === 'SCORE' && hid.s === 'plain' && hid.quiet && m('nfl', at('in', 7, 7, '', { pid: '1' }), at('in', 7, 7, '', missed), { hide: true }) === '-' && m('nba', at('in', 88, 90), at('in', 91, 90), { hide: true }) === '-',
       'scores: with spoilers kept out of sight every score looks the same and says not whose; a miss and a basket nothing');
+    const hf = (d, a = 7) => ({ ...at('in', a, 7), detail: d });
+    check(m('nfl', hf('0:04 - 2nd'), hf('Halftime')) === 'HALFTIME@0' && m('nba', hf('0:04 - 2nd'), hf('Halftime', 9), { hide: true }) === 'HALFTIME@0' && m('epl', hf("45'+2'"), hf('HT')) === 'HALFTIME@0' && m('nfl', hf('Halftime'), hf('Halftime')) === '-' && m('nhl', hf('0:01 - 1st'), hf('Halftime')) === '-'
+      && m('nfl', hf('0:04 - 2nd'), hf('Halftime', 14)) === 'TOUCHDOWN@0!', 'scores: halftime once, as it begins, with spoilers hidden too; a score at the gun is shown instead');
     // The ball: who has it, and its going over.
     const ball = (poss, play = '') => ({ ...at('in', 7, 7, '', { play }), poss });
     check(sv.ballSide(ball('9')) === 1 && sv.ballSide(ball('')) === null && JSON.stringify(sv.turnOf('nfl', ball('3'), ball('9', 'Punt'))) === '{"from":0,"to":1,"kick":true,"word":""}' && sv.turnOf('nfl', ball('3'), ball('9', 'Pass Interception Return')).word === 'INTERCEPTION'
@@ -2424,6 +2427,9 @@ lines
     const art = await import('../public/scoreballs.js'), odd2 = /NaN|undefined|Infinity/;
     check(sc.LEAGUES.every(l => art.ballSvg(art.KIND[sv.sportOf(l.id)]).startsWith('<svg')) && Object.keys(art.KIND).every(k => [0, .13, .5, .87].every(t => !odd2.test(art.ballArt(k, t)))) && Object.values(art.SCENES).every(q => [0, .3, .62, 1].every(t => !odd2.test(q.draw(t, 'soccer')))),
       'scores: every league has its ball, and every ball and scene draws at any moment');
+    const fw = (s, t) => art.fireworks(s, t, ['#111111', '#222222', '#ffffff']);
+    check(['half', 'win'].every(s => [0, 300, 700, 1500, 2600].every(t => !odd2.test(fw(s, t))) && /<path/.test(fw(s, 900)) && fw(s, 5000) === '') && art.waveAt(0, 3).land === 0 && art.waveAt(3300, 8).land === 1 && art.waveAt(3300, 8).up === 0 && art.waveAt(810, 0).up > .99,
+      'scores: the fireworks burst and burn out; a celebrated word lands, waves and stands still at the end');
   }
   check(b.id === 'nfl' && b.name === 'NFL' && b.logo === 'https://a.espncdn.com/i/teamlogos/leagues/500-dark/nfl.png', 'scores: a league is our own id and name, with the logo drawn for dark backgrounds');
   check(b.games.map(g => `${g.id}:${g.state}`).join() === '401:post,402:in,403:pre,406:post', `scores: final, in-progress and upcoming games kept; the same game twice, an unknown state, one team and nonsense left out (${b.games.map(g => g.id).join()})`);

@@ -95,10 +95,16 @@ export const ballSide = (g) => { const i = g && g.state === 'in' && g.poss ? g.t
 
 /** What just happened in a game, from two answers about it, or null: {t: the side (0 away, 1 home), s: the scene that acts it
  *  out (public/scoreballs.js SCENES), text: its word, big, quiet: the side isn't lit}, or {t, soft: true} for a basket or a
- *  point too usual for a scene. The bigger of two at once. `td`: this game's last touchdown {t, at} (two points soon after one by
+ *  point too usual for a scene; halftime is one too ('half'). The bigger of two at once. `td`: this game's last touchdown {t, at} (two points soon after one by
  *  the same side are a conversion, not a safety); `hide`: spoilers kept out of sight, so every score is the same ("SCORE",
  *  no side lit), and what isn't a score says nothing. The score decides, not the play: the two can be an answer apart. */
-export function momentOf(league, before, after, { td = null, now = Date.now(), hide = false } = {}) {
+export function momentOf(league, before, after, o = {}) {
+  const m = scoredOf(league, before, after, o), half = (g) => /^half.?time$|^HT$/i.test(g.detail || '');
+  // Halftime, as it begins, in the sports that have one: it says nothing of the score, so it shows with spoilers hidden too.
+  const begins = !!before && !!after && before.id === after.id && before.state === 'in' && after.state === 'in' && /^(football|basketball|soccer)$/.test(sportOf(league)) && half(after) && !half(before);
+  return begins && (!m || m.soft) ? { t: 0, s: 'half', text: 'HALFTIME', big: false, quiet: true } : m;
+}
+function scoredOf(league, before, after, { td = null, now = Date.now(), hide = false }) {
   if (!before || !after || before.id !== after.id || before.state !== 'in') return null;
   const was = scoresOf(before), is = scoresOf(after), sport = sportOf(league), x = after.x || {}, wx = before.x || {};
   if ([...was, ...is].some(v => v == null) || is.length !== 2) return null;

@@ -122,7 +122,7 @@ function show(where) {
 // ---- Pinned teams ----------------------------------------------------------------------------------------------------
 // Their cards, kept while the same games show (each plays what changed itself); other teams' turn pushes the shown ones out,
 // as the league's name is pushed. A team that scores comes in at once, its card made as the game was and then told.
-const TURN_MS = 10e3, HOLD_MS = 5500;
+const TURN_MS = 10e3, HOLD_MS = 5800;
 const perTurn = () => { const s = $('sc-strip'); return s && s.classList.contains('only') && s.clientWidth >= 68 * parseFloat(getComputedStyle(s).fontSize) ? 2 : 1; };
 function drawPins() {
   const box = $('sc-pins'), d = S.data;
@@ -135,11 +135,11 @@ function drawPins() {
     before.set(k, was);
     const m = momentOf(p.league, was, p.game, { hide: blurred(p.game, st.spoilers), td: S.tds.get(p.game.id) });
     if (m && m.s === 'td') S.tds.set(p.game.id, { t: m.t, at: Date.now() });
-    if (m && !m.soft) big.push(k);
+    if (m && !m.soft && (m.s !== 'half' || S.cards.has(k))) big.push(k); // (halftime is no reason to come in for another's card)
   }
   if (big.length) S.pinHold = { keys: big, until: Date.now() + HOLD_MS };
   const pins = pinsShown(all, S.pinTurn, S.pinHold && S.pinHold.until > Date.now() ? S.pinHold.keys : [], perTurn());
-  const opts = (p) => ({ hide: blurred(p.game, st.spoilers), only, td: S.tds.get(p.game.id), logo, said });
+  const opts = (p) => ({ hide: blurred(p.game, st.spoilers), only, td: S.tds.get(p.game.id), ours: S.data.pins.filter(q => q.league === p.league).map(q => q.id), logo, said });
   const keys = pins.map(p => `${pinKey(p)}|${p.game.id}|${only}`).join(), had = S.pinKeys;
   box.hidden = !pins.length;
   if (keys === had) { for (const p of pins) { const c = S.cards.get(pinKey(p)); if (c) c.update(p, opts(p)); } return; }

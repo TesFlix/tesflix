@@ -989,7 +989,10 @@ body.flat .mv-layer.dragging ~ .mv-bin.hot { background-color: var(--danger) !im
 .sf-outs i { width: .5em; height: .5em; box-sizing: border-box; border-radius: 50%; border: .09em solid #fff; transition: background .38s; }
 .sf-outs i.on { background: #fff; }
 .sf-scene { position: absolute; left: 50%; top: 50%; width: 8.8em; height: 2.5em; margin: -1.25em 0 0 -4.4em; transition: opacity .2s; }
+.sf-fire { position: absolute; left: 50%; top: 50%; width: 14.6em; height: 3em; margin: -1.5em 0 0 -7.3em; }
 .sf-word { position: absolute; font-size: 1.1em; font-weight: 850; transition: opacity .2s, transform .38s cubic-bezier(.2,.8,.2,1); }
+.sf-word.sf-cel { font-size: 1.3em; }
+.sf-word i { display: inline-block; font-style: normal; }
 .sc-face > .sf-line { position: absolute; left: 0; right: 0; bottom: 0; height: .42em; background: #2c2c31; }
 .sf-in { position: absolute; inset: 0 3%; }
 .sf-line.field .sf-in { inset: 0 4%; }

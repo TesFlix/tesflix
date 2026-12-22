@@ -78,3 +78,22 @@ export const ballSvg=(k,cls='',label='')=>D[k]?`<svg class="sc-art${cls?` ${cls}
 /** The moments: {ms: how long, at: when the score changes (0 to 1), draw(p, ball)}. */
 export const SCENES=SC;
 export const easeOut=E.out;
+
+// Fireworks either side of the middle's word, in a box 340 by 70 (the word has the middle of it). Each shell: when it leaves
+// (ms), where it bursts, how big, which of the show's colors, how many streaks. A shell climbs, bursts, and its sparks fall and
+// flicker out.
+const UP=420,LIFE=1250,SHOW={
+half:{ms:3600,shells:[[250,36,24,24,0,12],[480,304,22,24,1,12],[950,56,36,16,1,10],[1130,284,36,16,0,10],[1550,28,22,20,2,11],[1680,312,24,20,2,11],[2050,42,26,24,0,13],[2050,298,26,24,1,13]]},
+win:{ms:3300,shells:[[120,30,24,23,2,13],[250,312,22,24,0,13],[740,36,38,19,0,11],[880,304,38,19,2,11],[1300,24,26,20,2,12],[1420,317,24,21,0,12],[1650,31,26,24,0,14],[1650,309,26,24,2,14]]}};
+const shell=(t,[t0,x,y,r,c,n],cols,i)=>{const u=(t-t0)/UP,col=cols[c];if(u<0)return'';
+ if(u<1){const yy=72-(72-y)*E.out(u);return`<path stroke="#fff" opacity="${f(.85-.4*u)}" stroke-width="1.6" d="M${f(x)} ${f(yy)}V${f(Math.min(74,yy+11*(1-u)+2))}"/>`}
+ const q=(t-t0-UP)/LIFE;if(q>=1)return'';const out=p=>1-(1-p)**3,fade=(1-cl(q,.6,1))**1.5,p0=Math.max(0,q-.2),fl=1-cl(q,0,.16);let d='';
+ for(let k=0;k<n;k++){const a=k/n*TAU+i*.7,s=r*(k%2?1:.72),at=(o,p)=>f(x+Math.cos(a)*s*o)+' '+f(y+Math.sin(a)*s*o*.92+13*p*p),tw=q>.5&&Math.sin(q*60+k*2.4)<-.2?.35:1;
+  d+=`<path stroke="${col}" stroke-width="${f(2.5-1.1*q)}" opacity="${f(fade*tw)}" d="M${at(out(Math.max(0,q-.2-.06*q)),p0)}L${at(out(q),q)}"/>`}
+ return(fl>0?`<circle cx="${x}" cy="${y}" r="${f(2+7*(1-fl))}" fill="#fff" stroke="none" opacity="${f(fl*.9)}"/>`:'')+d};
+/** The fireworks at `t` ms: 'half' (halftime, the two teams' colors) or 'win' (a celebration); `cols`: three colors. */
+export const FIREWORKS=SHOW;
+export const fireworks=(show,t,cols)=>SHOW[show].shells.map((s,i)=>shell(t,s,cols,i)).join('');
+/** The wave: how high (0 to 1) letter `k` stands at `t` ms after its word begins to land, and how far it has landed. The
+ *  letters land one after another, then a wave runs along them, twice. */
+export const waveAt=(t,k)=>{const a=cl((t-k*38)/300,0,1);let up=0;for(const at of[620,1500]){const u=(t-at-k*62)/380;if(u>0&&u<1)up=Math.max(up,Math.sin(u*Math.PI))}return{land:1-(1-a)**3,over:a>0&&a<1?Math.sin(a*Math.PI):0,up}};

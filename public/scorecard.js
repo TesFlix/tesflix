@@ -4,9 +4,12 @@
 // aside first, so a ball never passes over words, and is back when it is done. The away team plays to the right, the home
 // team to the left, and only the side that scored lights up. One thing at a time: a newer answer ends what is playing.
 //
+// A big moment of the person's own team (the pinned one) is celebrated: its word larger, landing letter by letter, a wave running
+// along it, and fireworks either side. The other team's has its word alone. Halftime has fireworks in the two teams' colors.
+//
 // With reduced motion nothing moves: the words change, and a moment is its word alone.
 import { esc } from './util.js';
-import { SCENES, ballArt, ballSvg, easeOut, KIND } from './scoreballs.js';
+import { FIREWORKS, KIND, SCENES, ballArt, ballSvg, easeOut, fireworks, waveAt } from './scoreballs.js';
 import { ballSide, colorsOf, light, lineOf, loser, midOf, momentOf, sportOf, turnOf } from './scoresview.js';
 
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -17,17 +20,17 @@ const BASES = [[27, 17], [19, 9], [11, 17]]; // (first, second, third)
 const sideHtml = (t, i, name, pic) => `<div class="sf-side${i ? ' r' : ''}">${pic}<span class="sf-col"><span class="sf-nm">${esc(name)}</span><span class="sf-to" hidden><i></i><i></i><i></i></span></span><span class="sc-s"></span><span class="sf-slot"></span></div>`;
 
 /** One card. `p`: the pinned team as the server sends it, its game in `p.game`; `o`: {hide, only, td: the game's last touchdown
- *  (scoresview.js momentOf), logo(url), said(game)}. */
+ *  (scoresview.js momentOf), ours: the ids of the pinned teams, logo(url), said(game)}. */
 export function makeCard(p, o) {
   const el = document.createElement('div'), g0 = p.game, kind = KIND[sportOf(p.league)] || '';
   el.className = 'sc-face';
   const name = (t) => (o.only && t.nick) || t.abbr || t.name;
   el.innerHTML = `${sideHtml(g0.teams[0], 0, name(g0.teams[0]), o.logo(g0.teams[0].logo))}
-    <div class="sf-mid"><div class="sf-info"><svg class="sf-dia sc-art" viewBox="0 0 38 30" aria-hidden="true" hidden>${BASES.map(([x, y]) => `<path d="M${x} ${y - 6.4}l6.4 6.4-6.4 6.4-6.4-6.4z" stroke-width="1.8"/>`).join('')}</svg><div class="sf-say"><div class="sf-clk"></div><div class="sf-dn"><span></span><span class="sf-outs" hidden><i></i><i></i><i></i></span><b class="sf-rz" hidden>Red zone</b></div></div></div><svg class="sf-scene sc-art" viewBox="0 0 236 67" aria-hidden="true"></svg><div class="sf-word off" role="status"></div></div>
+    <div class="sf-mid"><div class="sf-info"><svg class="sf-dia sc-art" viewBox="0 0 38 30" aria-hidden="true" hidden>${BASES.map(([x, y]) => `<path d="M${x} ${y - 6.4}l6.4 6.4-6.4 6.4-6.4-6.4z" stroke-width="1.8"/>`).join('')}</svg><div class="sf-say"><div class="sf-clk"></div><div class="sf-dn"><span></span><span class="sf-outs" hidden><i></i><i></i><i></i></span><b class="sf-rz" hidden>Red zone</b></div></div></div><svg class="sf-scene sc-art" viewBox="0 0 236 67" aria-hidden="true"></svg><svg class="sf-fire sc-art" viewBox="0 0 340 70" aria-hidden="true"></svg><div class="sf-word off" role="status"></div></div>
     ${sideHtml(g0.teams[1], 1, name(g0.teams[1]), o.logo(g0.teams[1].logo))}
     <div class="sf-line" hidden><span class="sf-ez"></span><span class="sf-ez r"></span><div class="sf-in"><span class="sf-past"></span><span class="sf-red"></span><span class="sf-red r"></span><span class="sf-fill"></span><span class="sf-fill"></span><span class="sf-ticks"></span><span class="sf-marks"></span><span class="sf-fd"></span><span class="sf-dot"></span></div></div>`;
   const q = (s) => el.querySelector(s), all = (s) => [...el.querySelectorAll(s)];
-  const sides = all('.sf-side'), scores = all('.sc-s'), slots = all('.sf-slot'), info = q('.sf-info'), scene = q('.sf-scene'), word = q('.sf-word'), line = q('.sf-line'), dot = q('.sf-dot'), dia = q('.sf-dia');
+  const sides = all('.sf-side'), scores = all('.sc-s'), slots = all('.sf-slot'), info = q('.sf-info'), scene = q('.sf-scene'), fire = q('.sf-fire'), word = q('.sf-word'), line = q('.sf-line'), dot = q('.sf-dot'), dia = q('.sf-dia');
   const [c0, c1] = colorsOf(g0.teams);
   el.style.setProperty('--c0', c0); el.style.setProperty('--c1', c1);
   const color = (c) => (c === 'red' ? '#FF3B30' : `var(--c${c})`);
@@ -68,14 +71,35 @@ export function makeCard(p, o) {
   const rest = (jump = false) => {
     const g = S.p.game;
     points(g); words(g); drawLine(g, jump); balls(ballSide(g));
-    el.classList.remove('lit'); info.classList.remove('off'); word.classList.add('off'); scene.replaceChildren(); scene.style.opacity = '';
+    el.classList.remove('lit'); info.classList.remove('off'); word.classList.add('off'); scene.replaceChildren(); fire.replaceChildren(); scene.style.opacity = '';
     S.busy = false;
   };
 
   // ---- What moves
   const frames = (ms, id, fn) => new Promise(r => { const t0 = performance.now(), go = (t) => { if (!live(id)) return r(false); const k = Math.min(1, Math.max(0, (t - t0) / ms)); fn(k); if (k < 1) requestAnimationFrame(go); else r(true); }; requestAnimationFrame(go); });
   const spin = (slot, turns, ms, id) => { const b = slot.firstChild; return b ? frames(ms, id, k => { b.innerHTML = ballArt(kind, easeOut(k) * turns); }) : Promise.resolve(live(id)); };
-  const showWord = async (text, id, ms = WORD_MS) => { word.textContent = text; word.classList.remove('off'); await wait(ms); return live(id); };
+  const showWord = async (text, id, ms = WORD_MS) => { word.classList.remove('sf-cel'); word.textContent = text; word.classList.remove('off'); await wait(ms); return live(id); };
+  const pale = (c, k) => `color-mix(in srgb, ${c}, #fff ${k}%)`;
+  // (White and gold: on a card lit in the team's color, its own would not show.)
+  async function celebrate(text, id) {
+    word.classList.add('sf-cel'); word.setAttribute('aria-label', text);
+    word.replaceChildren(...[...text].map(l => { const e = document.createElement('i'); e.textContent = l === ' ' ? '\u00a0' : l; e.style.opacity = 0; e.setAttribute('aria-hidden', 'true'); return e; }));
+    word.classList.remove('off');
+    const ms = FIREWORKS.win.ms, letters = [...word.children];
+    const ok = await frames(ms, id, p => {
+      const t = p * ms;
+      letters.forEach((e, k) => { const { land, over, up } = waveAt(t, k); e.style.opacity = land; e.style.transform = `translateY(${((1 - land) * .9 - .34 * up).toFixed(3)}em) scale(${(.6 + .4 * land + .14 * over + .07 * up).toFixed(3)})`; e.style.color = `rgb(255, ${Math.round(255 - 46 * up)}, ${Math.round(255 - 190 * up)})`; });
+      fire.innerHTML = fireworks('win', t, ['#ffd257', '#ffd257', '#fff']);
+    });
+    return ok;
+  }
+  async function halftime(id) {
+    S.busy = true; info.classList.add('off'); balls(null); clear();
+    if (!reduced()) { await wait(200); if (!live(id)) return; }
+    showWord('HALFTIME', id, 0);
+    if (reduced()) await wait(WORD_MS); else await frames(FIREWORKS.half.ms, id, p => { fire.innerHTML = fireworks('half', p * FIREWORKS.half.ms, [pale(c0, 28), pale(c1, 28), '#fff']); });
+    if (live(id)) rest();
+  }
   // A score or another big moment: the clock steps aside, it is acted out, its word stands, and the clock is back.
   async function moment(m, id) {
     const g = S.p.game, sc = SCENES[m.s], left = m.t === 0;
@@ -93,7 +117,8 @@ export function makeCard(p, o) {
       if (!ok) return;
       scene.style.opacity = 0;
     } else count();
-    if (await showWord(m.text, id)) rest(true);
+    const ours = m.big && !m.quiet && !reduced() && (S.o.ours || []).includes(g.teams[m.t].id);
+    if (await (ours ? celebrate(m.text, id) : showWord(m.text, id))) rest(true);
   }
   // The ball goes over: the middle is empty before it crosses, a kick end over end, and the dot runs down the field with it.
   async function turn(t, id) {
@@ -137,6 +162,7 @@ export function makeCard(p, o) {
       if (settled) rest(true);
       S.p = p2; S.o = o2;
       if (!el.isConnected || document.hidden || !el.offsetWidth) return rest(true);
+      if (m && m.s === 'half') return void halftime(id);
       if (m && !m.soft) return void moment(m, id);
       if (reduced()) return rest(true);
       if (t) return void turn(t, id);
