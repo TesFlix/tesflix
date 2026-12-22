@@ -2587,5 +2587,15 @@ lines
   const l = linesOf([row('a', [{ text: { content: '32K' }, leadingIcon: { name: 'PLAY_ARROW_OUTLINED' } }, { text: { content: '12h ago' } }]), row('b', [{ text: { content: '70 watching' } }]), row('c', [{ text: { content: 'Scheduled' } }], { contentImage: { badge: { text: 'UPCOMING' } } })]);
   check(l.get('a') === '32K views · 12h ago' && l.get('b') === '70 watching' && l.get('c') === null, 'YouTube channel: a video’s line says its views and age, or how many watch; one not on yet is left out');
 }
+{ // Is a newer build out? A server on the dev image is measured against the newest dev build, any other against latest.
+  const { spawnSync } = await import('node:child_process');
+  const asks = (channel) => spawnSync(process.execPath, ['--input-type=module', '-e', `
+    const seen = [];
+    globalThis.fetch = async (u) => { seen.push(String(u)); return { ok: true, json: async () => /token/.test(u) ? { token: 't' } : /manifests/.test(u) ? { config: { digest: 'd' } } : { config: { Env: ['TESFLIX_BUILD=abcdef0123'] } } }; };
+    const u = await import('./lib/update.js'), b = await u.latestBuild();
+    console.log(b, seen.find(x => /manifests/.test(x)).split('/').pop());`], { env: { ...process.env, TESFLIX_CHANNEL: channel }, encoding: 'utf8' }).stdout.trim();
+  const got = [asks('dev'), asks('release'), asks('')];
+  check(got.join() === 'abcdef0 dev,abcdef0 latest,abcdef0 latest', `the update check asks about the image this server is on (${got.join(', ')})`);
+}
 console.log(failed ? `\n${failed} check(s) failed` : '\nall checks passed');
 process.exit(failed ? 1 : 0);

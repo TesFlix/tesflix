@@ -83,7 +83,7 @@ Diagnostics tests the one in use and, if it fails, names the ones that work; the
 |---|---|---|
 | `PUID` / `PGID` | `99` / `100` | The user TesFlix runs as (Unraid's nobody:users). `/config` is handed to it at start. Diagnostics shows which. |
 | `REPO_URL` | the project's page | Where the version and build hash link to, in Settings → About and on the admin page. |
-| `UPDATE_CHECK` | `1` | Asks the image registry daily whether a newer build is out, and says so in About and Diagnostics. Nothing about your server is sent. `0` turns it off. Updating is always yours to do. |
+| `UPDATE_CHECK` | `1` | Asks the image registry daily whether a newer build is out (of `latest`, or of `dev` on the dev image), and says so in About and Diagnostics. Nothing about your server is sent. `0` turns it off. Updating is always yours to do. |
 | `SPOTIFY` | on | `0` removes Spotify from this server. |
 | `NETFLIX` | on | `0` removes Netflix from this server. |
 | `YOUTUBETV` | on | `0` removes YouTube TV from this server. |
