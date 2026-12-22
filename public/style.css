@@ -1495,6 +1495,22 @@ button.set-row:last-child, a.set-row:last-child { border-bottom: 0; }
 .rename .field-s { flex: 1; border: 1px solid var(--line); background: rgba(0,0,0,.3); padding: 10px 12px; }
 .set-main .row-btns { margin: 0 0 16px; }
 
+/* ---- A YouTube channel's page ---- */
+.yc-head { margin-bottom: 22px; min-height: 96px; }
+.yc-banner { display: block; width: 100%; aspect-ratio: 6.2; max-height: 230px; object-fit: cover; border-radius: 26px; margin: 4px 0 22px; animation: yc-in .38s ease; }
+.yc-who { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; }
+.yc-pic { flex: none; width: 96px; height: 96px; border-radius: 50%; object-fit: cover; background: var(--panel-2); }
+.yc-who > div { min-width: 0; }
+.yc-who h1 { margin: 0; }
+.yc-who p { margin: 4px 0 0; color: var(--fg-2); font-size: 18px; }
+.yc-tabs { margin: 0; }
+.yc-by { cursor: pointer; padding: 10px 6px; margin: -10px -6px; border-radius: 10px; } /* (a finger's width around the name) */
+.yc-by:active { background: rgba(255,255,255,.12); color: var(--fg); }
+.p-sub.yc-by { pointer-events: auto; padding: 10px 6px; margin: -10px -6px; }
+@keyframes yc-in { from { opacity: 0; } }
+@media (max-width: 640px) { .yc-pic { width: 64px; height: 64px; } .yc-who { gap: 14px; } .yc-who p { font-size: 15px; } .yc-tabs { width: 100%; } .yc-banner { border-radius: 18px; margin-bottom: 14px; } }
+@media (prefers-reduced-motion: reduce) { .yc-banner { animation: none; } }
+
 /* ---- Library pages ---- */
 .lib-head { display: flex; align-items: flex-end; gap: 24px; flex-wrap: wrap; margin-bottom: 8px; }
 .lib-head h1 { margin: 6px 0 0; }
@@ -3510,8 +3526,19 @@ body.flat.mv-adding :is(.card, .ep) > .art::after { backdrop-filter: none; -webk
 .ps-cap:empty { display: none; }
 .ps-cap b { font-size: 17px; }
 .ps-cap span { line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.ps-prog { position: absolute; left: 14px; right: 14px; bottom: 9px; height: 3px; border-radius: 2px; background: rgba(255,255,255,.25); }
-.ps-prog i { display: block; height: 100%; width: var(--sp, 0%); border-radius: 2px; background: #fff; }
+/* Its line along the foot: pressed, it lifts into a track with a knob and says the time; the video goes there on letting go.
+   A finger has 44 px to find it by. */
+.ps-prog { position: absolute; left: 14px; right: 14px; bottom: 0; height: 44px; pointer-events: auto; touch-action: none; cursor: pointer; outline: none; }
+.ps-track { position: absolute; left: 0; right: 0; bottom: 9px; height: 3px; border-radius: 4px; background: rgba(255,255,255,.25); transition: height .2s cubic-bezier(.2,.8,.2,1); }
+.ps-track i { display: block; height: 100%; width: var(--sp, 0%); border-radius: inherit; background: #fff; }
+.ps-track::after { content: ""; position: absolute; left: var(--sp, 0%); top: 50%; width: 20px; height: 20px; margin: -10px; border-radius: 50%; background: #fff; transform: scale(0); transition: transform .2s cubic-bezier(.2,.8,.2,1); }
+.ps-prog.held .ps-track { height: 8px; }
+.ps-prog.held .ps-track::after, .ps-prog:focus-visible .ps-track::after { transform: none; }
+.ps-prog b { position: absolute; left: 0; right: 0; bottom: 34px; text-align: center; font-size: 22px; font-variant-numeric: tabular-nums; opacity: 0; transition: opacity .2s; }
+.ps-prog.held b { opacity: 1; }
+.ps-cap { transition: opacity .2s; }
+.ps-cap:has(~ .ps-prog.held) > * { opacity: .15; }
+.ps-cap > * { transition: opacity .2s; }
 .ps-paused { position: absolute; left: 50%; top: 45%; width: 92px; height: 92px; margin: -46px; border-radius: 50%; background: rgba(0,0,0,.45); }
 .ps-paused::after { content: ""; position: absolute; left: 36px; top: 28px; border-style: solid; border-width: 18px 0 18px 30px; border-color: transparent transparent transparent #fff; }
 .ps-acts { position: absolute; left: calc(50% + var(--sw) / 2 + 20px); bottom: calc(50% - var(--sh) / 2 + 70px); display: flex; flex-direction: column; gap: 18px; pointer-events: auto; }

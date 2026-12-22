@@ -2573,5 +2573,19 @@ lines
     check(sq.w === 200 && sq.h === 200 && small.w === 128 && small.h === 128 && wide.w === 512 && wide.h === 288 && from > 74 && from < 82, `card picture: a poster becomes a square, cut from a little above its middle (its white band begins at ${from} of 200, 100 of 300 before), and a wide one keeps its shape`);
   }
 }
+{
+  // A YouTube channel's page (lib/ytchannel.js), in the shape seen 2026-12-22.
+  const { headOf, linesOf, ID } = await import('../lib/ytchannel.js');
+  const pic = 'https://yt3.googleusercontent.com/abc=s900-c-k-c0x00ffffff-no-rj', tab = (title) => ({ tabRenderer: { title } });
+  const page = (over = {}) => ({ contents: { tabs: ['Home', 'Videos', 'Live', 'Playlists'].map(tab) }, metadata: { channelMetadataRenderer: { title: 'A  Channel', description: 'About it', avatar: { thumbnails: [{ url: pic }] }, ...over } },
+    header: { pageHeaderRenderer: { content: { pageHeaderViewModel: { banner: { imageBannerViewModel: { image: { sources: [{ url: 'https://yt3.googleusercontent.com/small', width: 1060 }, { url: 'https://yt3.googleusercontent.com/wide', width: 1707 }] } } },
+      metadata: { contentMetadataViewModel: { metadataRows: [{ metadataParts: [{ text: { content: '@AChannel' } }, { text: { content: '15.2M6.2K', attachmentRuns: [{ startIndex: 5, length: 0 }] } }] }] } } } } } } });
+  const h = headOf(page());
+  check(h.title === 'A Channel' && h.avatar === pic && h.banner.endsWith('/wide') && h.handle === '@AChannel' && h.subs === '15.2M' && h.tabs.join() === 'videos,live', 'YouTube channel: its name, pictures, handle, subscribers (not run into the number of videos) and only the lists it has');
+  check(headOf(page({ avatar: { thumbnails: [{ url: 'https://elsewhere.example/a.png' }] } })).avatar === '' && headOf({}).title === '' && ID.test('UCabcdefghijklmnopqrstuv') && !ID.test('UC../../x'), 'YouTube channel: a picture from anywhere else is left out, an empty answer has no name, and only a channel’s id is one');
+  const row = (id, parts, more = {}) => ({ lockupViewModel: { contentId: id, metadata: { lockupMetadataViewModel: { metadata: { contentMetadataViewModel: { metadataRows: [{ metadataParts: parts }] } } } }, ...more } });
+  const l = linesOf([row('a', [{ text: { content: '32K' }, leadingIcon: { name: 'PLAY_ARROW_OUTLINED' } }, { text: { content: '12h ago' } }]), row('b', [{ text: { content: '70 watching' } }]), row('c', [{ text: { content: 'Scheduled' } }], { contentImage: { badge: { text: 'UPCOMING' } } })]);
+  check(l.get('a') === '32K views · 12h ago' && l.get('b') === '70 watching' && l.get('c') === null, 'YouTube channel: a video’s line says its views and age, or how many watch; one not on yet is left out');
+}
 console.log(failed ? `\n${failed} check(s) failed` : '\nall checks passed');
 process.exit(failed ? 1 : 0);

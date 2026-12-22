@@ -50,6 +50,7 @@ import { CHECKS as serviceChecks } from './lib/servicecheck.js';
 import * as browser from './lib/browser.js';
 import * as pcs from './lib/games/pcs.js';
 import * as ps from './lib/games/ps.js';
+import * as ytchannel from './lib/ytchannel.js';
 import * as guestgames from './lib/guestgames.js';
 import * as telemetry from './lib/games/telemetry.js';
 import * as sessions from './lib/sessions.js';
@@ -1858,6 +1859,7 @@ app.get('/api/yt/live/:cat', wrap(async (req, res) => res.json(await youtube.liv
 // Asked by a phone, or a watch-along device choosing: in with a code alone. (By who the request acts as, whoFor above, and not
 // by what else its browser holds: a friend's signed-in tablet watching along acts as the vehicle's person.)
 const onlyCode = (req) => (req.chooser ? req.chooser.kind === 'watch' : !req.carSession);
+app.get('/api/yt/channel/:id', wrap(async (req, res) => res.json(await ytchannel.channel(req.params.id, String(req.query.tab || 'videos'), req.query.next ? String(req.query.next).slice(0, 6200) : ''))));
 app.get('/api/yt/feed/:kind', wrap(async (req, res) => {
   const r = await youtube.feed(req.params.kind, req.query.next ? String(req.query.next).slice(0, 6200) : undefined);
   res.json(r.playlists && onlyCode(req) ? { ...r, playlists: r.playlists.filter(p => !youtube.ownList(p.id)) } : r); // (a phone's, or a watch-along device's: without the person's own two)

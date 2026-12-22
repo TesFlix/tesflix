@@ -107,8 +107,42 @@ export async function showYouTube(tab = 'home', arg) {
   }
 }
 
+// A channel's page (lib/ytchannel.js): its banner, picture and name, then its videos, Shorts and live streams. Opened from the
+// channel's name under a video, in the player, or beside a Short.
+const YC_TABS = { videos: 'Videos', shorts: 'Shorts', live: 'Live' };
+export async function showYtChannel(id, tab = 'videos') {
+  await allSections();
+  chrome(true, 'yt');
+  const here = () => routeNow().startsWith(`#/yt/ch/${id}`) && !!$('yt-body');
+  // (From one tab to another the head stays as it is: only the list under it is read again.)
+  if (!($('yc-head') && $('yc-head').dataset.id === id)) { backdrop(HELD); view.innerHTML = `<div class="yc-head" id="yc-head"><div class="yc-pic sk"></div></div><div id="yt-body">${skeletonVideos()}</div>`; }
+  else { $('yt-body').innerHTML = skeletonVideos(); view.querySelectorAll('.yc-tabs .chip').forEach(a => a.classList.toggle('on', a.dataset.tab === tab)); }
+  let r;
+  try { r = await api(`/api/yt/channel/${enc(id)}?tab=${enc(tab)}`); }
+  catch (err) { if (here()) $('yt-body').innerHTML = `<p class="err">${esc(err.message)}</p>`; return; }
+  if (!here() || (routeNow().split('/')[4] || 'videos') !== tab) return;
+  if ($('yc-head').dataset.id !== id) {
+    $('yc-head').dataset.id = id;
+    $('yc-head').innerHTML = `${r.banner ? `<img class="yc-banner" src="${esc(r.banner)}" alt="" data-onerr="remove">` : ''}
+      <div class="yc-who">${r.avatar ? `<img class="yc-pic" src="${esc(r.avatar)}" alt="" data-onerr="remove">` : ''}<div><h1>${esc(r.title)}</h1><p>${esc([r.handle, r.subs ? `${r.subs} subscribers` : ''].filter(Boolean).join(' · '))}</p></div>
+      <nav class="chips yc-tabs" aria-label="${esc(r.title)}">${r.tabs.map(k => `<a class="chip${k === tab ? ' on' : ''}" data-tab="${k}" href="#/yt/ch/${enc(id)}/${k}">${YC_TABS[k]}</a>`).join('')}</nav></div>`;
+    if (r.banner || r.avatar) backdrop(r.banner || r.avatar);
+  }
+  const list = [...r.items, ...r.shorts];
+  $('yt-body').innerHTML = `${list.length ? (tab === 'shorts' ? shortsGrid(r.shorts) : `<div class="vgrid">${r.items.map(i => (i.live ? liveCard({ ...i, channel: '', watching: (/^([\d.,]+[KMB]?) watching/.exec(i.channel) || [])[1] }) : card(i, true))).join('')}</div>`) : '<p class="muted">Nothing here.</p>'}<div id="yt-end" class="grid-end"></div>`;
+  ytWarm(r.items.slice(0, 2));
+  endless(r, tab === 'shorts' ? 'shorts' : 'channel', (next) => `/api/yt/channel/${enc(id)}?tab=${enc(tab)}&next=${enc(next)}`);
+}
+// A channel's name under a video: its page, the video not opened.
+document.addEventListener('click', (e) => {
+  const by = e.target.closest && e.target.closest('[data-yc]');
+  if (!by) return;
+  e.preventDefault(); e.stopPropagation();
+  goTo(`#/yt/ch/${enc(by.dataset.yc)}`);
+}, true);
+
 // More videos as you scroll, like youtube.com. Shorts on later pages become another Shorts row.
-function endless(first, kind) {
+function endless(first, kind, more = (next) => `/api/yt/feed/${kind}?next=${enc(next)}`) {
   let next = first.next || '';
   const seen = new Set([...(first.items || []), ...(first.shorts || [])].map(v => v.id));
   let loading = false;
@@ -118,7 +152,8 @@ function endless(first, kind) {
     if (!es[0].isIntersecting || loading || !next || !$('yt-end')) return;
     loading = true;
     try {
-      const r = await api(`/api/yt/feed/${kind}?next=${enc(next)}`);
+      const end = $('yt-end'), r = await api(more(next));
+      if ($('yt-end') !== end) return; // (another page or tab since)
       next = r.next || '';
       const fresh = (r.items || []).filter(v => !seen.has(v.id));
       const shorts = (r.shorts || []).filter(v => !seen.has(v.id));

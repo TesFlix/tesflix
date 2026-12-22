@@ -72,10 +72,12 @@ export function card(it, wide = false, showArt = false) {
   // Continue Watching: the title's own logo artwork sits on the picture, and then the name
   // isn't written again underneath. (A logo that fails to load becomes the name, on the picture.)
   const logo = showArt && wide && art && it.logo ? `<span class="cw-shade" aria-hidden="true"></span><img class="cw-logo" loading="lazy" src="${sized(it.logo, 480, 200)}" alt="${esc(title)}" data-onerr="cwname">` : '';
+  // (A YouTube video's channel name opens the channel's page: public/youtube.js; a guest has none.)
+  const by = it.channelId && it.channel && !CHOOSE ? esc(sub).replace(esc(it.channel), `<span class="yc-by" data-yc="${esc(it.channelId)}">$&</span>`) : esc(sub);
   return `<a class="card${wide ? ' wide' : ''}${logo ? ' has-logo' : ''}" href="${itemHref(it)}"${itemAttr(it)}${logo ? ` aria-label="${esc([title, sub].filter(Boolean).join(', '))}"` : ''}>
     <div class="art">${art ? `<img loading="lazy" src="${sized(art, w, h)}" alt="" data-onerr="noart" data-name="${esc(it.title)}">` : `<span class="noart">${esc(it.title)}</span>`}
       ${logo}${progBar(it)}${it.unwatched ? `<span class="badge">${it.unwatched}</span>` : ''}</div>
-    ${logo ? '' : `<div class="t">${esc(title)}</div>`}<div class="s">${esc(sub)}</div></a>`;
+    ${logo ? '' : `<div class="t">${esc(title)}</div>`}<div class="s">${by}</div></a>`;
 }
 
 // A live stream on YouTube's Live tab: the picture with a Live tag, two lines of title,
@@ -85,7 +87,7 @@ export function liveCard(it) {
   return `<a class="card wide yl-card" href="${itemHref(it)}"${itemAttr(it)}>
     <div class="art"><img loading="lazy" src="${sized(it.art || it.thumb, 600, 338)}" alt=""><span class="yl-tag"><i></i>Live</span></div>
     <div class="t yl-t">${esc(it.title)}</div>
-    <div class="s yl-by">${it.avatar ? `<img src="${esc(it.avatar)}" alt="" loading="lazy">` : ''}<span>${esc(by)}</span></div></a>`;
+    <div class="s yl-by">${it.avatar ? `<img src="${esc(it.avatar)}" alt="" loading="lazy">` : ''}<span${it.channelId && !CHOOSE ? ` class="yc-by" data-yc="${esc(it.channelId)}"` : ''}>${esc(by)}</span></div></a>`;
 }
 
 // Shorts: tall cards, like YouTube's Shorts shelf.

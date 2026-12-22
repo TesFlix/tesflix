@@ -21,7 +21,7 @@ import { linkTimer, pairTimer, showAdd, showLibraries, showLogin, showPlexLink, 
 import { showHome } from './home.js';
 import { showCollection, showMovie, showSearch, showSection, showShow, stopWatchingEnd } from './library.js';
 import { MUSIC_ICON, closeNowPlaying, showAlbum, showArtist, showMpl, showPod } from './music.js';
-import { showYouTube, showYtSignin, ytTimer } from './youtube.js';
+import { showYouTube, showYtChannel, showYtSignin, ytTimer } from './youtube.js';
 import { showTwitch, showTwitchSignin } from './twitch.js';
 import { showStremio, showStremioSignin } from './stremio.js';
 import { showXbox } from './xbox.js';
@@ -474,6 +474,7 @@ export async function route() {
     if (parts[0] === 'stremio-signin') return await showStremioSignin();
     if (parts[0] === 'stremio') return await showStremio();
     if (parts[0] === 'twitch') return await showTwitch(parts[1] || '', parts.slice(2).join('/'));
+    if (parts[0] === 'yt' && parts[1] === 'ch' && parts[2]) return await showYtChannel(parts[2], ['shorts', 'live'].includes(parts[3]) ? parts[3] : 'videos');
     if (parts[0] === 'yt') return await showYouTube(parts[1] || 'home', parts.slice(2).join('/'));
     if (parts[0] === 'lib' && parts[1] && parts[2]) return await showSection(parts[1], parts[2], parts[3], parts[4], parts[5]);
     if (parts[0] === 'coll' && parts[1] && parts[2]) return await showCollection(parts[1], parts.slice(2).join('/'));
