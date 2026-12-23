@@ -1243,7 +1243,7 @@ function listen() {
       await loadSources();
       for (const k in wallArt) delete wallArt[k];
       // A library that's gone: back to its side's wall.
-      if ((area === 'watch' || area === 'music') && (!tab || !libOf(tab))) { tab = null; stack = []; showArea(); }
+      if ((area === 'watch' || area === 'music') && (!tab || !(libOf(tab) || (homesLeft > 0 && sources.some(x => tab.startsWith(`sec:${x.id}/`)))))) { tab = null; stack = []; showArea(); } // (a Home still on its way: its libraries aren't known gone)
       else renderNav();
     } catch {}
   });

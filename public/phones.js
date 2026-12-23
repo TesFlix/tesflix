@@ -10,7 +10,7 @@ import { ICONS } from './icons.js';
 import { PHONE_SVG, noCamera, waitLine } from './setup.js';
 import { curTrack, music, musicFrom, musicPlaying, nextTrack, playMusic, prevTrack, queueTrack, renderMusic, setShuffle, startTrack, stopMusic, toggleMusic } from './music.js';
 import { holdButton } from './settings.js';
-import { channelStep, current, hasChannels, listOn, openHanded, pickOn, ytPick, openQueued, player, qualities, renderRepeat, setAudio, setFav, setQuality, setSub, showControls } from './playback.js';
+import { channelStep, current, hasChannels, listOn, openHanded, pickOn, ytPick, openQueued, player, qualities, renderRepeat, setAudio, setFav, setQuality, setSub, shortsMore, shortsNext, showControls } from './playback.js';
 import { closeGame, game, gameInfo, inPip, openGame } from './games.js';
 import { askEnded, askRearSignin, askScreenRole, chosenBy as followChosen, follow,followAsk, followAsked, followConn, offerFront, pointed, serverNow, setLevel, setMyName, syncClock, update as followUpdate } from './follow.js';
 import { chosenBy, closePlayer, musicChosen, setRear, setWatchNotice } from './playback.js';
@@ -163,7 +163,7 @@ function playerState() {
     title: current.title || $('p-title').textContent, sub: current.subtitle || $('p-sub').textContent, thumb: current.thumb || null,
     live: !!(current.live || player.live), relay: !!current.relay, onAir: !!current.onAir, fav: current.canFav ? !!current.fav : null, state: player.state, // (fav null: nothing to keep a favorite in, no star)
     chan: hasChannels(), // (a live channel opened from a list: the phone's previous and next go along it)
-    more: !!(listNext() || ytPick()) && !adding(), // (a YouTube playlist with a video after this one, or YouTube's own pick: the phone's next goes to it)
+    more: !!(shortsMore() || listNext() || ytPick()) && !adding(), // (a YouTube playlist with a video after this one, or YouTube's own pick: the phone's next goes to it)
     time: Math.round(player.currentTime * 10) / 10, duration: player.duration || 0,
     quality: current.quality, level: current.level, height: player.height || 0, levels: qualities(),
     subId: current.sub, audio: current.audio, tracks: current.tracks,
@@ -261,7 +261,7 @@ function handleCmd(c) {
     case 'sub': setSub(c.subId); break;
     case 'fav': setFav(c.on); break;
     case 'nav': goTo(c.hash); break;
-    case 'next': playNext(false); break;
+    case 'next': if (carQueue.length || !shortsNext()) playNext(false); break; // (Shorts and X's videos: the next of them)
     case 'chan': channelStep(c.d); break; // (channel up or down)
     case 'music': musicFrom(c).then(list => {
       if (!$('player').hidden) goTo('#/'); // a video gives way to the music

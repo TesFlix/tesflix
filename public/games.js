@@ -203,6 +203,7 @@ const keptLine = (key) => { const g = artKept()[key]; return g && g.name ? `Last
 let shelfTurn = null;
 const SHELF_SECS = 5; // each source's turn (Home's billboard: the same)
 export async function showGames(focus, again = false) { // again: drawn afresh over itself, with nothing in between
+  const at = routeNow();
   chrome(true, 'games');
   if (!again) { backdrop(HELD); view.innerHTML = skeletonRows(1); }
   const friend = session.role === 'friend'; // (a friend has cloud services only: PCs and consoles are the owner's)
@@ -212,7 +213,7 @@ export async function showGames(focus, again = false) { // again: drawn afresh o
   const [{ pcs, ps }, xb, gf, xh, pn] = await Promise.all([friend ? { pcs: [], ps: null } : api('/api/games'), api('/api/xbox/games').then(cloud(session.xbox), () => cloud(session.xbox)(null)),
     api('/api/gfn/games').then(cloud(session.gfn), () => cloud(session.gfn)(null)), session.xbox ? api('/api/xbox/consoles').catch(() => null) : null, session.psn ? api('/api/ps/psn').catch(() => null) : null]); // (each cloud service is the person's own sign-in; GeForce NOW not answering still leaves its panel)
   const xboxes = session.xbox ? ((await xh) || {}).consoles || [] : []; // (the person's own Xbox consoles with remote features on; an account with none has no such panel)
-  if (!routeNow().startsWith('#/games')) return;
+  if (routeNow() !== at) return; // (gone on to another page meanwhile)
   // PlayStations: the owner's linked at home, then this person's own from their PlayStation account, played through PSN
   // (id "psn:…"). One that is linked at home already is played that way, and one with Remote Play off has no panel.
   const consoles = [...((ps && ps.consoles) || []), ...((pn && pn.consoles) || []).filter(c => c.remotePlay && !c.home).map(c => ({ id: 'psn:' + c.id, name: c.name, ps5: true, psn: true }))];
@@ -883,7 +884,7 @@ export function closeGame() {
   const el = $('game');
   if (el) setTimeout(() => publishState(true));
   if (el) { const wasPip = el.classList.contains('pip'); el.remove(); if (!wasPip && routeNow().startsWith('#/games')) chrome(true, 'games');
-    if (!wasPip && newLead && routeNow() === '#/games' && view.querySelector('.g-devs')) showGames(null, true).then(() => window.scrollTo(0, 0), () => {}); // (back at the top, where the game you played comes to the front)
+    if (!wasPip && newLead && routeNow() === '#/games' && view.querySelector('.g-devs')) showGames(null, true).then(() => { if (routeNow() === '#/games') window.scrollTo(0, 0); }, () => {}); // (back at the top, where the game you played comes to the front)
     newLead = false; }
 }
 

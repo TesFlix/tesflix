@@ -74,6 +74,9 @@ const L = (n) => ({ url: `${SITE}/${n}.m3u8`, headers: 'Referer: https://news.ex
   ok(code === 'PAGE_GONE', `…and nobody else (${code})`);
   const xf = await as('friend', 'uuid-friend1', () => sources.item('xfile', '123456')).then(() => 'played', e => e.code);
   ok(xf === 'X_GONE', `a friend’s X videos are looked for as the owner’s are (${xf})`);
+  const xfiles = await import('../lib/xfiles.js'), xv = { url: 'https://video.twimg.com/a/b.mp4', secs: 9, x: { liked: true } };
+  await as('owner', 'owner', () => xfiles.keep('123456', xv));
+  ok(await as('owner', 'owner', () => !!xfiles.get('123456')) && await as('friend', 'uuid-friend1', () => xfiles.get('123456')) === null, 'an X video kept for one person, with what they liked, is nobody else’s');
 }
 {
   const c = pv.cut('#EXTM3U\n#EXT-X-MAP:URI="i"\n#EXTINF:4,\n#EXT-X-BYTERANGE:10@5\nf\n#EXTINF:4,\n#EXT-X-BYTERANGE:20\nf\n#EXTINF:4,\n#EXT-X-BYTERANGE:30\nf\n#EXT-X-ENDLIST', 5);

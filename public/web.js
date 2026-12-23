@@ -170,6 +170,7 @@ function heroHtml(list) {
 // the service's already read, else by searching the service (shown, and dropped if the page is left meanwhile).
 async function playHero(h) {
   if (!h) return;
+  goOn = null;
   if (h.id) return h.file ? playFile(h.id) : begin(h.id, h.title);
   const want = h.title.toLowerCase(), same = (t) => String(t.title).toLowerCase() === want;
   for (const [k, { data }] of keptPages) {
@@ -327,7 +328,7 @@ function playFile(id, el = null) {
 }
 /** A title picked elsewhere (a phone, Up Next, a following screen's "Play for everyone"): the service opens it, then the
  *  vehicle's player takes it (replacing a film playing here, as for any other source). */
-export function playWeb(id, item, justHere = false) { svc = id; return begin(item, '', justHere, true); }
+export function playWeb(id, item, justHere = false) { svc = id; goOn = null; return begin(item, '', justHere, true); }
 // A following screen at Choose is asked "Play where?" first (public/follow.js); `justHere`: answered already.
 async function begin(item, title = '', justHere = false, byId = false) {
   if (takeTile(svc, item, { title })) return; // (adding tiles to a multi-view: added, not opened here. public/mvadd.js)
