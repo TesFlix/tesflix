@@ -14,7 +14,7 @@ import { GAME_QUALITY, PLAY_DARK, api, pref, session, smooth, toast, view } from
 import { BRAND, ICONS } from './icons.js';
 import { SERVICES } from './services.js';
 import { skeletonGrid, skeletonRows } from './cards.js';
-import { swipeable, turns } from './billboard.js';
+import { swipeable, tickAt, ticksHtml, turns } from './billboard.js';
 import { CLOSE_SVG, pairInto, setupPage, waitLine } from './setup.js';
 import { carId, publishState } from './phones.js';
 
@@ -323,6 +323,7 @@ export async function showGames(focus, again = false) { // again: drawn afresh o
   const devs = view.querySelector('.g-devs');
   const secOf = (key) => [...devs.children].find(x => x.dataset.dev === key);
   let picked = false;
+  let pager = null; // Home's bars and count, under the shelf: one a source, the one in front filling until the next takes its turn
   const pull = (sec, byHand) => {
     if (!sec) return;
     if (byHand) picked = true;
@@ -330,6 +331,11 @@ export async function showGames(focus, again = false) { // again: drawn afresh o
       const on = x === sec;
       x.classList.toggle('open', on);
       if (on) { x.removeAttribute('tabindex'); x.removeAttribute('role'); } else { x.tabIndex = 0; x.setAttribute('role', 'button'); }
+    }
+    if (pager) {
+      const at = [...devs.children].indexOf(sec);
+      pager.querySelectorAll('.bb-tick').forEach((t, j) => { t.classList.toggle('done', j < at); t.classList.toggle('cur', j === at); });
+      pager.querySelector('.bb-count').textContent = `${at + 1} of ${devs.children.length}`;
     }
     if (shelfTurn) shelfTurn.restart();
     tradeLead(sec);
@@ -354,14 +360,23 @@ export async function showGames(focus, again = false) { // again: drawn afresh o
   // The rows of games under the shelf stand in the same order as the cases, and stay there
   // whichever source is pulled out.
   [...devs.children].reverse().forEach(x => { const row = view.querySelector(`[data-row="${CSS.escape(x.dataset.dev)}"]`); if (row) devs.after(row); });
+  devs.insertAdjacentHTML('afterend', ticksHtml([...devs.children], (x) => x.getAttribute('aria-label')));
+  if (devs.children.length > 1) {
+    pager = devs.nextElementSibling;
+    pager.classList.add('g-pager');
+    pager.onclick = (e) => { const i = tickAt(pager, e); if (i >= 0 && !e.target.closest('.bb-count')) pull(devs.children[i], true); };
+  }
+  // A mouse resting on the shelf or its bars holds it too. (Only a mouse: after a tap, a touch screen leaves its pointer where the finger was.)
+  let over = false;
+  for (const el of [devs, pager]) if (el) { el.onpointermove = (e) => { over = e.pointerType === 'mouse' && !isTesla; }; el.onpointerleave = () => { over = false; }; }
   pull(secOf(pref.get('lastGame', '')) || devs.firstElementChild);
   // Like Home's billboard, each source takes a turn pulled out (billboard.js turns), held as every billboard is, and while
   // a controller's ring is on the shelf or a game or sheet is in front. A tap holds nothing.
   if (shelfTurn) shelfTurn.stop();
   const openAt = () => [...devs.children].findIndex(x => x.classList.contains('open'));
   shelfTurn = turns({ secs: SHELF_SECS, alive: () => devs.isConnected,
-    hold: () => devs.children.length < 2 || !!$('game') || !$('sheet').hidden || (document.body.classList.contains('nav-on') && devs.contains(document.activeElement)),
-    bar: () => null, // (no ticks: the names standing beside it show where you are)
+    hold: () => devs.children.length < 2 || over || !!$('game') || !$('sheet').hidden || (document.body.classList.contains('nav-on') && devs.contains(document.activeElement)),
+    bar: () => pager && pager.querySelectorAll('.bb-tick i')[openAt()],
     next: () => pull(devs.children[(openAt() + 1) % devs.children.length]) });
   bindGameCards(pcs);
   for (const b of view.querySelectorAll('[data-play]')) b.onclick = () => openGame('ps', b.dataset.play, b.dataset.name);

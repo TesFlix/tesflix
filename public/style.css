@@ -1810,6 +1810,8 @@ body.flat .setup.has-games .ob-glow { display: block; }
   .g-covers { grid-template-columns: repeat(10, 124px); gap: 8px; }
   .g-dev-art.walled::after { background: linear-gradient(90deg, rgba(5,5,6,.82), rgba(5,5,6,.45)), linear-gradient(0deg, rgba(5,5,6,.6), rgba(5,5,6,0)); }
 }
+.g-devs:has(+ .g-pager) { margin-bottom: 0; }
+.bb-ticks.g-pager { position: relative; left: auto; bottom: auto; justify-self: start; margin: 4px 0 14px; }
 /* The game played last, straight and large in front of the wall (games.js coverWall, tradeLead); the wall is dimmed behind it. */
 .g-dev-art.led .g-covers { opacity: .5; }
 .g-covers { transition: opacity .42s ease; }
