@@ -88,6 +88,10 @@ func TestMatchMonitors(t *testing.T) {
 	if _, fresh = matchMonitors(devs(t, dev("{l}", d1, "LG", 0, 0, 1920, 1080), dev("{r}", d2, "LG", 1920, 0, 1920, 1080)), []winMonitor{{Display: d1, Friendly: "LG", X: 1920, W: 1920, H: 1080}, {Display: d2, Friendly: "LG", W: 1920, H: 1080}}); fresh {
 		t.Fatal("two alike that changed places can't be told apart from an old list")
 	}
+	// Two alike, one unplugged: the one left takes its place and number, and isn't taken for it.
+	if list, fresh = matchMonitors(devs(t, dev("{a}", d1, "LG", 0, 0, 1920, 1080), dev("{b}", d2, "LG", 1920, 0, 1920, 1080)), []winMonitor{{Display: d1, Friendly: "LG", W: 1920, H: 1080, Main: true}}); fresh || len(list) != 0 {
+		t.Fatalf("two alike, one gone: %v %v", labels(list), fresh)
+	}
 	// Switched off in Windows, and a built-in screen without a name.
 	list, fresh = matchMonitors(devs(t, dev("{a}", d1, "", 0, 0, 1920, 1200), map[string]any{"device_id": "{t}", "display_name": "", "friendly_name": "TV", "info": nil}),
 		[]winMonitor{{Display: d1, BuiltIn: true, W: 1920, H: 1200, Main: true}})
@@ -112,6 +116,8 @@ type fakeSun struct {
 	busy     []bool // each question's answer; the last one stays
 	badSave  int    // refuse this save (1 = the first)
 	badStart int
+	down     bool // once a start fails, its API is gone
+	noFile   bool // and its file can't be written either
 	kept     []State
 	posted   []map[string]any
 }
@@ -133,7 +139,7 @@ func (f *fakeSun) serve(t *testing.T) monitorSetup {
 		var in map[string]any
 		_ = json.NewDecoder(r.Body).Decode(&in)
 		f.saves++
-		if f.saves == f.badSave {
+		if f.saves == f.badSave || (f.down && f.badStart > 0 && f.restarts >= f.badStart) {
 			http.Error(w, "no", 400)
 			return
 		}
@@ -167,6 +173,13 @@ func (f *fakeSun) serve(t *testing.T) monitorSetup {
 			return nil
 		},
 		keep: func(s State) error { f.kept = append(f.kept, s); return nil },
+		file: func(was map[string]*string) error {
+			if f.noFile {
+				return errors.New("locked")
+			}
+			f.file, _ = withMonitor(f.file, "", was)
+			return nil
+		},
 	}
 }
 
@@ -267,6 +280,21 @@ func TestChooseMonitorGoesWrong(t *testing.T) {
 	if err := chooseMonitor(s, &st, Monitor{}); err != nil || !reflect.DeepEqual(f.file, first) {
 		t.Fatalf("…and Default still knows what was there: %v %v", err, f.file)
 	}
+	// Sunshine never comes back: the first choice goes into its file, or, when that fails too, nothing is said to be chosen.
+	for _, noFile := range []bool{false, true} {
+		f = &fakeSun{file: copyOf(first), down: true, noFile: noFile}
+		s, st = f.serve(t), State{}
+		_ = chooseMonitor(s, &st, monA)
+		f.badStart = 2
+		err := chooseMonitor(s, &st, monB)
+		last := f.kept[len(f.kept)-1]
+		if !noFile && (err == nil || errors.Is(err, errHalf) || st.Monitor != "{a}" || last.Monitor != "{a}" || f.file["output_name"] != "{a}") {
+			t.Fatalf("put back in its file: %v %+v %v", err, st, f.file)
+		}
+		if noFile && (!errors.Is(err, errHalf) || st.Monitor != "" || last.Monitor != "" || last.MonitorWas == nil) {
+			t.Fatalf("cut short: %v %+v", err, last)
+		}
+	}
 	// The power went after the settings were written: what was there is on disk, and is not taken anew.
 	f = &fakeSun{file: copyOf(first)}
 	s, st = f.serve(t), State{}
@@ -315,7 +343,7 @@ func TestRestoreConfFile(t *testing.T) {
 	_ = os.MkdirAll(filepath.Dir(path), 0o755)
 	_ = os.WriteFile(path, []byte("nvenc_preset = 4\r\noutput_name = {a}\r\ndd_configuration_option = ensure_primary\r\ndd_hdr_option = disabled\r\n"), 0o644)
 	mine := "{mine}"
-	restoreConfFile(map[string]*string{"output_name": &mine, "dd_configuration_option": nil, "dd_resolution_option": nil, "dd_refresh_rate_option": nil, "dd_hdr_option": nil})
+	_ = restoreConfFile(map[string]*string{"output_name": &mine, "dd_configuration_option": nil, "dd_resolution_option": nil, "dd_refresh_rate_option": nil, "dd_hdr_option": nil})
 	if b, _ := os.ReadFile(path); string(b) != "nvenc_preset = 4\r\noutput_name = {mine}\r\n" {
 		t.Fatalf("%q", b)
 	}

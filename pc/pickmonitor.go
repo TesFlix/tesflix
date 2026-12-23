@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"time"
 )
 
@@ -30,8 +31,8 @@ type Picker struct {
 }
 
 // Sunshine's monitors as they stand now. With `refresh`, Sunshine is restarted once if it doesn't know one of them and
-// nothing is streaming.
-func readMonitors(c sunClient, refresh bool) ([]Monitor, error) {
+// nothing is streaming. fresh is false when it still doesn't: one that isn't listed may be connected all the same.
+func readMonitors(c sunClient, refresh bool) (list []Monitor, fresh bool, err error) {
 	read := func() ([]Monitor, bool, error) {
 		log, err := c.log()
 		if err != nil {
@@ -48,21 +49,20 @@ func readMonitors(c sunClient, refresh bool) ([]Monitor, error) {
 		list, fresh := matchMonitors(devs, live)
 		return list, fresh, nil
 	}
-	list, fresh, err := read()
+	list, fresh, err = read()
 	if err != nil || fresh || !refresh {
-		return list, err
+		return list, fresh, err
 	}
 	s := liveSetup(c)
 	if err := s.idle(); err != nil {
 		logf("monitors: Sunshine doesn't know one of them yet (%v)", err)
-		return list, nil
+		return list, false, nil
 	}
 	logf("monitors: restarting Sunshine to list one it doesn't know yet")
 	if err := s.restart(); err != nil {
-		return list, err
+		return list, false, err
 	}
-	list, _, err = read()
-	return list, err
+	return read()
 }
 
 // A choice that was cut short (the PC lost power): nothing is marked as chosen, so Default can be saved too.
@@ -77,13 +77,13 @@ func find(list []Monitor, id string) (Monitor, bool) {
 	return Monitor{}, false
 }
 
-func fromLine(st State, list []Monitor) FromLine {
+func fromLine(st State, list []Monitor, fresh bool) FromLine {
 	f := FromLine{Show: len(list) > 1 || st.Monitor != "", Name: st.MonitorName}
 	if st.Monitor != "" {
 		if m, ok := find(list, st.Monitor); ok {
 			f.Name = m.label()
 		} else {
-			f.Missing = true
+			f.Missing = fresh
 		}
 	}
 	return f
@@ -93,7 +93,7 @@ func (a *app) state() State { a.mu.Lock(); defer a.mu.Unlock(); return a.st }
 
 // The line, from what Sunshine and Windows say now. Nothing is changed or restarted for it.
 func (a *app) lookAtMonitors(c sunClient) {
-	list, err := readMonitors(c, false)
+	list, fresh, err := readMonitors(c, false)
 	st := a.state()
 	if err != nil {
 		logf("monitors: %v", err)
@@ -101,7 +101,7 @@ func (a *app) lookAtMonitors(c sunClient) {
 		a.set(func(v *View) { v.From = FromLine{Show: len(live) > 1 || st.Monitor != "", Name: st.MonitorName} })
 		return
 	}
-	f := fromLine(st, list)
+	f := fromLine(st, list, fresh)
 	f.Before = setBefore(c, st)
 	a.set(func(v *View) { v.From = f })
 }
@@ -132,19 +132,24 @@ func (a *app) loadMonitors() {
 	c := sunClient{user: st.SunUser, pass: st.SunPass}
 	if st.Monitor == "" && st.MonitorWas != nil {
 		st.Monitor = halfway
+	} else if st.Monitor != "" {
+		// (Changed in Sunshine itself, or Sunshine installed anew: the choice isn't what it streams, and can be saved again.)
+		if cfg, err := c.config(); err == nil && fmt.Sprint(cfg[keyOutput]) != st.Monitor {
+			st.Monitor = halfway
+		}
 	}
 	p := Picker{Phase: "pick", Saved: st.Monitor, Before: setBefore(c, st)}
-	list, err := readMonitors(c, true)
+	list, fresh, err := readMonitors(c, true)
 	p.List = list
 	if err != nil {
 		logf("monitors: %v", err)
 		p.Msg, p.Kind = sentence(err), "bad"
-	} else if _, ok := find(list, st.Monitor); st.Monitor != "" && st.Monitor != halfway && !ok {
+	} else if _, ok := find(list, st.Monitor); fresh && st.Monitor != "" && st.Monitor != halfway && !ok {
 		p.Missing, p.GoneW, p.GoneH = st.MonitorName, st.MonitorSize[0], st.MonitorSize[1]
 	}
 	a.set(func(v *View) {
 		if err == nil {
-			v.From = fromLine(a.st, list)
+			v.From = fromLine(a.st, list, fresh)
 			v.From.Before = p.Before
 		}
 		if v.Screen == "monitors" { // (closed meanwhile: it stays closed)
@@ -184,6 +189,8 @@ func (a *app) saveMonitor(id string) {
 			p.Msg, p.Kind = "Sunshine didn’t accept the change. Nothing was changed.", "bad"
 			if errors.Is(err, errBusy) {
 				p.Msg, p.Kind = sentence(err), "warn"
+			} else if errors.Is(err, errHalf) {
+				p.Saved, p.Msg = halfway, sentence(err)
 			}
 			a.set(func(v *View) { v.Pick = &p })
 			return
@@ -191,7 +198,7 @@ func (a *app) saveMonitor(id string) {
 		logf("monitor: streaming from %s", orDefault(st.MonitorName))
 		done := saving
 		done.Phase, done.Saved, done.Name = "saved", id, st.MonitorName
-		f := fromLine(st, was.List)
+		f := fromLine(st, was.List, true)
 		f.Before = was.Before
 		a.set(func(v *View) { v.Pick, v.From = &done, f })
 		time.Sleep(1400 * time.Millisecond) // (the green check)
@@ -231,7 +238,7 @@ func orDefault(name string) string {
 
 // An error for the window: ours read as sentences already, any other gets a plain one (it is in the log).
 func sentence(err error) string {
-	for _, e := range []error{errNoMonitors, errBusy} {
+	for _, e := range []error{errNoMonitors, errBusy, errHalf} {
 		if errors.Is(err, e) {
 			return e.Error()
 		}

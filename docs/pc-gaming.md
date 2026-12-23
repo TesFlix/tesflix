@@ -12,7 +12,7 @@ TesFlix streams games from your Windows gaming PC to the vehicle's screen. Play 
 
 Your Steam and Epic games then show in the vehicle. Tap one to play.
 
-**More than one monitor?** TesFlix for PC → **Stream from**, choose the one games should open on, **Save**. It becomes the main monitor while you play in the vehicle, and your monitors go back afterwards. **Default** undoes the choice.
+**More than one monitor?** TesFlix for PC → **Stream from**, choose the one games should open on, **Save**. It becomes the main monitor while you play in the vehicle, and your monitors go back when you quit the game. **Default** undoes the choice.
 
 **Choose which games show:** TesFlix for PC (Start menu) → **Choose games**, tap the ones to hide, **Save**.
 

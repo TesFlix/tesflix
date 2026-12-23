@@ -182,7 +182,9 @@ func runUninstall() {
 			}
 			if err != nil { // it isn't answering, or is gone: in its file, for when it next starts
 				logf("uninstall: %v", err)
-				restoreConfFile(was)
+				if err := restoreConfFile(was); err != nil {
+					logf("uninstall: %v", err)
+				}
 			}
 		}
 		if apps, err := c.apps(); err == nil {

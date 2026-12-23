@@ -17,7 +17,7 @@ import (
 
 // "Stream from": which of this PC's monitors Sunshine streams. A choice sets Sunshine's output_name
 // (the monitor's own id) and has it make that monitor the main one during a stream, so games open
-// there; Sunshine puts the layout back afterwards. What those settings held before the first choice
+// there; Sunshine puts the layout back once the game is quit. What those settings held before the first choice
 // is kept in pc.json, and Default (or uninstalling) puts exactly that back.
 //
 // The ids come from Sunshine's log: it lists the monitors once, as it starts. Which are connected
@@ -106,7 +106,7 @@ func parseDevices(log string) ([]sunDevice, error) {
 func matchMonitors(devs []sunDevice, live []winMonitor) (list []Monitor, fresh bool) {
 	fresh = true
 	used := map[string]bool{}
-	names := func(n string) (inLive, inDevs int) {
+	names := func(n string) (inLive, inDevs, on int) { // (on: of the listed ones, those Windows had on)
 		for _, m := range live {
 			if m.Friendly == n {
 				inLive++
@@ -115,20 +115,24 @@ func matchMonitors(devs []sunDevice, live []winMonitor) (list []Monitor, fresh b
 		for _, d := range devs {
 			if d.Friendly == n {
 				inDevs++
+				if d.Info != nil {
+					on++
+				}
 			}
 		}
 		return
 	}
 	for i, m := range live {
-		nl, nd := names(m.Friendly)
+		nl, nd, on := names(m.Friendly)
 		found := -1
 		for k, d := range devs {
 			if used[d.ID] || d.Friendly != m.Friendly {
 				continue
 			}
 			// Alone with its name, it is that one wherever it stands. Of several alike, only one whose place is as listed:
-			// Windows hands the DISPLAY numbers out again as monitors come and go.
-			if (nl == 1 && nd == 1) || (d.Display == m.Display && samePlace(d, m)) {
+			// Windows hands the DISPLAY numbers out again as monitors come and go, and one left alone takes the other's place,
+			// so as many must be on as were listed on.
+			if (nl == 1 && nd == 1) || (nl == on && d.Display == m.Display && samePlace(d, m)) {
 				found = k
 				break
 			}
@@ -307,7 +311,8 @@ var sunshineStatus = "http://localhost:47989/serverinfo"
 var (
 	statusHTTP  = &http.Client{Timeout: 5 * time.Second}
 	currentGame = regexp.MustCompile(`<currentgame>\s*(\d+)\s*</currentgame>`)
-	errBusy     = errors.New("A game is streaming. End it in the vehicle, then try again.")
+	errBusy     = errors.New("A game is still open. Quit it, then try again.")
+	errHalf     = errors.New("Sunshine stopped partway. Choose again.") // (its settings could not be put back)
 )
 
 // Whether Sunshine is running a game or the desktop for someone: also while the stream itself is paused, when a
@@ -335,6 +340,7 @@ type monitorSetup struct {
 	busy    func() (bool, error)
 	restart func() error // and wait until it answers
 	keep    func(State) error
+	file    func(map[string]*string) error // straight into Sunshine's file, for when it isn't answering
 }
 
 func (s monitorSetup) idle() error {
@@ -348,7 +354,7 @@ func (s monitorSetup) idle() error {
 
 func liveSetup(c sunClient) monitorSetup {
 	return monitorSetup{
-		config: c.config, save: c.saveConfig, busy: sunshineBusy, keep: saveState,
+		config: c.config, save: c.saveConfig, busy: sunshineBusy, keep: saveState, file: restoreConfFile,
 		restart: func() error {
 			if err := restartService(sunshineSvc); err != nil {
 				return err
@@ -396,9 +402,14 @@ func chooseMonitor(s monitorSetup, st *State, m Monitor) error {
 	}
 	undo := func(err error) error {
 		if e := s.save(cfg); e != nil {
-			logf("monitor: couldn't put Sunshine's settings back: %v", e)
-			st.MonitorWas = was
-			return err
+			if e2 := s.file(displayWas(cfg)); e2 != nil {
+				logf("monitor: couldn't put Sunshine's settings back: %v; %v", e, e2)
+				st.Monitor, st.MonitorName, st.MonitorSize, st.MonitorWas = "", "", [2]int{}, was // (cut short: halfway)
+				if e := s.keep(*st); e != nil {
+					logf("monitor: %v", e)
+				}
+				return fmt.Errorf("%w (%v)", errHalf, err)
+			}
 		}
 		if e := s.keep(*st); e != nil {
 			logf("monitor: %v", e)
@@ -425,12 +436,12 @@ func chooseMonitor(s monitorSetup, st *State, m Monitor) error {
 	return nil
 }
 
-// Default, written straight into Sunshine's file: for an uninstall while Sunshine isn't answering.
-func restoreConfFile(was map[string]*string) {
+// These settings, written straight into Sunshine's file while Sunshine isn't answering; it reads them when it next starts.
+func restoreConfFile(was map[string]*string) error {
 	path := filepath.Join(sunshineDir, "config", "sunshine.conf")
 	b, err := os.ReadFile(path)
 	if err != nil {
-		return
+		return err
 	}
 	var keep []string
 	for _, line := range strings.Split(strings.ReplaceAll(string(b), "\r\n", "\n"), "\n") {
@@ -446,7 +457,5 @@ func restoreConfFile(was map[string]*string) {
 			keep = append(keep, k+" = "+*v)
 		}
 	}
-	if err := os.WriteFile(path, []byte(strings.Join(keep, "\r\n")+"\r\n"), 0o644); err != nil {
-		logf("uninstall: %v", err)
-	}
+	return os.WriteFile(path, []byte(strings.Join(keep, "\r\n")+"\r\n"), 0o644)
 }
