@@ -24,8 +24,6 @@ if ! find "$CONFIG_DIR" -path "$CONFIG_DIR/cache/chrome" -prune -o -exec chown -
   AS_ROOT=1
 fi
 chown -R "$PUID:$PGID" /opt/yt-dlp 2>/dev/null || true
-# The setting Browser's sandbox needs is a file on the host: put where the host has it (docs/settings.md, Browser).
-cp -f /app/browser-seccomp.json "$CONFIG_DIR/browser-seccomp.json" 2>/dev/null || true
 # Spotify's hidden browser draws on a pretend screen, which wants this folder to exist.
 mkdir -p /tmp/.X11-unix 2>/dev/null && chmod 1777 /tmp/.X11-unix 2>/dev/null || true
 

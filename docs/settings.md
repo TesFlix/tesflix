@@ -249,10 +249,7 @@ Each person adds their own: Settings → Sources → Watch → Add. On the vehic
 Any website, on the vehicle's screen, while driving too.
 
 - **Adding it.** Each person adds it for themselves: Settings → Sources → Add to Watch → Browser. Its tab then stands in the dock. Settings → Browser has the start page, favorites and **Hold to remove**.
-- **The container setting it needs.** Browser opens any site, so its Chrome runs only inside Chrome's own sandbox, and Docker blocks what that needs. Until the setting is there, Browser isn't offered (Admin → Server → Start-up checks says so). Start this version once, so that the file is in `/config`, then add:
-  - Unraid: edit the container, switch on **Advanced View**, and add to **Extra Parameters**: `--security-opt seccomp=/mnt/user/appdata/tesflix/browser-seccomp.json` (your own config folder, if it is another).
-  - Docker Compose: uncomment `security_opt` in `docker-compose.yml`.
-  - The file is Docker's default profile with three calls allowed (`clone`, `clone3`, `unshare`), which start a process shut off from the rest.
+- **Its sandbox.** Browser opens any site, so its Chrome keeps each page away from the server's files, network and other programs. Where that can't work (a container started with `no-new-privileges`, or without Docker's usual capabilities), Browser isn't offered, and Admin → Server → Start-up checks says so.
 - **What it can't reach.** Your home network, the server and your home's own internet address, for everyone, the owner too. It uses the web's ports only (80, 443, 8080, 8443). Downloads are refused.
 - **Sign-ins.** It starts signed in nowhere, and keeps each person's cookies in their own profile in `/config/browser`. Settings → Browser → **Share my TesFlix sign-ins** opens Netflix, YouTube and the others signed in; off again takes them out.
 - **Memory.** It counts as one of the person's hidden browsers (`BROWSER_MEMORY_GB`), and is kept ready while one of their screens has TesFlix open.

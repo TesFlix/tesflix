@@ -45,6 +45,11 @@ RUN cmake -S tc -B build -DCMAKE_BUILD_TYPE=Release -DMLC_SRC=/src/moonlight-com
  && cmake --build build -j"$(nproc)" --target tc-moonlight \
  && strip build/tc-moonlight && ls -l build/tc-moonlight && build/tc-moonlight params
 
+# chrome-sandbox: the helper Chrome's sandbox starts through, for Browser (docker/chrome-sandbox.c says why it is ours).
+FROM moonlight AS chromebox
+COPY docker/chrome-sandbox.c ./
+RUN gcc -O2 -Wall -Wextra -Werror -static -o /chrome-sandbox chrome-sandbox.c
+
 # go-librespot: Spotify's control player (GPL-3.0), which does search, the library and
 # telling Spotify's web player what to play (lib/spotify.js). Pinned to one commit; its
 # source ships in the image under /app/src/go-librespot.
@@ -88,8 +93,9 @@ RUN npm ci --omit=dev && npm cache clean --force
 COPY server.js ./
 COPY lib ./lib
 COPY public ./public
-# What Docker must allow for Browser's sandbox (docs/settings.md); the start-up puts a copy in /config.
-COPY docker/browser-seccomp.json ./browser-seccomp.json
+# In the place of Google's own helper, which Chrome's package then puts beside it (.distrib) at every install.
+RUN dpkg-divert --local --rename --add /opt/google/chrome/chrome-sandbox
+COPY --from=chromebox --chmod=4755 /chrome-sandbox /opt/google/chrome/chrome-sandbox
 COPY --from=pcapp /out/TesFlixSetup.exe ./pc-bin/TesFlixSetup.exe
 COPY --from=chiaki /src/build/tc-chiaki /usr/local/bin/tc-chiaki
 COPY ps/ ./src/tc-chiaki/

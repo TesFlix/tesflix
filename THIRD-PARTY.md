@@ -13,7 +13,6 @@ Each is a separate program the server starts.
 | `go-librespot` (Spotify) | [go-librespot](https://github.com/devgianlu/go-librespot) at the `Dockerfile`'s commit, with its changes | GPL-3.0 | all of it at `/app/src/go-librespot` |
 | `yt-dlp` (YouTube) | its own release | Unlicense | [yt-dlp](https://github.com/yt-dlp/yt-dlp) |
 | `ffmpeg`, system libraries | Debian packages | GPL, LGPL | Debian; terms at `/usr/share/doc/<package>/copyright` |
-| `browser-seccomp.json` (Browser's container setting) | Docker's default profile from [moby](https://github.com/moby/profiles), with `clone`, `clone3` and `unshare` allowed | Apache-2.0 | `docker/browser-seccomp.json` |
 | Google Chrome (Spotify's player) | **not in the image.** Each container fetches it from Google as it starts and keeps the package in `/config/cache/chrome` | Google's terms | none |
 
 ## Server dependencies (`package.json`)
