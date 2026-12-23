@@ -563,7 +563,7 @@ async function server() {
 // shown: a row with no timeline has no strip, and a game's record doesn't say which vehicle.
 let sData = null, sKind = 'all', sRough = false, sWho = 'all';
 const mins = (s) => s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.round(s % 3600 / 60)} min` : s >= 60 ? `${Math.round(s / 60)} min` : `${s || 0} s`;
-const SEG = { wait: 'Starting', ok: 'Playing', low: 'Playing at a lower picture', stall: 'Stalled', pause: 'Paused', error: 'Stopped by an error', end: 'After its end', gap: 'Not recorded' };
+const SEG = { wait: 'Starting', ok: 'Playing', low: 'Playing at a lower picture', stall: 'Stalled', pause: 'Paused', error: 'Stopped by an error', end: 'After its end', gap: 'Not recorded', lag: 'Slow to respond', slow: 'Pictures lost' };
 const SEG_ORDER = Object.keys(SEG);
 // The filters are the server's (lib/sessions.js view): the counts beside them and the line under them follow all three.
 async function sessions() {
@@ -597,10 +597,14 @@ const placeBars = (root) => {
 };
 // The line above the bar: whose, on which screen, what; and how much of it played (playing, at any picture).
 const whose = (x) => `<p class="tl-who"><span>${x.name ? `<b>${esc(x.name)}</b>` : '<span class="faint">Person not recorded</span>'}${x.vehicle ? ` on ${esc(vehicleText(x.vehicle))}` : ''}${x.what ? `, ${esc(x.what)}` : ''}</span>${x.segs.length ? `<span>Played <b>${mins(x.secs)}</b>, open ${mins(x.open ?? x.secs)}</span>` : ''}</p>`;
+// A game's delay: how much, and where it comes from (lib/sessions.js gameDelay).
+const delayHtml = (d) => `<div class="gd"><div class="gd-h"><b>Delay ${d.usual} ms</b> usually<span class="muted">, ${d.worst} ms at worst${d.unmeasured ? `; ${esc(d.unmeasured)} not measured` : ''}</span></div>
+          <div class="gd-bar" aria-hidden="true">${d.parts.map((p, i) => `<i class="p${i + 3 - d.parts.length}" data-w="${d.usual ? p[1] / d.usual * 100 : 0}"></i>`).join('')}</div>
+          <div class="tl-key">${d.parts.map((p, i) => `<span><i class="p${i + 3 - d.parts.length}"></i>${esc(p[0])} <b>${p[1]} ms</b></span>`).join('')}</div></div>`;
 // What a session opens to: whose it was, its bar, its facts, and Copy report. `k` names it for Copy report: a row's number, or row.part.
 function sessionDetails(x, k) {
   return `${whose(x)}${x.segs.length ? bar(x) : x.kind === 'video' ? '<p class="faint">This page’s build sent no record of what happened along the way.</p>' : ''}
-        <dl class="facts">${x.facts.map(([a, b]) => `<div><dt>${esc(a)}</dt><dd>${esc(b)}</dd></div>`).join('')}</dl>
+        ${x.delay ? delayHtml(x.delay) : ''}<dl class="facts">${x.facts.map(([a, b]) => `<div><dt>${esc(a)}</dt><dd>${esc(b)}</dd></div>`).join('')}</dl>
         <div class="acts"><button class="btn" data-copys="${k}">Copy report</button>${x.file ? `<a class="btn" href="/api/games/telemetry/${encodeURIComponent(x.file)}" target="_blank" rel="noopener">Full record</a>` : ''}${x.ticket ? `<button class="btn" data-open="${x.ticket}">Open #${x.ticket}</button>` : ''}</div>`;
 }
 // The tip: what a stretch of a bar, or a point of a rate line, was. One for the page, by the pointer or the focused stretch.
@@ -640,8 +644,8 @@ function drawSessions() {
       <tr class="exp" id="sx-${i}" hidden><td colspan="7"><div class="sx">
         ${x.parts ? `<div class="starts">${x.parts.map((p, j) => `<div class="start"><button class="srow" data-part="${i}.${j}" aria-expanded="false"><span class="nowrap">${esc(at(p))}</span><span class="nowrap">${mins(p.secs)}</span><span>${wentHtml(p)}</span></button>
           <div class="sdet" id="sp-${i}-${j}" hidden>${sessionDetails(p, `${i}.${j}`)}</div></div>`).join('')}</div>` : sessionDetails(x, i)}</div></td></tr>`).join('') || '<tr><td colspan="7" class="muted">No session fits.</td></tr>'}</tbody></table></div>
-    <p class="faint read gap2">Kept 30 days. A session is one video, one game, or one sitting of music; a title started again on the same screen within five minutes is one session. “Rough” is more than 1% of pictures dropped that the screen could have drawn, a stall over two seconds, a reconnect, or an end by an error; for a game, a freeze over two seconds or more than five breaks in the sound.</p>` : ''}`;
-  placeBars(el);
+    <p class="faint read gap2">Kept 30 days. A session is one video, one game, or one sitting of music; a title started again on the same screen within five minutes is one session. “Rough” is more than 1% of pictures dropped that the screen could have drawn, a stall over two seconds, a reconnect, or an end by an error; for a game, a freeze over two seconds, more than five breaks in the sound, a usual delay over 100 ms, or more than 20% of its pictures lost on the way. A game’s delay leaves out the PC’s or service’s own encoding, which isn’t measured.</p>` : ''}`;
+  placeBars(el); widths(el);
   el._list = list;
   if (d.since && d.charts) { redraw = () => sessionCharts(d.charts); redraw(); widths(el); }
 }
@@ -685,12 +689,63 @@ $('sessions-in').addEventListener('click', (e) => {
     const [i, j] = String(c.dataset.copys).split('.'), row = $('sessions-in')._list[Number(i)], x = j == null ? row : row.parts[Number(j)];
     const text = [`TesFlix session: ${x.kind} on ${x.svc}, ${x.who === 'owner' ? 'the owner' : x.who ? 'a friend' : 'person not recorded'}${x.vehicle ? `, ${vehicleText(x.vehicle)} ${x.vehicle.screen || ''} ${x.vehicle.browser || ''}`.trimEnd() : ''}`,
       `Began ${new Date(x.at).toISOString().replace('T', ' ').slice(0, 19)} UTC   Length ${mins(x.secs)}${x.wait == null ? '' : `   Wait to start ${(x.wait / 1000).toFixed(1)} s`}`, `How it went: ${x.went}`,
-      ...x.facts.map(([a, b]) => `${a}: ${b}`), ...(x.segs.length ? [`Along it: ${x.segs.map(([s, n]) => `${SEG[s].toLowerCase()} ${mins(n)}`).join(', ')}`] : [])].join('\n');
+      ...(x.delay ? [`Delay: ${x.delay.usual} ms usually, ${x.delay.worst} ms at worst (${x.delay.parts.map(([a, n]) => `${a.toLowerCase()} ${n}`).join(', ')})`] : []), ...x.facts.map(([a, b]) => `${a}: ${b}`), ...(x.segs.length ? [`Along it: ${x.segs.map(([s, n]) => `${SEG[s].toLowerCase()} ${mins(n)}`).join(', ')}`] : [])].join('\n');
     if (navigator.clipboard) navigator.clipboard.writeText(text).catch(() => {});
     return say('Copied.');
   }
   if (e.target.closest('a, button')) return;
   const r = e.target.closest('tr.clk'); if (r) { const x = $(`sx-${r.dataset.x}`); x.hidden = !x.hidden; }
+});
+
+// ---- Words cut off -------------------------------------------------------------------------------------------------
+// Words cut off with "…" (a title or a line too long for its column, anywhere on the page, as drawn now or later): held
+// under the pointer a moment, they slide along to show the rest at an easy pace, wait, and slide back, again and again
+// while the pointer stays; it leaves, they slide back, quicker. With reduced motion, the whole of them as the pointer's tip instead.
+const SLIDE = { speed: 45, wait: 350, end: 1200, start: 800 }; // (px a second; ms before it starts, at the end, at the start)
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+function cutOf(t) {
+  for (let e = t, i = 0; e && e.nodeType === 1 && e !== document.body && i < 4; e = e.parentElement, i++) {
+    if (getComputedStyle(e).textOverflow === 'ellipsis') return e.scrollWidth > e.clientWidth + 1 ? e : null;
+  }
+  return null;
+}
+// One slide of `el`'s words to `to` (px along), eased at both ends; a newer slide of it ends this one.
+function slideTo(el, to, after = 0, fast = false) {
+  const from = el.scrollLeft, d = Math.abs(to - from), me = (el._slide || 0) + 1;
+  el._slide = me;
+  if (!d) return new Promise(r => setTimeout(r, after));
+  const ms = Math.max(fast ? 300 : 600, d / (SLIDE.speed * (fast ? 3 : 1)) * 1000);
+  return new Promise((done) => {
+    const t0 = performance.now() + after;
+    const tick = (now) => {
+      if (el._slide !== me) return done();
+      const k = Math.min(1, Math.max(0, (now - t0) / ms)), e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
+      el.scrollLeft = from + (to - from) * e;
+      if (k < 1) requestAnimationFrame(tick); else done();
+    };
+    requestAnimationFrame(tick);
+  });
+}
+let held = null;
+document.addEventListener('pointerover', async (e) => {
+  if (e.pointerType === 'touch') return;
+  const el = cutOf(e.target);
+  if (!el || el === held) return;
+  if (calm()) { if (!el.title) el.title = el.textContent.trim(); return; }
+  held = el;
+  let first = true;
+  while (held === el) {
+    await slideTo(el, el.scrollWidth - el.clientWidth, first ? SLIDE.wait : SLIDE.start);
+    first = false;
+    if (held !== el) break;
+    await slideTo(el, 0, SLIDE.end);
+  }
+});
+document.addEventListener('pointerout', (e) => {
+  if (!held || (e.relatedTarget && held.contains(e.relatedTarget))) return;
+  if (!held.contains(e.target)) return;
+  const el = held; held = null;
+  slideTo(el, 0, 0, true); // (back to the start quicker than it read)
 });
 
 // ---- start --------------------------------------------------------------------------------------------------------

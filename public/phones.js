@@ -1,5 +1,6 @@
 // Phones as remotes: pairing, what the car tells them, their commands, and Up Next.
-import { $, esc, enc, LEVEL_NAME, LEVEL_SAY, PHONE_SAY, levelChip, levelSaid, levelSays, levelSeg, rowSay, showSay } from './util.js';
+import { $, esc, enc, LEVEL_NAME, LEVEL_SAY, PHONE_SAY, levelChip, levelSaid, levelSays, levelSeg, rowSay, showSay, CHOOSE } from './util.js';
+import { pickNow } from './guest.js';
 import { goTo, routeNow } from './util.js';
 import { audioUnlocked, soundHeard } from './player.js';
 import { NAMED } from './pcinput.js';
@@ -9,7 +10,7 @@ import { ICONS } from './icons.js';
 import { PHONE_SVG, noCamera, waitLine } from './setup.js';
 import { curTrack, music, musicFrom, musicPlaying, nextTrack, playMusic, prevTrack, queueTrack, renderMusic, setShuffle, startTrack, stopMusic, toggleMusic } from './music.js';
 import { holdButton } from './settings.js';
-import { channelStep, current, hasChannels, listOn, openHanded, pickOn, ytPick, openQueued, player, qualities, renderRepeat, setAudio, setFav, setQuality, setSub, showControls } from './playback.js';
+import { channelStep, current, hasChannels, listOn, openHanded, pickOn, ytPick, openQueued, player, qualities, renderRepeat, setAudio, setFav, setQuality, setSub, shortsMore, shortsNext, showControls } from './playback.js';
 import { closeGame, game, gameInfo, inPip, openGame } from './games.js';
 import { askEnded, askRearSignin, askScreenRole, chosenBy as followChosen, follow,followAsk, followAsked, followConn, offerFront, pointed, serverNow, setLevel, setMyName, syncClock, update as followUpdate } from './follow.js';
 import { chosenBy, closePlayer, musicChosen, setRear, setWatchNotice } from './playback.js';
@@ -26,6 +27,10 @@ import { buttonTip, comeGo } from './tip.js';
 
 export let carId = pref.get('carId', null);
 if (!carId) { carId = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now()); pref.set('carId', carId); }
+/** Where a change to Up Next goes: this screen's own, or, from a guest's pages (public/guest.js), the main screen's. */
+export const QUEUE_AT = CHOOSE ? '/api/remote/queue' : '/api/car/queue';
+/** The main screen's Up Next, as a guest's pages hear of it. */
+export function guestQueue(list) { carQueue = list; renderNext(); }
 export let carEvents = null, lastPublish = 0, publishTimer = null, remoteCount = 0, carQueue = [];
 // This tab's own id (another screen of the same browser shares the car's id: see 'busy').
 const screenId = (() => { try { let v = sessionStorage.getItem('tesflix.screen'); if (!v) { v = crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now(); sessionStorage.setItem('tesflix.screen', v); } return v; } catch { return ''; } })();
@@ -156,9 +161,9 @@ function playerState() {
   return {
     view: 'player', hash: routeNow(), sk: current.sk, id: current.id,
     title: current.title || $('p-title').textContent, sub: current.subtitle || $('p-sub').textContent, thumb: current.thumb || null,
-    live: !!(current.live || player.live), relay: !!current.relay, onAir: !!current.onAir, fav: current.canFav ? !!current.fav : null, state: player.state, // (fav null: nothing to keep a favourite in, no star)
+    live: !!(current.live || player.live), relay: !!current.relay, onAir: !!current.onAir, fav: current.canFav ? !!current.fav : null, state: player.state, // (fav null: nothing to keep a favorite in, no star)
     chan: hasChannels(), // (a live channel opened from a list: the phone's previous and next go along it)
-    more: !!(listNext() || ytPick()) && !adding(), // (a YouTube playlist with a video after this one, or YouTube's own pick: the phone's next goes to it)
+    more: !!(shortsMore() || listNext() || ytPick()) && !adding(), // (a YouTube playlist with a video after this one, or YouTube's own pick: the phone's next goes to it)
     time: Math.round(player.currentTime * 10) / 10, duration: player.duration || 0,
     quality: current.quality, level: current.level, height: player.height || 0, levels: qualities(),
     subId: current.sub, audio: current.audio, tracks: current.tracks,
@@ -256,7 +261,7 @@ function handleCmd(c) {
     case 'sub': setSub(c.subId); break;
     case 'fav': setFav(c.on); break;
     case 'nav': goTo(c.hash); break;
-    case 'next': playNext(false); break;
+    case 'next': if (carQueue.length || !shortsNext()) playNext(false); break; // (Shorts and X's videos: the next of them)
     case 'chan': channelStep(c.d); break; // (channel up or down)
     case 'music': musicFrom(c).then(list => {
       if (!$('player').hidden) goTo('#/'); // a video gives way to the music
@@ -265,7 +270,12 @@ function handleCmd(c) {
     }).catch(err => toast(err.message)); break;
     // From a following screen, at "choose": songs as its list had them, and a game (its controller plays it).
     case 'mlist': if (!$('player').hidden) goTo('#/'); playMusic(c.list, c.i || 0, !!c.shuffle, true); musicChosen(songOf(c.list, c.i)); break;
-    case 'game': if (!$('player').hidden) leavePlayer(); openGame(c.kind, c.id, c.name, c.where, true); break;
+    // (From a follower at Choose. GeForce NOW's is asked for on its own page: its queue comes first, gfn.js.)
+    case 'game':
+      if (c.kind === 'gfn') { closeGame(); goTo(`#/games/gfn/play/${enc(c.id)}/${enc(c.name || '')}`); }
+      else { if (!$('player').hidden) leavePlayer(); openGame(c.kind, c.id, c.name, c.where, true); }
+      musicChosen(c.name || 'a game'); // ("iPad chose …", as for songs)
+      break;
     case 'mqueue': api(`/api/src/${c.sk}/item/${enc(c.id)}`).then(t => queueTrack(t, c.at)).catch(err => toast(err.message)); break;
     case 'mtoggle': toggleMusic(); break;
     case 'mnext': nextTrack(false); break;
@@ -346,7 +356,7 @@ function renderHomeNext() {
   const clear = box.querySelector('[data-un-clear]');
   clear.onclick = () => {
     clearingQ = true; renderHomeNext();
-    undoable('Up Next cleared', () => api('/api/car/queue', { body: { car: carId, op: 'clear' } }), () => { clearingQ = false; renderHomeNext(); });
+    undoable('Up Next cleared', () => api(QUEUE_AT, { body: { car: carId, op: 'clear' } }), () => { clearingQ = false; renderHomeNext(); });
   };
   row.onclick = (e) => {
     const c = e.target.closest('[data-qid]'); if (!c) return;
@@ -357,7 +367,7 @@ function renderHomeNext() {
 }
 function removeOne(q) {
   goneQ.add(q.qid); renderHomeNext();
-  undoable(`Removed ${q.title}`, () => api('/api/car/queue', { body: { car: carId, op: 'remove', qid: q.qid } }), () => { goneQ.delete(q.qid); renderHomeNext(); });
+  undoable(`Removed ${q.title}`, () => api(QUEUE_AT, { body: { car: carId, op: 'remove', qid: q.qid } }), () => { goneQ.delete(q.qid); renderHomeNext(); });
 }
 function upNextSheet(q) {
   const card = $('sheet-card');
@@ -373,9 +383,10 @@ function upNextSheet(q) {
   card.onclick = async (e) => {
     const b = e.target.closest('[data-un]'); if (!b) return;
     closeSheet();
-    const op = (body) => api('/api/car/queue', { body: { car: carId, ...body } });
+    const op = (body) => api(QUEUE_AT, { body: { car: carId, ...body } });
     try {
-      if (b.dataset.un === 'play') { await op({ op: 'remove', qid: q.qid }); await playQueued(q); }
+      if (CHOOSE && b.dataset.un === 'play') { if (await pickNow(q)) await op({ op: 'remove', qid: q.qid }); }
+      else if (b.dataset.un === 'play') { await op({ op: 'remove', qid: q.qid }); await playQueued(q); }
       else if (b.dataset.un === 'top') await op({ op: 'move', qid: q.qid, to: 0 });
       else if (b.dataset.un === 'remove') await op({ op: 'remove', qid: q.qid });
     } catch (err) { toast(err.message); }

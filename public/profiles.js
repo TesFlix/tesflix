@@ -2,7 +2,7 @@
 // requests from friends.
 import { $, esc } from './util.js';
 import { goTo, routeNow } from './util.js';
-import { backdrop, chrome, gamesIndex, lastArt, route, searchHint, start } from './app.js';
+import { HELD, backdrop, chrome, gamesIndex, route, searchHint, start } from './app.js';
 import { api, dropHome, reloadSession, session, toast, view } from './core.js';
 import { showLogin, waitLine } from './setup.js';
 import { avColor } from './settings.js';
@@ -102,7 +102,7 @@ export const LOCK_SVG = '<span class="who-lock" aria-hidden="true"><svg width="1
 export async function showWho(first = false) {
   closePlayer();
   chrome(!first, 'who');
-  backdrop(lastArt);
+  backdrop(HELD);
   if (!profiles.length) await loadProfiles();
   const cur = currentProfile();
   view.innerHTML = `<div class="whos fade-in"><h1>Who’s watching?</h1>

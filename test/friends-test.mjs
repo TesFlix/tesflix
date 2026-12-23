@@ -285,17 +285,17 @@ ok(/\/api\/src\/plex-friendown01x\/img/.test((h.body.continue[0] || {}).thumb ||
   ok(media.length > 0 && media.every(a => a.ua.startsWith('TesFlix')), `…every part of it fetched by TesFlix’s relay, never by ffmpeg, whose command line would carry the token (${[...new Set(media.map(a => a.ua.split('/')[0]))].join(', ')})`);
   const it = (await owner.req('GET', `/api/src/plexlive/item/${encodeURIComponent(ch.id)}?q=1080`)).body;
   ok(it.live === true && it.guided === true && it.title === 'Mock Morning' && it.station === 'Mock News', '…the player says what is on');
-  ok((await owner.req('POST', '/api/src/plexlive/live/fav', { id: ch.id, on: true })).status === 200, '…the owner keeps it as a favourite');
+  ok((await owner.req('POST', '/api/src/plexlive/live/fav', { id: ch.id, on: true })).status === 200, '…the owner keeps it as a favorite');
   const og = (await owner.req('GET', '/api/src/tv/live/groups')).body, ofav = (await owner.req('GET', `/api/src/tv/live/channels?group=${encodeURIComponent(':fav')}`)).body;
   ok(og.favorites === 1 && og.recent === 1 && ofav.channels.map(c => c.name).join() === 'Mock News', '…in Favorites, and in Recent from its playing');
   const sent = JSON.stringify([info, g, news, gd, again, gl, all, sp, it, og, ofav,(await owner.req('GET', '/api/session')).body]);
   ok(!sent.includes('mock-token') && !sent.includes('X-Plex-Token'), 'nothing the page is sent carries the Plex token');
-  // Jamie: their own switch, their own sign-in, their own favourites and groups.
+  // Jamie: their own switch, their own sign-in, their own favorites and groups.
   ok((await car.req('POST', '/api/plexlive/enable', {})).body.on === true, 'Jamie turns on their own Plex Channels');
   before = (await epg()).length;
   const jg = (await car.req('GET', '/api/src/tv/live/groups')).body;
   asked = (await epg()).slice(before).filter(a => a.path === '/epg/lineups/plex/channels');
-  ok(asked.length === 1 && asked[0].token === 'tok-friend1' && jg.favorites === 0 && jg.recent === 0, '…read with Jamie’s own Plex sign-in, without the owner’s favourites or recent channels');
+  ok(asked.length === 1 && asked[0].token === 'tok-friend1' && jg.favorites === 0 && jg.recent === 0, '…read with Jamie’s own Plex sign-in, without the owner’s favorites or recent channels');
   ok((await car.req('POST', '/api/sources/plexlive', { hiddenGroups: ['Other'] })).status === 200 && !(await car.req('GET', '/api/src/tv/live/groups')).body.groups.some(x => x.name === 'Other')
     && (await owner.req('GET', '/api/src/tv/live/groups')).body.groups.some(x => x.name === 'Other'), '…Jamie hides a group of theirs, and the owner’s stays');
   ok((await car.req('POST', '/api/plexlive/enable', { on: false })).body.on === false && !(await mineOf(car)) && (await car.req('GET', '/api/src/plexlive/live/groups')).status === 404 && !!(await mineOf(owner)), '…and turns theirs off; the owner’s stays on');
@@ -530,6 +530,13 @@ const fPage = await car5.req('GET', '/admin', null, true), fFile = await car5.re
 ok(fPage.status === 403 && fFile.status === 403 && fData.status === 403 && fSes.status === 403 && !(await fPage.text()).includes('admin.js'), 'a friend who opens /admin by its address gets no access');
 const outPage = await jar().req('GET', '/admin', null, true);
 ok(outPage.redirected && !(await outPage.text()).includes('TesFlix admin'), 'signed out, /admin goes to the sign-in page');
+// TesFlix for PC's page and its download: for whoever may add a PC, so not a friend, and nobody signed out.
+const PC_FILES = ['/pc', '/pc.html', '/v/x/pc.html', '/pc/TesFlixSetup.exe'];
+const pcTo = async (j) => { const out = []; for (const p of PC_FILES) { const r = await j.req('GET', p, null, true); out.push(r.redirected ? new URL(r.url).pathname + new URL(r.url).search : r.status); } return out; };
+const pcOut = await pcTo(jar()), pcFriend = await pcTo(car5), pcOwner = await owner.req('GET', '/pc', null, true);
+ok(pcOut.every(x => x === '/?to=pc'), `signed out, /pc and its download go to the sign-in page (${pcOut.join(', ')})`);
+ok(pcFriend.every(x => x === '/'), `a friend who opens /pc by its address goes home (${pcFriend.join(', ')})`);
+ok(pcOwner.status === 200 && !pcOwner.redirected && (await pcOwner.text()).includes('Download for Windows'), 'the owner gets it');
 await boss.req('POST', '/api/profiles/switch', { id: 'kid1' });
 ok((await boss.req('GET', '/api/admin/today')).status === 403, 'on a Plex Home profile that isn’t the account’s own, no admin page either');
 

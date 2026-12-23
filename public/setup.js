@@ -3,7 +3,7 @@
 import { $, esc, enc } from './util.js';
 import { isRear } from './phones.js';
 import { goTo, routeNow } from './util.js';
-import { backdrop, boot, chrome, lastArt, retryBtn, route } from './app.js';
+import { HELD, backdrop, boot, chrome, retryBtn, route } from './app.js';
 import { allSections, api, forgetHome, pref, reloadSession, session, signedOutBy, sourceName, sources, toast, view } from './core.js';
 import { BRAND, ICONS } from './icons.js';
 import { showHome } from './home.js';
@@ -50,7 +50,7 @@ const providers = () => `<ul class="sc-provs" aria-label="You can add">
 
 // The page around a setup card. opts: step (0-2), close (href), back (href), foot (html), wide (card has a QR)
 export function setupPage(inner, opts = {}) {
-  backdrop(lastArt);
+  backdrop(HELD);
   const top = opts.close ? `<a class="glass-btn sc-close" href="${opts.close}" aria-label="Close">${CLOSE_SVG}</a>` : opts.back ? `<a class="glass-btn sc-back" href="${opts.back}" aria-label="Back">${BACK_SVG}</a>` : '';
   view.innerHTML = `<div class="setup">
     <div class="ob-glow" aria-hidden="true"></div>
@@ -305,7 +305,7 @@ export async function showPlexLink() {
 
 export async function showLibraries(sk, onboarding) {
   chrome(!onboarding, 'settings');
-  backdrop(lastArt);
+  backdrop(HELD);
   view.innerHTML = `<div class="settings"><div class="set-main"><div class="group">${'<div class="set-row who"><span class="grow"><span class="sk sk-line"></span></span></div>'.repeat(4)}</div></div></div>`;
   const r = await api(`/api/sources/${sk}/libraries`);
   if (onboarding && !r.libraries.length) {

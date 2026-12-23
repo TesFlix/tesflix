@@ -144,7 +144,9 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          build-args: GIT_SHA=${{ github.sha }}
+          build-args: |
+            GIT_SHA=${{ github.sha }}
+            TESFLIX_CHANNEL=${{ github.ref == 'refs/heads/dev' && 'dev' || 'release' }}
           cache-from: type=gha
 
       - name: Summary

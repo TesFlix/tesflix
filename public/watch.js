@@ -6,7 +6,7 @@
 // the server's splitter, the same clock. Its brightness and subtitles are its own. What it may do on the vehicle is its level, set with the
 // code and changed on the vehicle (lib/watch.js): at Watch nothing (each play button wears a lock, and a tap says who has
 // the controls); at Control play or pause, skip, seek and stop, for a film or music (a game stays the vehicle's); at
-// Choose also Browse: the phone remote's pages over the picture, to pick what plays for everyone (public/choose.js).
+// Choose also Browse: the vehicle's own pages over the picture, to pick what plays for everyone (public/choose.js).
 // Its sound, for headphones: one button, off on every fresh page until the person taps it (stage 3).
 // A multi-view on the vehicle (`multi`): its tiles, as the vehicle has them, the tile heard heard (public/mvmirror.js), from
 // its state as a device is told it (tiles' titles and times only); at Control a tap on another tile hears it for everyone.

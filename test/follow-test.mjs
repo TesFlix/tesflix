@@ -250,18 +250,18 @@ ok(remote.leadOf(REAR) === TESLA, '…and follows what it plays next');
   const ch = remote.chooserScreen(REAR);
   ok(ch.lead === TESLA && ch.name === remote.nameOf(REAR) && ch.key === `s:${REAR}` && ch.kind === 'screen', `…at Choose: it picks for the main screen it follows, named as it is there (“${ch.name}”)`);
   ok(err(() => remote.chooserScreen(THEIRS)) === 'NO_FRONT', '…another person’s screen has no main screen of this one’s to pick for');
-  const yes = ['toggle', 'pause', 'resume', 'seek', 'skip', 'stop', 'hear', 'mtoggle', 'mnext', 'mprev', 'mseek', 'mstop', 'play', 'music', 'next', 'chan', 'mjump', 'mshuffle', 'mrepeat'];
-  const no = ['sub', 'audio', 'quality', 'fav', 'kbtext', 'kbkey', 'nav', 'game', 'mlist', 'mqueue', 'queue', 'nonsense'];
+  const yes = ['toggle', 'pause', 'resume', 'seek', 'skip', 'stop', 'hear', 'mtoggle', 'mnext', 'mprev', 'mseek', 'mstop', 'play', 'music', 'next', 'game', 'chan', 'mjump', 'mshuffle', 'mrepeat'];
+  const no = ['sub', 'audio', 'quality', 'fav', 'kbtext', 'kbkey', 'nav', 'mlist', 'mqueue', 'queue', 'nonsense'];
   const named = (t) => (t === 'stop' ? { type: t, view: 'player', sk: 'plex', id: '6' } : { type: t }); // (Stop names what it stops: below)
   ok(yes.filter(t => t !== 'mstop').every(t => !err(() => remote.chooserMay(ch, named(t)))) && no.every(t => err(() => remote.chooserMay(ch, { type: t })) === 'REAR_LOCKED') && remote.CHOOSER_CMDS.slice().sort().join() === yes.slice().sort().join(),
-    `its commands: Control’s and picking what plays (${yes.length}); not the main screen’s subtitles, quality or stars, the PC’s keyboard, a page or a game (${no.length} refused)`);
-  // A security review (2026-12-10): Stop names what it stops, as a following screen's and a device's do; a game on the main
-  // screen stays its own; a command's type is text.
+    `its commands: Control’s and picking what plays (${yes.length}); not the main screen’s subtitles, quality or stars, the PC’s keyboard or a page (${no.length} refused)`);
+  // A security review (2026-12-10): Stop names what it stops, as a following screen's and a device's do; a command's type is
+  // text. A game on the main screen: Stop alone, whoever started it (the owner's decision).
   ok(err(() => remote.chooserMay(ch, { type: 'stop', view: 'player', sk: 'plex', id: '5' })) === 'OTHER_TITLE' && err(() => remote.chooserMay(ch, { type: 'stop' })) === 'OTHER_TITLE' && err(() => remote.chooserMay(ch, { type: 'mstop', view: 'music' })) === 'OTHER_TITLE',
     'its Stop naming another title, or nothing, stops nothing (music’s Stop while a film plays too)');
   remote.setState(TESLA, { view: 'game', kind: 'pc', title: 'A game' });
-  ok(['stop', 'toggle', 'pause', 'resume', 'skip', 'seek'].every(t => err(() => remote.chooserMay(ch, { type: t, view: 'game', kind: 'pc', d: 10, t: 5 })) === 'REAR_LOCKED') && !err(() => remote.chooserMay(ch, { type: 'play', sk: 'plex', id: '9' })),
-    'a game on the main screen: its stop, pause, skip and seek are the main screen’s (refused); picking something else still may');
+  ok(!err(() => remote.chooserMay(ch, { type: 'stop', view: 'game', kind: 'pc', title: 'A game' })) && ['mstop', 'toggle', 'pause', 'resume', 'skip', 'seek'].every(t => err(() => remote.chooserMay(ch, { type: t, view: 'game', kind: 'pc', d: 10, t: 5 })) === 'REAR_LOCKED') && !err(() => remote.chooserMay(ch, { type: 'play', sk: 'plex', id: '9' })),
+    'a game on the main screen: stopped by its kind and title; its pause, skip and seek are the main screen’s (refused); picking something else still may');
   remote.setState(TESLA, { view: 'music', sk: 'plex', id: 's1', title: 'A song', state: 'playing' });
   ok(!err(() => remote.chooserMay(ch, { type: 'mstop', view: 'music' })), 'music on the main screen: its Stop, naming music, may');
   remote.setState(TESLA, { view: 'player', sk: 'plex', id: '6', title: 'Film' });

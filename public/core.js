@@ -2,7 +2,7 @@
 // the session, calls to the server, messages (with Undo), and the Home that's kept.
 import { copyOldKeys } from './rename.js'; // (first: it runs before anything reads this vehicle's storage)
 import { $ } from './util.js';
-import { routeNow } from './util.js';
+import { CHOOSE, chooseUrl, routeNow } from './util.js';
 import './pics.js'; // (pictures that fail, and Live TV logos' tiles, everywhere)
 
 // This file loads before every other part of the app, so it imports none of them. What it
@@ -12,6 +12,7 @@ export const hooks = {
   signedOut() {},         // show the sign-in screen (setup.js)
   friendWaiting() {},     // show a friend's waiting screen (profiles.js)
   homeChanged() {},       // redraw Home (home.js)
+  chooseEnded() {},       // a guest may no longer choose (guest.js)
 };
 
 export const view = $('view');
@@ -40,7 +41,7 @@ for (const box of ['localStorage', 'sessionStorage']) { try { copyOldKeys(window
 // fall back to defaults each visit.
 export const pref = {
   get(k, d) { try { const v = localStorage.getItem('tesflix.' + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
-  set(k, v) { try { localStorage.setItem('tesflix.' + k, JSON.stringify(v)); } catch {} },
+  set(k, v) { if (CHOOSE) return; try { localStorage.setItem('tesflix.' + k, JSON.stringify(v)); } catch {} }, // (a guest's pages leave nothing: this browser may be signed in to TesFlix itself)
 };
 // A title's version chosen on this screen (Plex and Jellyfin titles with more than one file), kept for the next time it
 // plays: its index, or null for the one the server picks (lib/ffmpeg-args.js pickVersion). The newest 300 are kept.
@@ -100,13 +101,14 @@ async function ask(path, opts, init) {
   // Nothing waits forever: a minute covers the slow answers (a cold Plex, a YouTube lookup).
   if (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) init.signal = AbortSignal.timeout(opts.timeout || 60000);
   let r;
-  try { r = await fetch(path, init); }
+  try { r = await fetch(chooseUrl(path), init); }
   catch (err) { throw err && err.name === 'TimeoutError' ? new Error('TesFlix took too long to answer. Try again.') : err; }
   { const b = r.headers.get('X-Build'); if (b && MY_BUILD && b !== 'dev' && b !== MY_BUILD) stale = true; }
   // Said once, with a way to do it now: a screen that goes on playing goes on running the old copy, and a change being tried in the vehicle isn't there (2026-12-05).
   if (stale && !staleTold) { staleTold = true; try { toast('TesFlix was updated. This screen reloads when nothing is playing.', { label: 'Reload now', run: () => location.reload() }); } catch {} }
   if (r.status === 204) return null;
   const j = await r.json().catch(() => ({}));
+  if (CHOOSE && (r.status === 401 || j.code === 'REAR_LOCKED' || j.code === 'NO_FRONT')) { hooks.chooseEnded(); throw new Error('signed out'); }
   if (r.status === 401 && j.code === 'AUTH') { hooks.signedOut(); throw new Error('signed out'); }
   if (r.status === 403 && /^FRIEND_(WAITING|ENDED|DECLINED|EXPIRED)$/.test(j.code || '')) { reloadSession().then(() => session.authed ? hooks.friendWaiting() : hooks.signedOut()).catch(() => {}); throw new Error('signed out'); }
   // A failure of the server's or a service's comes with a reference: it is said with the message wherever that is shown,
@@ -178,8 +180,10 @@ export let homeCache = null;    // [{s, h}]
 // server (Plex busy after a restart) can't hold up the rest.
 // Kept per person and Plex profile, so switching profiles never shows someone else's Home.
 export const homeKeepKey = () => `tesflix.home.${(session && session.role) || 'owner'}:${(session && session.profile && session.profile.id) || ''}`;
-export const keptHome = () => { try { const k = JSON.parse(localStorage.getItem(homeKeepKey()) || 'null'); return k && Date.now() - k.at < 7 * 864e5 ? k.list : null; } catch { return null; } };
+export const keptHome = () => { if (CHOOSE) return null; try { // (a guest's pages neither keep the vehicle's Home on their device nor show the device's own)
+  const k = JSON.parse(localStorage.getItem(homeKeepKey()) || 'null'); return k && Date.now() - k.at < 7 * 864e5 ? k.list : null; } catch { return null; } };
 function keepHome() {
+  if (CHOOSE) return;
   try { localStorage.setItem(homeKeepKey(), JSON.stringify({ at: Date.now(), list: (homeCache || []).filter(x => x.h).map(x => ({ sid: x.s.id, h: x.h })) })); } catch {}
 }
 export function buildSections() {
@@ -231,11 +235,12 @@ export function dropHome() { homeCache = null; sectionCache = null; homeSig = ''
 /** Did this service end the person's sign-in (lib/notices.js on the server)? Its sign-in page says so. */
 export const signedOutBy = (id) => !!session && (session.notices || []).some(n => n.id === id);
 export async function reloadSession() {
-  session = await (await fetch('/api/session', { credentials: 'same-origin' })).json();
+  session = await (await fetch(chooseUrl('/api/session'), { credentials: 'same-origin' })).json();
   sectionCache = null;
 }
 // Libraries or sources changed: drop the kept Home so nothing hidden can flash back.
 export function forgetHome() {
   homeCache = null; sectionCache = null; homeSig = '';
+  if (CHOOSE) return;
   try { for (const k of Object.keys(localStorage)) if (k.startsWith('tesflix.home')) localStorage.removeItem(k); } catch {}
 }

@@ -18,6 +18,7 @@ export function logoAt(id, size) {
 }
 export function markOf(sk, size = 17) {
   if (!sk || sk === 'multi' || sk === 'test') return '';
+  if (sk === 'xfile') sk = 'xcom'; // (an X video played from its own file: X's mark, lib/xfiles.js)
   const l = logoAt(kindOf(sk), size); if (l) return l;
   const s = sources().find(x => x.id === sk); if (s) return kindTile(s);
   const v = SERVICES.find(x => x.id === sk);

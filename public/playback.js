@@ -27,6 +27,7 @@ import { epCard, epCode } from './cards.js';
 import { closeMore, initMore, moreFor, moreOpen, moreReady, openMore } from './morelike.js';
 import { there, wireDoubleTap } from './dtap.js';
 import { ICONS } from './icons.js';
+import { canStep, inShorts, isShort, markShort, playShorts, rateShort, shortAt, shortsRun, stepShorts } from './shorts.js';
 import { EP_SPEEDS, music, spotifySeek, stopMusic } from './music.js';
 import { carId, carQueue, isRear, lastPublish, playNext, pointFollower, publishState, removeWatcher, renderNext, setWatcherLevel, watchers, watchingLine, wirePhoneButton } from './phones.js';
 
@@ -169,7 +170,7 @@ function renderTime() {
   if (!player || !current) return;
   // (the mark of the service that plays, before the line over the title: drawn when what plays is from another)
   const pm = $('p-mark'); if (pm && pm.dataset.sk !== String(current.sk || '')) { pm.dataset.sk = String(current.sk || ''); pm.innerHTML = markOf(current.sk); pm.hidden = !pm.firstChild; }
-  const d = player.duration || 0, t = player.currentTime;
+  const d = player.duration || 0, t = webShift ? Math.max(0, Math.min(d || Infinity, pageTime())) : player.currentTime;
   if (!current.live) keepPosition(d, t);
   const back = liveBack();
   // (A live channel that says what is on has its programme for a bar, whether or not it can be gone back in.)
@@ -193,6 +194,7 @@ function renderTime() {
   } else if (!seeking && !current.live) {
     setText($('p-time'), fmt(t));
     setText($('p-dur'), d ? `−${fmt(d - t)}` : '');
+    if (d && shortsOn && psHeld == null) psAt(t / d);
     if (d) { const pct = t / d * 100; $('p-seek').value = String(Math.round(pct * 10)); setPct($('p-seek'), pct); if (current.mini && $('mini-prog')) { setPct($('mini-prog'), pct, 'width'); miniAria(t, d); } }
   }
   // How long a live stream has been live, beside the LIVE key (a programme's times take its place: renderProg).
@@ -257,7 +259,13 @@ const ofNetflix = () => !!current && inBrowser(current.sk);
 // Netflix's player on the server is moved, and says where it went. `nfAt` set: it has moved by
 // itself (an advert ended, the next episode began) and the player is only told where it is.
 let nfAt = null;
-const netflixSeek = (t) => { if (nfAt != null) { const at = nfAt; nfAt = null; return Promise.resolve(at); } return api(`${svcApi(current.sk)}/seek`, { body: { t, id: current.id } }).then(r => r.t); };
+const netflixSeek = (t) => { if (nfAt != null) { const at = nfAt; nfAt = null; return Promise.resolve(at); } const to = t + webShift; webShift = 0; webDiffs = []; return api(`${svcApi(current.sk)}/seek`, { body: { t: to, id: current.id } }).then(r => r.t); };
+// X and the other services read off their own page (web.js): our clock counts on from where their video was as the
+// recording began, theirs is their video's, which may have waited or stalled meanwhile (a slow start). `webShift`: how far
+// theirs is ahead, followed from each look (netflixSync), so the time shown, the bar and the Up Next card go by theirs and
+// a seek asks their page for the place meant. Moving is left to them: our picture keeps playing, nothing waits.
+let webShift = 0, webDiffs = [];
+const pageTime = () => (player ? player.currentTime + webShift : 0);
 let nfWas = null, nfOff = 0, nfStill = 0;
 let nfSaw = null, nfLine = ''; // (for the playback details: what Netflix's own player and the recording are doing)
 // During an advert the player says so, as Netflix's own does, and the film can't be moved about.
@@ -290,7 +298,7 @@ export function netflixSync(s) {
   // (The next episode, or a name that came late. Netflix's page calls itself just "Netflix" whenever its player's controls are away: that never replaces a real name.)
   if (s.title && (s.show || (s.title !== 'Netflix' && !current.nfShow)) && $('p-title').textContent !== 'Couldn’t load this') {
     if (s.show) current.nfShow = true;
-    const sub = s.episode ? [s.show, s.season ? `Season ${s.season}, Episode ${s.episode}` : `Episode ${s.episode}`].filter(Boolean).join(' · ') : '';
+    const sub = s.episode ? [s.show, s.season ? `Season ${s.season}, Episode ${s.episode}` : `Episode ${s.episode}`].filter(Boolean).join(' · ') : s.station || '';
     if (s.title !== current.title || sub !== current.subtitle) { $('p-title').textContent = current.title = s.title; $('p-sub').textContent = current.subtitle = current.about = sub; }
   }
   const moving = nfWas != null && s.t - nfWas > 0.5;
@@ -302,12 +310,18 @@ export function netflixSync(s) {
   const longer = Math.abs((player.duration || 0) - s.dur) > 2;
   // (Netflix's own player says exactly where it is. The others' are read off their page, a little behind: only a clear, lasting difference is followed, not every look's.)
   const web = current.sk !== 'netflix';
-  nfOff = (web ? Math.abs((player.duration || 0) - s.dur) > 30 : longer) || Math.abs(s.t - player.currentTime) > (web ? 20 : 8) ? nfOff + 1 : 0;
+  if (web) { // (the middle of the last three looks, once they agree, so one slow answer moves nothing)
+    webDiffs = [...webDiffs, s.t - player.currentTime].slice(-3);
+    const a = [...webDiffs].sort((x, y) => x - y);
+    if (a.length === 3 && a[2] - a[0] < 1.5 && Math.abs(a[1] - webShift) > 0.75) webShift = a[1];
+  }
+  nfOff = (web ? Math.abs((player.duration || 0) - s.dur) > 30 : longer) || Math.abs(s.t - (web ? pageTime() : player.currentTime)) > (web ? 20 : 8) ? nfOff + 1 : 0;
   if (nfOff < (web ? 3 : 2)) return;
   nfOff = 0;
   player.duration = s.dur;
   nfAt = s.t;
   setTimeout(() => { nfAt = null; }, 3000); // (not taken up: forgotten, so a later skip of the person's own isn't swallowed)
+  webShift = 0; webDiffs = []; // (our clock is set to theirs)
   player.seek(Math.min(s.t, s.dur - 1));
 }
 const speeds = () => ofSpotify() ? EP_SPEEDS : SPEEDS;
@@ -410,7 +424,7 @@ export async function openPlayer(sk, id, here = false, opened = false) {
   // A following screen, allowed to choose: for everyone (the main screen plays it and this screen follows), or just here.
   // A channel switch (channelStep) is not asked: it plays here, where the channel before it was playing. Nor is a title a
   // service has opened here already (`opened`, Netflix's 'film'): it was asked before that.
-  const stepped = !!stepTo && stepTo.sk === sk && stepTo.id === String(id) && Date.now() - stepTo.at < 120e3;
+  const stepped = (!!stepTo && stepTo.sk === sk && stepTo.id === String(id) && Date.now() - stepTo.at < 120e3) || ((sk === 'youtube' || sk === 'xfile') && inShorts(String(id), sk) && shortsRun().stepped); // (a Short gone on to: where the one before it played)
   if (stepped) stepTo = null;
   const multi = sk === 'multi'; // (a multi-view, public/multiview.js: plays on this screen, the one that started it)
   const small = openSmall; openSmall = false; // (straight into the small player: openViewSmall, openListed)
@@ -445,6 +459,7 @@ export async function openPlayer(sk, id, here = false, opened = false) {
   liftFollow(true); // (its source's level, before anything of it is heard; a multi-view's once its state says which tile is heard)
   $('p-title').textContent = sk === 'test' ? 'Test stream' : '';
   $('p-sub').textContent = sk === 'test' ? 'Generated by the server' : '';
+  ytBy('');
   $('perror').hidden = true;
   $('player').hidden = small;
   $('p-stats').hidden = !p.details;
@@ -458,16 +473,17 @@ export async function openPlayer(sk, id, here = false, opened = false) {
   player = multi ? new MultiPlayer($('screen'), streamUrl) : new Player($('screen'), streamUrl, { liveSeek: sk === 'spotify' ? spotifySeek : inBrowser(sk) ? netflixSeek : null });
   const me = player;
   $('player').classList.toggle('multi', multi); // (its tiles' controls only: style.css #player.multi)
+  renderShorts((sk === 'youtube' || sk === 'xfile') && !multi && !small && inShorts(String(id), sk), sk);
   if (small) { current.pipWanted = true; current.mini = true; if (multi) current.live = true; renderVmini(); }
-  nfAt = null; nfWas = null; nfOff = 0; nfSaw = null; nfLine = ''; nfStill = 0; showAd(null);
+  nfAt = null; nfWas = null; nfOff = 0; nfSaw = null; nfLine = ''; nfStill = 0; webShift = 0; webDiffs = []; showAd(null);
   // The car's play/pause button works on a video too.
   // Next: what's first in Up Next, else the next episode. Previous: back to the start of this one.
   // A live channel opened from a list: the next and previous channel in it (channelStep).
   // (A multi-view: the tile heard, public/multiview.js.)
   wheel = mediaButtons(multi ? multiMedia() : { isPaused: () => !player || player.paused, play: () => player && player.play(), pause: () => player && player.pause(),
-    next: () => { if (channelStep(1)) return; if (!carQueue.length && current && current.nextEp && !inList()) goNextEp(); else playNext(false); },
-    prev: () => { if (channelStep(-1) || listBack()) return; if (player && current && !current.live) player.seek(0); },
-    now: () => (player ? player.currentTime : 0), seekTo: (t) => { if (player && current && !current.live) player.seek(t); } });
+    next: () => { if (shortsNow()) { stepShorts(1); return; } if (channelStep(1)) return; if (!carQueue.length && current && current.nextEp && !inList()) goNextEp(); else playNext(false); },
+    prev: () => { if (shortsNow()) { stepShorts(-1); return; } if (channelStep(-1) || listBack()) return; if (player && current && !current.live) player.seek(0); },
+    now: () => pageTime(), seekTo: (t) => { if (player && current && !current.live) player.seek(Math.max(0, t - webShift)); } }); // (the card has their clock: webShift)
   keepMedia('video', true); // (the page counts as playing media, so the steering wheel's buttons reach it: util.js)
   player.addEventListener('state', (e) => {
     if (player !== me) return;
@@ -487,6 +503,14 @@ export async function openPlayer(sk, id, here = false, opened = false) {
   player.addEventListener('info', () => { renderTime(); renderLive(); if (player === me) plainForFollowers(); });
   player.addEventListener('ended', async () => {
     report('stopped');
+    if (player === me && shortsOn && current && !current.mini) { // (a Short never plays again by itself: on to the next. An X video: as its switch says, on or again, as X's app)
+      const x = current.sk === 'xfile', again = () => { if (player === me) { player.seek(0); player.play(); } };
+      if (carQueue.length && await playNext(true)) return; // (what someone added comes first, as after anything else)
+      if (player !== me) return;
+      if (x && !xNext()) { again(); return; }
+      if (!stepShorts(1) && x) again(); // (the last of its row)
+      return;
+    }
     if (player === me && current && current.mini) {
       if (current.sk !== 'multi' && !adding()) { // (Up Next, then the playlist: on in the small player)
         goingOn = true;
@@ -524,7 +548,7 @@ export async function openPlayer(sk, id, here = false, opened = false) {
     current.unreached = !!meta.unreached;
     if (meta.error) { $('p-title').textContent = 'Couldn’t load this'; failed(meta.error, true, meta.code); return; }
     current.live = !!meta.live;
-    current.relay = !!meta.relay; // (live as it plays, but a title, not a channel: no LIVE badge and no favourite star)
+    current.relay = !!meta.relay; // (live as it plays, but a title, not a channel: no LIVE badge and no favorite star)
     current.onAir = !!meta.onAir; // (relayed, but on the air: a live channel or event of a service's own, with the LIVE badge and still no star)
     current.top = Number(meta.top) || 0;
     current.srcHeight = Number(meta.srcHeight) || 0;
@@ -534,13 +558,14 @@ export async function openPlayer(sk, id, here = false, opened = false) {
       current.level = current.quality === 'auto' ? fit(current.level) : Number(current.quality);
     }
     current.fav = !!meta.fav;
-    current.canFav = typeof meta.fav === 'boolean'; // (a source that keeps favourites says whether this one is: only then is there a star)
+    current.canFav = typeof meta.fav === 'boolean'; // (a source that keeps favorites says whether this one is: only then is there a star)
     takeTracks(meta);
     // (`about`: the line under the title without the service's name, which the line shows and the session report already
     // carries as its service: Admin → Sessions read "Reuters World News · Spotify" and then "Spotify".)
     if (meta.type === 'video') {
       $('p-title').textContent = meta.title;
       $('p-sub').textContent = meta.channel || 'YouTube';
+      ytBy(sk === 'youtube' ? meta.channelId : '');
       current.about = meta.channel || '';
     } else if (meta.type === 'episode') {
       $('p-title').textContent = meta.title;
@@ -552,6 +577,7 @@ export async function openPlayer(sk, id, here = false, opened = false) {
       $('p-sub').textContent = markSays(sk, sourceName(sk)) ? current.about : current.subtitle;
     }
     // What's playing, for wherever the car or the browser shows it (as music does: music.js).
+    if (shortsOn && sk === 'xfile') renderX(meta); // (its counts and who posted it, as they came: renderX)
     current.card = [{ title: meta.title || '', artist: current.subtitle || $('p-sub').textContent }, (!meta.live && meta.poster) || meta.art || meta.thumb, meta.art || meta.thumb];
     cardMeta(...current.card);
     if (chosen) sayChosen(meta.title || 'something'); // ("iPad chose Sintel", with Undo) // (the vehicle's own Now Playing card, util.js: a film's poster, an episode's show's, cut to a square by the server: lib/cardart.js. A wide picture lost its sides on the card and left its people tiny, 2026-12-16; it is shown only where there is no poster)
@@ -720,7 +746,7 @@ function renderLive() {
   $('p-seek').disabled = live && !back;
   const relay = !!(current && current.relay);
   $('p-live').hidden = !live || (relay && !current.onAir);
-  $('p-fav').hidden = !live || !(current && current.canFav); // (a Twitch follow, a YouTube TV favourite, are made on their own service: no star here)
+  $('p-fav').hidden = !live || !(current && current.canFav); // (a Twitch follow, a YouTube TV favorite, are made on their own service: no star here)
   if (!back) { $('p-golive').textContent = 'LIVE'; $('p-golive').classList.remove('behind'); } // (nothing to go back in: always at live)
   if (current) { $('p-fav').textContent = current.fav ? '★' : '☆'; $('p-fav').setAttribute('aria-pressed', String(!!current.fav)); }
   $('p-cc').hidden = !current || (!inBrowser(current.sk) && !current.tracks.subs.length); // (a service played on the server: its own player's subtitles)
@@ -738,7 +764,8 @@ const wantNextEp = () => !!(current && current.nextEp && (current.nextEp.yt ? !!
 function goNextEp() {
   const ep = current && current.nextEp;
   hideNextCard();
-  if (ep && ep.yt) openPick(ep);
+  if (ep && ep.web) ep.go();
+  else if (ep && ep.yt) openPick(ep);
   else if (ep) goTo(`#/play/${current.sk}/${enc(ep.id)}`);
 }
 
@@ -751,13 +778,20 @@ function goNextEp() {
 // come first. No "Still watching?": it goes on until the switch is turned off. What this tab has played lately is never
 // offered again, so two videos don't take turns.
 let autoKnown = null; // (the person's switch, as last heard: shown at once on the next video, then asked again)
-const SEEN = 'tc-ytseen', SHORTS = 'tc-ytshorts';
+const SEEN = 'tc-ytseen';
 const listOf = (k) => { try { const a = JSON.parse(sessionStorage.getItem(k) || '[]'); return Array.isArray(a) ? a : []; } catch { return []; } };
 const seenNow = () => listOf(SEEN);
-// A Short: opened from a Shorts card, gone on to from one, or a picture taller than wide of three minutes at most.
-const isShort = (id) => listOf(SHORTS).includes(id);
-function markShort(id) { try { sessionStorage.setItem(SHORTS, JSON.stringify([...listOf(SHORTS).filter(x => x !== id), id].slice(-60))); } catch {} }
-document.addEventListener('click', (e) => { const a = e.target.closest && e.target.closest('a.card.short[href^="#/play/youtube/"]'); if (a) markShort(decodeURIComponent(a.getAttribute('href').split('/').pop())); }, true);
+// A Short: opened from a Shorts card, gone on to from one, or a picture taller than wide of three minutes at most (isShort,
+// markShort: public/shorts.js). A Short tapped in a row or grid opens a run of them there, as YouTube's app does: the ones
+// after it in the row first, then the person's feed (public/shorts.js).
+document.addEventListener('click', (e) => {
+  const a = e.target.closest && e.target.closest('a.card.short[href^="#/play/youtube/"]');
+  if (!a || e.defaultPrevented) return;
+  const box = a.closest('.row, .vgrid') || a.parentElement, cards = [...box.querySelectorAll('a.card.short[href^="#/play/youtube/"]')];
+  const text = (c, sel) => ((c.querySelector(sel) || {}).textContent || '').trim();
+  const list = cards.map(c => ({ id: decodeURIComponent(c.getAttribute('href').split('/').pop()), title: text(c, '.t'), channel: text(c, '.s'), thumb: (c.querySelector('img') && c.querySelector('img').getAttribute('src')) || '' }));
+  if (playShorts(list, cards.indexOf(a), '')) e.preventDefault();
+}, true);
 function askPick(id) {
   const c = current, seen = [...seenNow().filter(x => x !== id), id].slice(-30);
   try { sessionStorage.setItem(SEEN, JSON.stringify(seen)); } catch {}
@@ -777,6 +811,7 @@ function askPick(id) {
 // Each moment of a YouTube video on its own: is it a Short after all (its picture, once drawn), and is it time for the card?
 function autoTick() {
   const c = current;
+  if (c && player && !c.live && c.nextEp && c.nextEp.web) { webTick(c); return; }
   if (!c || !player || c.sk !== 'youtube' || c.live) return;
   const d = player.duration, wh = /^(\d+)×(\d+)$/.exec((player.stats && player.stats.size) || ''); // (this video's own picture, as its decoder was set up)
   if (!c.short && !c.shaped && wh) {
@@ -788,6 +823,33 @@ function autoTick() {
   if (!due) { if (nextCard && nextCard.yt && player.state !== 'ended') hideNextCard(); return; }
   if (!nextCard) { showNextCard(); nextCard.yt = true; nextCard.left = left; }
   if (nextCard.yt && $('un-play')) $('un-play').textContent = `Play in ${Math.min(NEXT_IN, Math.max(1, Math.ceil(left)))}`;
+}
+// ---- Going on, for a service played in the server's Chrome (public/web.js: X's videos) ----
+// The next video of the list one was opened from, as YouTube's Autoplay goes on: under the same switch, the card in the
+// last ten seconds counting to the end, and on to it as the service's page says the video has ended. `ep`: {id, title,
+// art, sub, go()}, or null for none; `s`: the service's page as last looked at (its /playing).
+export function webNext(ep, s) {
+  const c = current;
+  if (!c || !player || c.live) return;
+  c.goesOn = true;
+  if (c.ytAuto == null) {
+    c.ytAuto = autoKnown != null ? autoKnown : true;
+    if (autoKnown == null) api('/api/yt/autoplay').then(r => { autoKnown = r.on !== false; if (current === c) { c.ytAuto = autoKnown; renderAuto(); } }).catch(() => {});
+    renderAuto();
+  }
+  c.nextEp = ep ? { ...ep, web: true } : null;
+  if (!c.nextEp && nextCard && nextCard.web) hideNextCard();
+  // (X: no card, as X's own app has none; at the end the next, or the same again, as its "Next by itself" switch says: renderX)
+  if (c.sk === 'xcom') { if (s && s.ended && !c.wentOn) { c.wentOn = true; if (carQueue.length) playNext(true); else if (ep && xNext()) goNextEp(); else { player.seek(0); player.play(); setTimeout(() => { c.wentOn = false; }, 3000); } } return; }
+  if (ep && s && s.ended && c.ytAuto && !c.wentOn) { c.wentOn = true; goNextEp(); }
+}
+function webTick(c) {
+  if (c.sk === 'xcom') return; // (no Up Next card for X: webNext)
+  const d = player.duration, left = d - pageTime();
+  const due = !!(c.ytAuto && !c.nextDismissed && !carQueue.length && d > 0 && left <= NEXT_IN + 0.25);
+  if (!due) { if (nextCard && nextCard.web) hideNextCard(); return; }
+  if (!nextCard) { showNextCard(); nextCard.web = true; }
+  if (nextCard.web && $('un-play')) $('un-play').textContent = `Play in ${Math.min(NEXT_IN, Math.max(1, Math.ceil(left)))}`;
 }
 /** The video YouTube would play next, while one plays on its own. */
 export const ytPick = () => (current && current.sk === 'youtube' && current.nextEp && current.nextEp.yt && !current.live && !inList() ? current.nextEp : null);
@@ -803,7 +865,7 @@ function renderAuto() {
   const b = $('p-auto');
   if (!b) return;
   const on = !!(current && current.ytAuto);
-  b.hidden = !current || current.sk !== 'youtube' || !!current.live || inList() || current.ytAuto == null;
+  b.hidden = !current || current.sk === 'xcom' || !(current.sk === 'youtube' || current.goesOn) || !!current.live || inList() || current.ytAuto == null;
   b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
   b.setAttribute('aria-label', on ? 'Autoplay is on' : 'Autoplay is off');
 }
@@ -813,7 +875,7 @@ function setAuto(on) {
   api('/api/yt/autoplay', { body: { on } }).catch(() => {});
   toast(on ? 'Autoplay is on' : 'Autoplay is off');
   renderAuto();
-  if (!on && nextCard && nextCard.yt) hideNextCard(); // (on: the card comes with the last ten seconds, autoTick)
+  if (!on && nextCard && (nextCard.yt || nextCard.web)) hideNextCard(); // (on: the card comes with the last ten seconds, autoTick)
 }
 let nextCard = null; // {timer, left}: `left` is null until the episode has ended, then the seconds still to count
 const NEXT_IN = 10; // seconds counted once an episode has ended, before the next one starts
@@ -828,9 +890,9 @@ function showNextCard() {
   if (nextCard) return;
   const ep = current.nextEp;
   const box = $('p-upnext');
-  const pic = ep.yt ? ep.art || ep.thumb : ep.thumb;
+  const pic = ep.yt || ep.web ? ep.art || ep.thumb : ep.thumb;
   box.innerHTML = `${pic ? `<img src="${esc(sized(pic, 320, 180))}" alt="">` : ''}
-    <div class="un-body"><span class="un-h" id="un-h">${esc(['Up Next', ep.yt && ep.channel].filter(Boolean).join(' · '))}</span><b>${esc([epCode(ep), ep.title].filter(Boolean).join(' · '))}</b>
+    <div class="un-body"><span class="un-h" id="un-h">${esc(['Up Next', ep.yt && ep.channel, ep.web && ep.name].filter(Boolean).join(' · '))}</span><b>${esc([epCode(ep), ep.title].filter(Boolean).join(' · '))}</b>
     <div class="un-btns"><button class="btn" type="button" id="un-play">Play now</button><button class="btn ghost" type="button" id="un-cancel">Cancel</button></div></div>`;
   box.hidden = false;
   nextCard = { timer: 0, left: null };
@@ -860,6 +922,191 @@ function stopNextCount(e) {
   clearInterval(nextCard.timer); nextCard.timer = 0;
   if ($('un-play')) $('un-play').textContent = 'Play now';
 }
+// ---- Shorts, as YouTube's app plays them (public/shorts.js) ---------------------------------------------------------
+// The Short tall in the middle over a blur of its own picture; the ones before and after peek above and below. A swipe
+// follows the finger: past a third of the height, or a flick, it carries on to the next (up) or the one before (down) in
+// 380 ms; short of that it springs back the same way. A tap pauses or plays. The arrows beside it, the arrow keys, a
+// mouse wheel and the steering wheel's next and previous move on too; at its end the next starts (never again by itself).
+let shortsOn = false, psTap = 0;
+const shortsNow = () => shortsOn && !!current && !current.mini; // (on the full player: in the small one it is a video like any other)
+/** The phone's Next (public/phones.js), while Shorts or X's videos play: whether there is one, and on to it. */
+export const shortsMore = () => shortsNow() && canStep(1);
+export const shortsNext = () => shortsNow() && stepShorts(1);
+// A YouTube video's channel name opens the channel's page (public/youtube.js showYtChannel), the video going on in the small
+// player; a Short has a Channel button, and is left. Not on a following screen: the main screen's video isn't its to leave.
+function ytBy(id) {
+  const on = !!id && !document.body.classList.contains('following');
+  $('p-sub').classList.toggle('yc-by', on); $('p-sub').dataset.ycp = on ? id : '';
+  $('ps-chan').hidden = !on; $('ps-chan').dataset.ycp = on ? id : '';
+}
+for (const el of [$('p-sub'), $('ps-chan')]) if (el) el.addEventListener('click', (e) => {
+  const id = el.dataset.ycp;
+  if (!id || !current) return;
+  e.stopPropagation();
+  if (!shortsOn) current.pipWanted = true;
+  goTo(`#/yt/ch/${enc(id)}`);
+});
+// How far through it is (0 to 1): its line, and what a screen reader hears.
+let psHeld = null; // (the place a finger holds the line at)
+function psAt(part) { const p = Math.max(0, Math.min(100, part * 100)); $('player').style.setProperty('--sp', `${p}%`); $('ps-prog').setAttribute('aria-valuenow', String(Math.round(p))); }
+const psThumb = (v) => (v && (v.thumb || `/api/src/youtube/img?id=${enc(v.id)}&t=short`)) || '';
+function renderShorts(on, sk = 'youtube') {
+  shortsOn = !!on;
+  const pl = $('player');
+  pl.classList.toggle('shorts', shortsOn);
+  pl.classList.toggle('ps-x', shortsOn && sk === 'xfile');
+  pl.classList.remove('ps-anim', 'ps-drag');
+  pl.style.setProperty('--sy', '0px'); psHeld = null; $('ps-prog').classList.remove('held'); psAt(0);
+  $('p-shorts').hidden = !shortsOn;
+  if (!shortsOn) { pl.classList.remove('ps-over', 'ps-low'); psSleep(false); return; }
+  const v = shortAt(0), prev = shortAt(-1), next = shortAt(1);
+  $('ps-bg').src = psThumb(v);
+  const peek = (el, x) => { el.hidden = !x; if (x) el.src = psThumb(x); };
+  peek($('ps-prev'), prev); peek($('ps-next'), next);
+  $('ps-cap').innerHTML = `${v.channel ? `<b>${esc(v.channel)}</b>` : ''}${v.title ? `<span>${esc(v.title)}</span>` : ''}`;
+  $('ps-up').disabled = !prev;
+  renderRated();
+  psShape(sk === 'xfile' && v.w && v.h ? v.w / v.h : 9 / 16);
+  if (sk === 'xfile') { xNow = null; renderX(null); renderXNext(); }
+  $('ps-paused').hidden = true;
+}
+function renderRated() {
+  const v = shortAt(0);
+  for (const [b, r] of [[$('ps-like'), 'like'], [$('ps-dis'), 'dislike']]) { const on = !!v && v.rated === r; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
+}
+// The frame takes the video's own shape, as large as fits beside its buttons: --sw, --sh in px. A wide one (X's) that would
+// be clearly larger with the whole screen has it (ps-over): its buttons lie on the picture, and go while it plays (psWake).
+let psAr = 9 / 16;
+function psShape(ar) {
+  psAr = ar > 0.2 && ar < 5 ? ar : 9 / 16;
+  const pl = $('player'), W = innerWidth, H = innerHeight, low = W < 700 && psAr > 1, room = low ? W : W < 700 ? W - 32 : W - 480; // (its buttons and the arrows beside it, either side)
+  let h = Math.min(H * 0.94, room / psAr), w = h * psAr;
+  if (w > room) { w = room; h = w / psAr; }
+  const fw = Math.min(W, H * psAr), over = W >= 700 && psAr > 1 && fw > w * 1.08;
+  if (over) { w = fw; h = fw / psAr; }
+  pl.classList.toggle('ps-low', low);
+  if (pl.classList.toggle('ps-over', over)) psWake(); else psSleep(false);
+  pl.style.setProperty('--sw', `${Math.round(w)}px`); pl.style.setProperty('--sh', `${Math.round(h)}px`);
+}
+addEventListener('resize', () => { if (shortsOn) psShape(psAr); });
+// Over the picture, its buttons and words go after 3.5 s of playing with nobody touching it; a touch brings them back.
+let psTimer = null;
+function psSleep(on) { clearTimeout(psTimer); $('player').classList.toggle('ps-idle', on); }
+function psWake() {
+  psSleep(false);
+  if (!shortsOn || !$('player').classList.contains('ps-over')) return;
+  psTimer = setTimeout(() => { if (player && player.state === 'playing' && psHeld == null) psSleep(shortsOn); else psWake(); }, 3500);
+}
+// ---- X's videos the same way (public/web.js, lib/xfiles.js): beside it Like and Repost with their counts, Bookmark and
+// the number of replies, and Follow by who posted it, each done on X as the person (POST /api/web/xcom/act: their X tab
+// presses X's own button). "Next by itself" (on to begin with): at its end the next starts; off, it plays again, as X's
+// app does, until a swipe.
+let xNow = null; // {post, sn, likes, reposts, replies, liked, reposted, saved, following}
+const XNEXT = 'tf-xnext';
+const xNext = () => { try { return localStorage.getItem(XNEXT) !== '0'; } catch { return true; } };
+const xCount = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(n < 1e7 ? 1 : 0)}M` : n >= 1e4 ? `${Math.round(n / 1e3)}K` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}K` : String(n || 0));
+function renderX(meta) {
+  if (meta && meta.x && current) xNow = { post: String(current.id), ...meta.x };
+  if (meta && meta.w > 0 && meta.h > 0) psShape(meta.w / meta.h); // (its own shape, wide or tall, once known)
+  const x = xNow, set = (id, on, label, n) => { const b = $(id); b.classList.toggle('on', !!on); b.setAttribute('aria-pressed', String(!!on)); b.querySelector('span').textContent = n != null ? xCount(n) : label; b.disabled = !x; };
+  set('px-like', x && x.liked, 'Like', x ? x.likes : null);
+  set('px-rt', x && x.reposted, 'Repost', x ? x.reposts : null);
+  set('px-save', x && x.saved, x && x.saved ? 'Saved' : 'Save');
+  $('px-re').querySelector('span').textContent = x ? xCount(x.replies) : '';
+  $('px-re').hidden = !x;
+  const f = $('px-follow');
+  f.hidden = !x || !x.sn; f.textContent = x && x.following ? 'Following' : 'Follow'; f.classList.toggle('on', !!(x && x.following));
+  if (x && x.sn) { const b = $('ps-cap').querySelector('b'); if (b && !b.querySelector('small')) b.insertAdjacentHTML('beforeend', `<small>@${esc(x.sn)}</small>`); }
+}
+function renderXNext() { const on = xNext(), b = $('px-next'); b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
+async function xAct(what, apply) {
+  const x = xNow;
+  if (!x) return;
+  const was = { ...x };
+  apply(x); renderX(); // (shown at once; put back if X didn't take it)
+  try { const r = await api('/api/web/xcom/act', { body: { post: x.post, sn: x.sn, what } }); if (xNow === x) { Object.assign(x, { liked: !!r.liked, reposted: !!r.reposted, saved: !!r.saved, following: !!r.following }); renderX(); } }
+  catch (err) { if (xNow === x) { Object.assign(x, was); renderX(); } toast(err.message); }
+}
+(() => {
+  const stop = (fn) => (e) => { e.stopPropagation(); fn(); };
+  $('px-like').onclick = stop(() => { const on = xNow && !xNow.liked; xAct(on ? 'like' : 'unlike', x => { x.liked = on; x.likes = Math.max(0, x.likes + (on ? 1 : -1)); }); });
+  $('px-rt').onclick = stop(() => { const on = xNow && !xNow.reposted; xAct(on ? 'repost' : 'unrepost', x => { x.reposted = on; x.reposts = Math.max(0, x.reposts + (on ? 1 : -1)); }); });
+  $('px-save').onclick = stop(() => { const on = xNow && !xNow.saved; xAct(on ? 'save' : 'unsave', x => { x.saved = on; }); });
+  $('px-follow').onclick = stop(() => { const on = xNow && !xNow.following; xAct(on ? 'follow' : 'unfollow', x => { x.following = on; }); });
+  $('px-next').onclick = stop(() => { try { localStorage.setItem(XNEXT, xNext() ? '0' : '1'); } catch {} renderXNext(); toast(xNext() ? 'The next starts by itself' : 'Each plays again until you swipe'); });
+})();
+// On to the next (1) or back (-1), the column sliding the way the finger went; none there: it springs back.
+function psGo(d) {
+  const pl = $('player');
+  const back = () => { pl.classList.add('ps-anim'); pl.style.setProperty('--sy', '0px'); };
+  if (!canStep(d)) { back(); return; }
+  pl.classList.add('ps-anim');
+  pl.style.setProperty('--sy', `${-d * ($('ps-lane').offsetHeight + 24)}px`); // (the next one's picture to where this one was)
+  setTimeout(() => { if (shortsOn && !stepShorts(d, back)) back(); }, 380);
+}
+function psToggle() {
+  if (!player) return;
+  unlockAudio();
+  const play = player.state === 'paused' || player.state === 'ended';
+  if (play) player.play(); else player.pause();
+  $('ps-paused').hidden = play;
+}
+(() => {
+  const pl = $('player');
+  let d = null;
+  pl.addEventListener('pointerdown', (e) => {
+    const asleep = pl.classList.contains('ps-idle'); if (shortsOn) psWake();
+    if (!shortsOn || !e.isPrimary || e.target.closest('button, input, a, .menu, .perror, .ps-prog')) return;
+    e.stopImmediatePropagation(); // (not the player's own swipe down to the small player, nor More like this)
+    d = { id: e.pointerId, y: e.clientY, x: e.clientX, t: performance.now(), dy: 0, on: false, asleep };
+    pl.classList.remove('ps-anim');
+  }, true);
+  pl.addEventListener('pointermove', (e) => {
+    if (shortsOn) psWake();
+    if (!d || e.pointerId !== d.id) return;
+    d.dy = e.clientY - d.y;
+    if (!d.on && Math.abs(d.dy) > 10 && Math.abs(d.dy) > Math.abs(e.clientX - d.x)) { d.on = true; pl.classList.add('ps-drag'); }
+    if (d.on) pl.style.setProperty('--sy', `${canStep(d.dy < 0 ? 1 : -1) ? d.dy : d.dy / 3}px`); // (nothing there: it gives, then comes back)
+  }, true);
+  const end = (e) => {
+    if (!d || (e && e.pointerId !== d.id)) return;
+    const g = d; d = null;
+    pl.classList.remove('ps-drag');
+    psTap = Date.now();
+    if (!g.on) { if (e.type === 'pointerup' && performance.now() - g.t < 400 && !g.asleep) psToggle(); return; } // (its buttons gone: the tap only brings them back)
+    const fast = Math.abs(g.dy) > 30 && Math.abs(g.dy) / Math.max(1, performance.now() - g.t) > 0.6;
+    if (e.type === 'pointerup' && (Math.abs(g.dy) > pl.clientHeight / 3 || fast)) psGo(g.dy < 0 ? 1 : -1);
+    else { pl.classList.add('ps-anim'); pl.style.setProperty('--sy', '0px'); }
+  };
+  pl.addEventListener('pointerup', end, true);
+  pl.addEventListener('pointercancel', end, true);
+  // (The tap that paused, or the end of a swipe, opens nothing else: the player's own controls stay as they were.)
+  pl.addEventListener('click', (e) => { if (shortsOn && Date.now() - psTap < 500 && !e.target.closest('button, input, a')) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+  // Its line: pressed and dragged, the time shown; the video goes there once let go.
+  const pr = $('ps-prog');
+  const long = () => (player && player.duration) || 0;
+  const hold = (e) => { const r = pr.getBoundingClientRect(); psHeld = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)); psAt(psHeld); $('ps-time').textContent = `${fmt(psHeld * long())} / ${fmt(long())}`; };
+  pr.addEventListener('pointerdown', (e) => { if (!shortsOn || !e.isPrimary || !long()) return; try { pr.setPointerCapture(e.pointerId); } catch {} pr.classList.add('held'); hold(e); });
+  pr.addEventListener('pointermove', (e) => { if (psHeld != null) hold(e); });
+  const drop = (e) => { if (psHeld == null) return; const to = psHeld * long(); psHeld = null; pr.classList.remove('held'); psTap = Date.now(); if (e.type === 'pointerup' && player && long()) { player.seek(Math.min(to, long() - 0.5)); $('ps-paused').hidden = true; if (player.state === 'paused') player.play(); } };
+  pr.addEventListener('pointerup', drop); pr.addEventListener('pointercancel', drop);
+  pr.addEventListener('keydown', (e) => { const d = { ArrowLeft: -5, ArrowRight: 5 }[e.key]; if (!d || !player || !long()) return; e.preventDefault(); e.stopPropagation(); player.seek(Math.max(0, Math.min(long() - 0.5, player.currentTime + d))); });
+  let wheelAt = 0;
+  pl.addEventListener('wheel', (e) => { if (!shortsOn || Math.abs(e.deltaY) < 30 || Date.now() - wheelAt < 700) return; wheelAt = Date.now(); e.preventDefault(); psGo(e.deltaY > 0 ? 1 : -1); }, { passive: false });
+  document.addEventListener('keydown', (e) => {
+    if (!shortsOn || pl.hidden || e.target.closest && e.target.closest('input, textarea')) return;
+    const k = { ArrowDown: 1, PageDown: 1, ArrowUp: -1, PageUp: -1 }[e.key];
+    if (!k) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    psGo(k);
+  }, true);
+  $('ps-up').onclick = (e) => { e.stopPropagation(); psGo(-1); };
+  $('ps-down').onclick = (e) => { e.stopPropagation(); psGo(1); };
+  const rate = (r) => (e) => { e.stopPropagation(); rateShort(r).then(renderRated, (err) => { renderRated(); toast(err.message); }); renderRated(); };
+  $('ps-like').onclick = rate('like');
+  $('ps-dis').onclick = rate('dislike');
+})();
+
 const SKIP_IN = 3; // seconds of an intro shown before it's skipped by itself
 let counting = null; // the intro (its start) being counted down to its skip
 // A tap anywhere on the video but the button stops the count: the intro plays, the button stays.
@@ -876,7 +1123,7 @@ function renderMarkers(t, d) {
   if (!touchWired) { touchWired = true; document.addEventListener('pointerdown', stopNextCount, true); document.addEventListener('keydown', () => { touchedAt = Date.now(); }, true); }
   if (!current || current.live || !d) { skip.hidden = true; counting = null; return; }
   const m = (current.markers || []).find(k => t >= k.start && t < k.end - 1);
-  if (nextCard && !nextCard.yt && player && player.state !== 'ended') hideNextCard(); // (the card belongs to an episode that has ended: gone back into, it goes)
+  if (nextCard && !nextCard.yt && !nextCard.web && player && player.state !== 'ended') hideNextCard(); // (an episode's card belongs to its end: gone back into, it goes. YouTube's and X's come before the end: autoTick, webTick)
   // Skip intros (or credits) automatically, each its own choice in Settings → Playback, both off to begin
   // with: the button shows a ring that counts 3 s first. Tapping the button skips now; a tap anywhere else
   // stops the count (stopCount). Once each, so stopping it or seeking back into it stays put. Skipping the last
@@ -1399,7 +1646,7 @@ function wireMiniSeek(m) {
     swallow = Date.now(); // (the click that ends a seek opens nothing)
     if (sub) sub.textContent = was;
     const d = dur();
-    if (go && d) player.seek(Math.min(h.pct * d, Math.max(0, d - 1)));
+    if (go && d) player.seek(Math.min(h.pct * d, Math.max(0, d - 1)) - webShift); // (the bar is their clock: webShift)
     renderTime();
   };
   s.addEventListener('pointerdown', (e) => {
@@ -1553,6 +1800,7 @@ function reportHealth(done = true) {
     sid: current.sid, done, title: current.title || '', sub: current.about ?? current.subtitle ?? '', tl: current.tl, build: myBuild() } }).catch(() => {});
 }
 export function closePlayer(silent, nextSk = '') {
+  if (shortsOn) renderShorts(false); // (a Short's own look goes with it: renderShorts)
   if (scrub != null) { scrub = null; scrubOver = true; seeking = false; $('p-bubble').hidden = true; }
   endMiniSeek(); // (held on the small player's line as it went: the next film's time and bar aren't held still)
   pipUndoOff();
@@ -1845,7 +2093,7 @@ export function wirePlayer() {
     seeking = false; endSeek();
     const back = liveBack();
     if (back) p().seekBehind(behindAt(back, seek.value));
-    else if (p() && p().duration) p().seek(seek.value / 1000 * p().duration);
+    else if (p() && p().duration) p().seek(seek.value / 1000 * p().duration - (p() === player ? webShift : 0)); // (the bar is their clock: webShift)
     showControls();
   };
   for (const ev of ['pointerup', 'pointercancel', 'blur']) seek.addEventListener(ev, endSeek);

@@ -9,7 +9,7 @@
 // scrubber; its sign-in says so once (the browse pages no longer carry an SD marker).
 // Signing out is in Settings → Sources.
 import { $, esc, enc, goTo, isTesla, leaveOnClose, routeNow } from './util.js';
-import { backdrop, chrome, lastArt } from './app.js';
+import { HELD, backdrop, chrome } from './app.js';
 import { PLAY_DARK, api, hooks, reloadSession, session, signedOutBy, toast, view } from './core.js';
 import { BRAND } from './icons.js';
 import { current, openPlayer } from './playback.js';
@@ -113,8 +113,7 @@ function drawHome() {
   page.classList.remove('atv-searching');
   page.innerHTML = homeHtml(d);
   fit();
-  startBillboard('atv-bb', d.featured || [], bbText);
-  if ((d.featured || []).length) backdrop(d.featured[0].bgSmall || lastArt);
+  startBillboard('atv-bb', d.featured || [], bbText, (it) => backdrop(it.bgSmall || HELD));
   moreCheck();
 }
 
@@ -155,7 +154,7 @@ export async function showAppleTv(sub, arg) {
     chrome(true, 'appletv');
     if (homeData && homeFor !== whoNow()) homeData = null; // (another person on this screen now: their own Apple TV, never the last one's)
     if (homeData) { view.innerHTML = '<div class="atv-page" id="atv"></div>'; drawHome(); } // (what was read before, at once: fresher rows replace it)
-    else { backdrop(lastArt); view.innerHTML = `<div class="atv-page fade-in" id="atv"><section class="bb atv-bb atv-bb-wait" aria-hidden="true"></section>${skeletonRows(3)}</div>`; fit(); }
+    else { backdrop(HELD); view.innerHTML = `<div class="atv-page fade-in" id="atv"><section class="bb atv-bb atv-bb-wait" aria-hidden="true"></section>${skeletonRows(3)}</div>`; fit(); }
   } else { chrome(false); setupPage(`<div class="sc-body sc-center">${TITLE('Apple TV')}${waitLine('Checking with Apple…')}</div>`, { ...opts, narrow: true }); }
   restore = drawHome;
   let d;

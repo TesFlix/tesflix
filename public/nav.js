@@ -89,7 +89,7 @@ function move(dir) {
   if (up && up.contains(at) && (dir === 'left' || dir === 'right')) return focus(next(at, dir, list.filter(el => up.contains(el)))) || true;
   // (The Games page's shelf is walked the same way: left and right go from case to case.)
   const cases = at.closest('.g-devs');
-  if (cases && (dir === 'left' || dir === 'right')) return focus(next(at, dir, list.filter(el => cases.contains(el) && !el.closest('.g-ticks')))) || true;
+  if (cases && (dir === 'left' || dir === 'right')) return focus(next(at, dir, list.filter(el => cases.contains(el)))) || true;
   return focus(next(at, dir, list));
 }
 

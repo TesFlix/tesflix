@@ -3,7 +3,7 @@ import { $, esc, enc } from './util.js';
 import { openNews, openTour, releasesFor, tourFor } from './news.js';
 import { LEVEL_SAY, followerRows, goTo, levelChip, levelSaid, levelSeg, ringedInitial, rowLevel, rowSay } from './util.js';
 import { runDiagnostics, checkSpeed, checkLocation, setup as diagSetup } from './diagnostics.js';
-import { MAX_PINS, backdrop, chrome, dockApps, goFullscreen, isTesla, lastArt, pins, renderFs, togglePin } from './app.js';
+import { HELD, MAX_PINS, backdrop, chrome, dockApps, goFullscreen, isTesla, pins, renderFs, togglePin } from './app.js';
 import { GAME_QUALITY, SUB_LANGS, allSections, api, forgetHome, myBuild, pref, prefs, reloadSession, session, signedOutBy, sized, sourceName, sources, toast, undoable, view } from './core.js';
 import { BRAND, ICONS } from './icons.js';
 import { nameLogo } from './mark.js'; // (each imports the other: neither uses the other's until a page is drawn)
@@ -21,6 +21,8 @@ import { scoresChanged } from './scores.js';
 const SET_SECTIONS = [
   ['sources', 'Sources', '#30D158', '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><ellipse cx="12" cy="6" rx="8" ry="3"></ellipse><path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"></path></svg>'],
   ['playback', 'Playback', '#0A84FF', '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.2c0-.8.9-1.3 1.6-.9l10 6.4c.6.4.6 1.3 0 1.7l-10 6.4c-.7.4-1.6-.1-1.6-.9z"></path></svg>'],
+  ['scores', 'Scores', '#FF453A', '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"></rect><path d="M12 5v14M7 10v4M17 10v4"></path></svg>'],
+  ['browser', 'Browser', '#64D2FF', '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><path d="M3 12h18"></path><path d="M12 3c2.6 2.6 3.8 5.6 3.8 9s-1.2 6.4-3.8 9c-2.6-2.6-3.8-5.6-3.8-9S9.4 5.6 12 3z"></path></svg>'],
   ['people', 'People', '#BF5AF2', '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c1-3 3.6-4.6 6.5-4.6s5.5 1.6 6.5 4.6M16 4.3a3.5 3.5 0 0 1 0 6.4M18 15.6c1.7.6 2.9 2 3.5 4.4"></path></svg>'],
   ['devices', 'Devices', '#FF9F0A', '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="14" height="10" rx="2"></rect><path d="M6 18h6"></path><rect x="15.5" y="9" width="6.5" height="11.5" rx="1.8"></rect></svg>'],
   ['display', 'Display', '#BF5AF2', '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"></path></svg>'],
@@ -28,8 +30,9 @@ const SET_SECTIONS = [
   ['about', 'About', '#636366', '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v6M12 7.5v.5"></path></svg>'],
 ];
 // A friend's car has their own sources (YouTube sign-in), playback, phones, display and about.
-const FRIEND_SECTIONS = ['sources', 'playback', 'devices', 'display', 'about'];
-const setSections = () => SET_SECTIONS.filter(s => !isFriend() || FRIEND_SECTIONS.includes(s[0]));
+const FRIEND_SECTIONS = ['sources', 'playback', 'scores', 'browser', 'devices', 'display', 'about'];
+// (Scores: a section of its own where the server offers it, SCORES.)
+const setSections = () => SET_SECTIONS.filter(s => (!isFriend() || FRIEND_SECTIONS.includes(s[0])) && (s[0] !== 'scores' || session.scoresOk) && (s[0] !== 'browser' || session.browser));
 const setNav = (active) => whoRow() + setSections().map(([k, label, color, icon]) => `<a href="#/settings/${k}" class="${k === active ? 'on' : ''}"><span class="set-ico" data-bg="${color}">${icon}</span>${label}${k === 'people' && session.friendRequests ? `<span class="nav-badge" aria-label="${session.friendRequests} waiting">${session.friendRequests}</span>` : ''}</a>`).join('');
 
 function seg(name, value, options) {
@@ -137,7 +140,7 @@ export async function showSettings(section = 'sources', arg) {
   }
   await allSections().catch(() => {});
   chrome(true, 'settings');
-  backdrop(lastArt);
+  backdrop(HELD);
   if (section === 'car') section = 'about'; // old link
   if (section === 'source' && (!sources().some(x => x.id === arg) || sources().find(x => x.id === arg).shared || (isFriend() && !['youtube', 'ytmusic', 'spotify', 'twitch', 'stremio'].includes(arg) && !sources().find(x => x.id === arg).live))) section = 'sources'; // (a friend opens what is their own: their sign-ins, and the Live TV they added)
   if (section === 'service' && !SERVICES.some(v => v.id === arg && ((v.signout && session[v.flag]) || (signedOutBy(v.id) && !(isFriend() && v.owner))))) section = 'sources'; // (a service signed in to, with a page here: Netflix, YouTube TV; or one that signed the person out, to sign in again or remove)
@@ -176,7 +179,7 @@ export async function showSettings(section = 'sources', arg) {
       ...sources().filter(s => inType(serviceOfKind(s.kind), type)).map(srcRow),
       ...(type === 'games' ? devs.map(d => `<a class="set-row src-row" href="#/settings/device/${d.kind}/${enc(d.id)}">${devTile(d)}<span class="grow"><span class="set-label">${esc(d.name)}</span><span class="hint">${esc(d.hint)}</span></span>${CHEVRON}</a>`) : []),
       ...SERVICES.filter(v => noticed.has(v.id) && inType(v, type) && !has(v) && !(isFriend() && v.owner)).map(v => `<a class="set-row src-row" href="#/settings/service/${esc(v.id)}">${svcName(v)}<span class="hint warn">Signed out</span></span>${CHEVRON}</a>`),
-      ...SERVICES.filter(v => v.flag && inType(v, type) && has(v)).map(v => `<a class="set-row src-row" href="${v.signout ? `#/settings/service/${esc(v.id)}` : esc(v.manage)}">${svcName(v)}${nameDue(v) ? `<span class="hint" data-name-of="${esc(v.id)}" data-name-row>${nameSoon(v) ? NAME_SK : 'Signed in'}</span>` : `<span class="hint">${session[`${v.flag}As`] ? `Signed in as ${esc(session[`${v.flag}As`])}` : 'Signed in'}</span>`}</span>${CHEVRON}</a>`),
+      ...SERVICES.filter(v => v.flag && inType(v, type) && has(v)).map(v => `<a class="set-row src-row" href="${v.signout ? `#/settings/service/${esc(v.id)}` : esc(v.manage)}">${svcName(v)}${nameDue(v) ? `<span class="hint" data-name-of="${esc(v.id)}" data-name-row>${nameSoon(v) ? NAME_SK : 'Signed in'}</span>` : `<span class="hint">${v.plain ? esc(v.what) : session[`${v.flag}As`] ? `Signed in as ${esc(session[`${v.flag}As`])}` : 'Signed in'}</span>`}</span>${CHEVRON}</a>`),
     ];
     // What the chooser offers: not yet connected (or one more can be), this person's to add, and its conditions met.
     const addable = (type) => SERVICES.filter(v => inType(v, type) && !(isFriend() && v.owner) && (!v.needs || session[v.needs]) && (!v.after || has(SERVICES.find(x => x.id === v.after))) && (!has(v) || v.many));
@@ -260,7 +263,7 @@ export async function showSettings(section = 'sources', arg) {
         ${toggle('autoNext', p.autoNext, 'Play the next episode')}
         ${toggle('skipIntro', p.skipIntro, 'Skip intros automatically', 'Where your server has found them')}
         ${toggle('skipCredits', p.skipCredits, 'Skip credits automatically', 'Goes on to the next episode sooner')}
-        ${session.scoresOk ? `<a class="set-row" href="#/settings/scores"><span class="set-label grow">Scores</span><span class="hint">${session.scores ? 'On' : 'Off'}</span>${CHEVRON}</a>` : ''}</div>
+</div>
       <p class="group-h">Subtitles</p>
       <div class="group"><div class="set-row col"><span class="set-label">Show</span>${seg('subMode', p.subMode, [['off', 'Off'], ['other', 'Other languages'], ['always', 'Always']])}
         <span class="hint">Other languages: subtitles for speech that isn’t in your language, and for the whole video when its sound isn’t.</span></div>
@@ -273,8 +276,9 @@ export async function showSettings(section = 'sources', arg) {
     body = `<a class="set-back" href="#/settings/playback">${BACK_SVG}Playback</a>
       <h1>Subtitle language</h1><div class="group" role="radiogroup" aria-label="Subtitle language">${langs.map(c => `<button type="button" class="set-row lang-row" role="radio" aria-checked="${c === p.subLang}" data-lang="${esc(c)}"><span class="set-label grow">${esc(langSay(c))}</span>${c === p.subLang ? CHECK : ''}</button>`).join('')}</div>`;
   } else if (section === 'scores') {
-    body = `<a class="set-back" href="#/settings/playback">${BACK_SVG}Playback</a>
-      <h1>Scores</h1><div id="sc-set"><div class="group">${'<div class="set-row"><span class="grow"><span class="sk sk-line"></span></span></div>'.repeat(3)}</div></div>`;
+    body = `<h1>Scores</h1><div id="sc-set"><div class="group">${'<div class="set-row"><span class="grow"><span class="sk sk-line"></span></span></div>'.repeat(3)}</div></div>`;
+  } else if (section === 'browser') {
+    body = `<h1>Browser</h1><div id="br-set"><div class="group">${'<div class="set-row"><span class="grow"><span class="sk sk-line"></span></span></div>'.repeat(2)}</div></div>`;
   } else if (section === 'people') {
     body = `<h1>People</h1><div id="people"><div class="group">${'<div class="set-row who"><span class="sk sk-av"></span><span class="grow"><span class="sk sk-line"></span></span></div>'.repeat(3)}</div></div>`;
   } else if (section === 'devices') {
@@ -324,7 +328,7 @@ export async function showSettings(section = 'sources', arg) {
       </div>
       ${releasesFor().length || tourFor().length ? `<p class="group-h">What’s new</p><div class="group">${tourFor().length ? `<button class="set-row" type="button" id="tour-row"><span class="grow"><span class="set-label">Welcome tour</span><span class="hint">What TesFlix can do</span></span>${CHEVRON}</button>` : ''}${releasesFor().map(r => `<button class="set-row" type="button" data-news="${esc(r.id)}"><span class="grow"><span class="set-label">${esc(r.when)}</span><span class="hint">${esc(r.names.join(' · '))}</span></span>${CHEVRON}</button>`).join('')}</div>` : ''}`;
   }
-  view.innerHTML = `<div class="settings"><nav class="set-nav glass" aria-label="Settings">${setNav(section === 'source' || section === 'device' || section === 'service' ? 'sources' : section === 'scores' || section === 'sublang' ? 'playback' : section)}</nav><div class="set-main fade-in">${body}</div></div>`;
+  view.innerHTML = `<div class="settings"><nav class="set-nav glass" aria-label="Settings">${setNav(section === 'source' || section === 'device' || section === 'service' ? 'sources' : section === 'sublang' ? 'playback' : section)}</nav><div class="set-main fade-in">${body}</div></div>`;
   wireSettings();
   fillNames();
   if (section === 'diagnostics') { runDiagnostics(); $('loc-check').onclick = checkLocation; if ($('speed-check')) $('speed-check').onclick = checkSpeed; }
@@ -356,6 +360,7 @@ export async function showSettings(section = 'sources', arg) {
   }
   if (section === 'people') renderPeople();
   if (section === 'scores') renderScores();
+  if (section === 'browser') renderBrowserSet();
   if (section === 'sublang') view.querySelectorAll('.lang-row').forEach(b => b.addEventListener('click', () => { pref.set('subLang', b.dataset.lang); if (history.length > 1) history.back(); else goTo('#/settings/playback', true); })); // (back to Playback, not a second Playback on top of it)
   if ($('fs-set')) { $('fs-set').onclick = goFullscreen; renderFs(); }
   if (section === 'display') wireThisScreen();
@@ -374,7 +379,7 @@ export async function showSettings(section = 'sources', arg) {
 }
 
 // ---- Settings → Playback → Scores: each person's own (lib/scores.js), saved as each control changes ----------------------------
-// The switch; the leagues as chips; favourite teams found by name in the chosen leagues' team lists (each asked for once,
+// The switch; the leagues as chips; favorite teams found by name in the chosen leagues' team lists (each asked for once,
 // when the search is first used) and kept as chips, a tap on one taking it off; how the strip moves; spoilers.
 let scSet = null, scLeagues = [];
 const scTeams = new Map(); // league id -> its teams (a promise), for the search and the chosen teams' logos
@@ -384,6 +389,66 @@ const scName = (id) => (scLeagues.find(l => l.id === id) || {}).name || '';
 function scRow(key, on, label, hint) {
   return `<label class="set-row"><span><span class="set-label">${esc(label)}</span><span class="hint">${esc(hint)}</span></span><input type="checkbox" class="switch" data-sc="${key}" aria-label="${esc(label)}" ${on ? 'checked' : ''}></label>`;
 }
+// Browser's start page (lib/devbrowse.js): where it opens fresh and where its Home goes; Google until one is set.
+async function renderBrowserSet() {
+  const box = $('br-set');
+  if (!box) return;
+  let r; try { r = await api('/api/browse/start'); }
+  catch (err) { if (box.isConnected) box.innerHTML = `<div class="group"><div class="set-row"><span class="hint">${esc(err.message)}</span></div></div>`; return; }
+  if (!box.isConnected) return;
+  const shown = (u) => String(u || '').replace(/^https:\/\//, '').replace(/\/$/, '');
+  box.innerHTML = `<p class="group-h">Start page</p>
+    <div class="group"><form class="set-row br-start" id="br-form"><input class="field-s grow" id="br-start" type="text" inputmode="url" enterkeyhint="done" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Start page" value="${esc(shown(r.start))}"><button class="btn-s" type="submit">Save</button></form>
+      <div class="set-row"><span class="hint wrap grow">Where Browser opens fresh, and where its Home goes. Words typed in its address box are searched on Google.</span>${r.set ? '<button class="btn-s" type="button" id="br-google">Use Google</button>' : ''}</div></div>
+    <p class="group-h">Favorites</p>
+    <div class="group" id="br-favs">${(r.favs || []).length ? r.favs.map(f => `<div class="set-row"><span class="grow"><span class="set-label">${esc(f.name)}</span><span class="hint">${esc(shown(f.url))}</span></span><button class="btn-s" type="button" data-br-mv="${esc(f.url)}">Rename</button><button class="btn-s" type="button" data-br-rm="${esc(f.url)}">Remove</button></div>`).join('')
+      : '<div class="set-row"><span class="hint wrap">Pin a site with the star in Browser’s address box. Order them in Browser: hold one, or Edit.</span></div>'}</div>
+    <p class="group-h">Suggestions</p>
+    <div class="group"><div class="set-row"><span class="grow"><span class="set-label">Sites you’ve been to</span><span class="hint wrap">Browser fills in the address box from them. Clear cookies forgets them too.</span></span>${r.sites ? `<button class="btn-s" type="button" id="br-forget">Forget ${r.sites === 1 ? 'one site' : `${r.sites} sites`}</button>` : '<span class="hint">None yet</span>'}</div></div>
+    <p class="group-h">Sign-ins</p>
+    <div class="group"><label class="set-row"><span><span class="set-label">Share my TesFlix sign-ins</span><span class="hint">Your services open signed in.</span></span><input type="checkbox" class="switch" id="br-share" aria-label="Share my TesFlix sign-ins" ${r.share ? 'checked' : ''}></label></div>
+    <p class="group-h">Remove</p>
+    <div class="group"><button class="set-row hold" type="button" id="br-remove"><span class="fill"></span><span class="lbl">Hold to remove Browser</span></button>
+      <button class="set-row hold" type="button" id="br-wipe"><span class="fill"></span><span class="lbl">Hold to remove it with its cookies and favorites</span></button></div>`;
+  const remove = (clear) => async () => {
+    try { await api('/api/browse/remove', { body: { clear } }); toast('Browser removed'); } catch (err) { toast(err.message); }
+    await reloadSession().catch(() => {});
+    goTo('#/settings/sources');
+  };
+  holdButton($('br-remove'), remove(false)); holdButton($('br-wipe'), remove(true));
+  $('br-share').onchange = async (e) => { const on = e.target.checked; try { await api('/api/browse/share', { body: { on } }); } catch (err) { e.target.checked = !on; toast(err.message); } };
+  const save = async (start) => {
+    try { await api('/api/browse/start', { body: { start } }); toast(start ? 'Start page saved' : 'Start page is Google'); renderBrowserSet(); }
+    catch (err) { toast(err.message); }
+  };
+  $('br-form').onsubmit = (e) => { e.preventDefault(); $('br-start').blur(); save($('br-start').value.trim()); };
+  if ($('br-google')) $('br-google').onclick = () => save('');
+  if ($('br-forget')) $('br-forget').onclick = async () => { try { await api('/api/browse/sites/forget', { body: {} }); toast('Sites forgotten'); renderBrowserSet(); } catch (err) { toast(err.message); } };
+  $('br-favs').onclick = async (e) => {
+    const mv = e.target.closest('[data-br-mv]');
+    if (mv) { // (its name becomes a box in its place: Enter or leaving it saves, Escape doesn't)
+      const row = mv.closest('.set-row'), label = row.querySelector('.set-label'), f = (r.favs || []).find(x => x.url === mv.dataset.brMv);
+      if (!f || !label) return;
+      const box = document.createElement('input');
+      box.className = 'field-s'; box.maxLength = 20; box.value = f.name; box.enterKeyHint = 'done'; box.setAttribute('aria-label', `New name for ${f.name}`);
+      label.replaceWith(box); mv.hidden = true; box.focus(); box.select();
+      let done = false;
+      const save = async () => {
+        if (done) return; done = true;
+        const name = box.value.trim();
+        if (!name || name === f.name) { renderBrowserSet(); return; }
+        try { await api('/api/browse/favs/rename', { body: { url: f.url, name } }); toast('Favorite renamed'); } catch (err) { toast(err.message); }
+        renderBrowserSet();
+      };
+      box.addEventListener('keydown', (k) => { if (k.key === 'Enter') { k.preventDefault(); save(); } if (k.key === 'Escape') { done = true; renderBrowserSet(); } });
+      box.addEventListener('blur', save);
+      return;
+    }
+    const b = e.target.closest('[data-br-rm]');
+    if (!b) return;
+    try { await api('/api/browse/favs/remove', { body: { url: b.dataset.brRm } }); toast('Favorite removed'); renderBrowserSet(); } catch (err) { toast(err.message); }
+  };
+}
 async function renderScores() {
   const box = $('sc-set');
   if (!box) return;
@@ -391,18 +456,24 @@ async function renderScores() {
   catch (err) { if (box.isConnected) box.innerHTML = `<div class="group"><div class="set-row"><span class="hint">${esc(err.message)}</span></div></div>`; return; }
   if (!box.isConnected) return;
   const s = scSet;
-  box.innerHTML = `<div class="group">${scRow('on', s.on, 'Scores in the player', 'Adds a scoreboard button to the player; it shows a strip under the picture.')}</div>
+  box.innerHTML = `<div class="group">${scRow('on', s.on, 'Scores', 'A strip of live scores under the player’s picture, and on pages if you choose below.')}</div>
     <div class="sc-needs${s.on ? '' : ' off'}" id="sc-needs"${s.on ? '' : ' inert'}>
     <p class="group-h">Leagues</p>
     <div class="group"><div class="set-row"><div class="chips sc-chips" role="group" aria-label="Leagues">${scLeagues.map(l => `<button type="button" class="chip${s.leagues.includes(l.id) ? ' on' : ''}" data-lg="${esc(l.id)}" aria-pressed="${s.leagues.includes(l.id)}">${scLogo(l.logo)}${esc(l.name)}</button>`).join('')}</div></div></div>
-    <p class="group-h">Favourite teams</p>
+    <p class="group-h">Favorite teams</p>
     <div class="group"><div class="set-row col"><input class="field-s sc-find" id="sc-find" type="search" placeholder="Find a team" aria-label="Find a team" autocomplete="off" spellcheck="false" enterkeyhint="search">
-      <div class="chips sc-chips" id="sc-found" role="group" aria-label="Teams found" hidden></div><div class="chips sc-chips" id="sc-favs" role="group" aria-label="Favourite teams"></div></div>
-      ${scRow('favFirst', s.favFirst, 'Favourites first', 'Their games lead each league.')}</div>
+      <div class="chips sc-chips" id="sc-found" role="group" aria-label="Teams found" hidden></div><div class="chips sc-chips" id="sc-favs" role="group" aria-label="Favorite teams"></div></div>
+      <div class="set-row col" id="sc-pinrow" hidden><span><span class="set-label">Pinned in the strip</span><span class="hint">On a day they play, they stay at the strip’s left in their own colour, and a score shows the moment it lands. Two show at a time; more take turns.</span></span>
+        <div class="chips sc-chips" id="sc-pinsel" role="group" aria-label="Pinned teams"></div></div>
+      ${scRow('favFirst', s.favFirst, 'Favorites first', 'Their games lead each league.')}</div>
     <p class="group-h">The strip</p>
     <div class="group"><div class="set-row"><span><span class="set-label">Movement</span><span class="hint">Scrolling can be dragged; it waits a few seconds after you let go.</span></span>
       <div class="seg sc-seg" role="radiogroup" aria-label="Movement" data-sc="move">${[['scroll', 'Scrolling'], ['page', 'A page at a time']].map(([v, label]) => `<button type="button" role="radio" aria-checked="${v === s.move}" class="${v === s.move ? 'on' : ''}" data-v="${v}">${label}</button>`).join('')}</div></div>
-      ${scRow('spoilers', s.spoilers, 'Show spoilers', 'Off blurs the scores of games still being played.')}</div>
+      ${scRow('spoilers', s.spoilers, 'Show spoilers', 'Off blurs the scores of games still being played.')}
+      ${scRow('gameDays', s.gameDays, 'Only on game days', 'Shows on a day one of your favorite teams plays.')}
+      ${scRow('pinsOnly', s.pinsOnly, 'Pinned teams only', 'Hides the other games: your pinned teams fill the strip.')}
+      <div class="set-row"><span><span class="set-label">On pages too</span><span class="hint">At the foot of every page, not only in the player.</span></span>
+        <div class="seg sc-seg" role="radiogroup" aria-label="On pages too" data-sc="pages">${[['off', 'Off'], ['playing', 'While a favorite plays'], ['always', 'Always']].map(([v, label]) => `<button type="button" role="radio" aria-checked="${v === s.pages}" class="${v === s.pages ? 'on' : ''}" data-v="${v}">${label}</button>`).join('')}</div></div></div>
     </div>`;
   drawFavs();
   for (const id of new Set(s.teams.map(t => t.league))) teamsOf(id).then(() => drawFavs()); // (their logos)
@@ -413,7 +484,7 @@ async function renderScores() {
   const redraw = () => {
     box.querySelectorAll('input.switch[data-sc]').forEach(i => { i.checked = !!scSet[i.dataset.sc]; });
     box.querySelectorAll('[data-lg]').forEach(b => { const on = scSet.leagues.includes(b.dataset.lg); b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
-    box.querySelectorAll('.seg[data-sc="move"] button').forEach(x => { const on = x.dataset.v === scSet.move; x.classList.toggle('on', on); x.setAttribute('aria-checked', String(on)); });
+    for (const k of ['move', 'pages']) box.querySelectorAll(`.seg[data-sc="${k}"] button`).forEach(x => { const on = x.dataset.v === scSet[k]; x.classList.toggle('on', on); x.setAttribute('aria-checked', String(on)); });
     needs(); drawFavs();
   };
   const save = (patch) => {
@@ -427,10 +498,10 @@ async function renderScores() {
     return line;
   };
   box.querySelectorAll('input.switch[data-sc]').forEach(i => { i.onchange = () => save({ [i.dataset.sc]: i.checked }); });
-  box.querySelector('.seg[data-sc="move"]').addEventListener('click', (e) => {
+  for (const k of ['move', 'pages']) box.querySelector(`.seg[data-sc="${k}"]`).addEventListener('click', (e) => {
     const b = e.target.closest('button[data-v]'); if (!b) return;
     b.parentElement.querySelectorAll('button').forEach(x => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-checked', String(on)); });
-    save({ move: b.dataset.v });
+    save({ [k]: b.dataset.v });
   });
   box.querySelectorAll('[data-lg]').forEach(b => { b.onclick = () => {
     const on = !b.classList.contains('on');
@@ -460,6 +531,12 @@ async function renderScores() {
     save({ teams: [...scSet.teams, { league: t.league, id: t.id, abbr: t.abbr, name: t.name }] });
     drawFavs();
   });
+  $('sc-pinsel').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-pin]'); if (!b) return;
+    const k = b.dataset.pin, t = scSet.teams.find(x => `${x.league}|${x.id}` === k); if (!t) return;
+    save({ teams: scSet.teams.map(x => (`${x.league}|${x.id}` === k ? { ...x, pin: !x.pin } : x)) });
+    drawFavs();
+  });
   $('sc-favs').addEventListener('click', (e) => {
     const b = e.target.closest('[data-rm]'); if (!b) return;
     save({ teams: scSet.teams.filter(t => `${t.league}|${t.id}` !== b.dataset.rm) });
@@ -475,6 +552,13 @@ async function drawFavs() {
   box.innerHTML = scSet.teams.map(t => { const full = (lists.get(t.league) || []).find(x => x.id === t.id);
     return `<button type="button" class="chip on" data-rm="${esc(`${t.league}|${t.id}`)}" aria-label="Remove ${esc(t.name)}">${scLogo(full && full.logo)}${esc(t.abbr)} · ${esc(scName(t.league))}<span class="sc-x" aria-hidden="true">✕</span></button>`; }).join('');
   box.hidden = !scSet.teams.length;
+  // Which of them are pinned in the strip: a chip each, on when pinned.
+  const row = $('sc-pinrow'), sel = $('sc-pinsel');
+  if (row && sel) {
+    row.hidden = !scSet.teams.length;
+    sel.innerHTML = scSet.teams.map(t => { const full = (lists.get(t.league) || []).find(x => x.id === t.id);
+      return `<button type="button" class="chip${t.pin ? ' on' : ''}" data-pin="${esc(`${t.league}|${t.id}`)}" aria-pressed="${!!t.pin}">${scLogo(full && full.logo)}${esc(t.abbr)}</button>`; }).join('');
+  }
 }
 
 // ---- Settings → Display: this screen's name, and which main screen it follows -------------------------------------
@@ -741,7 +825,7 @@ export function holdButton(btn, action) {
 export async function showGroups(sk) {
   await allSections().catch(() => {});
   chrome(true, 'settings');
-  backdrop(lastArt);
+  backdrop(HELD);
   const g = await api(`/api/src/${sk}/live/groups`);
   view.innerHTML = `<div class="settings"><nav class="set-nav glass" aria-label="Settings">${setNav('sources')}</nav>
     <div class="set-main fade-in"><a class="set-back" href="#/settings/source/${esc(sk)}">${BACK_SVG}${esc(sourceName(sk))}</a><h1>Channel groups</h1>
