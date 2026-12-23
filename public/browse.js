@@ -1,4 +1,4 @@
-// The trial browser's page (lib/devbrowse.js; dev mode only, opened by its address /dev/browse). A Chrome on the server
+// Browser's page (lib/devbrowse.js; the Browser tab in the dock, /browse). A Chrome on the server
 // is drawn on the canvas and steered by touch. The picture never goes through a <video> (the vehicle blanks those while
 // it moves):
 //   WebRTC, track   the connection's picture track read frame by frame (MediaStreamTrackProcessor) onto the canvas;
@@ -39,7 +39,7 @@ $('note-socket').addEventListener('click', () => switchTo('ws'));
 // ---- The connection to the server -----------------------------------------------------------------------------------------
 function connect() {
   switching = false;
-  ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/dev/browse/ws`);
+  ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/browse/ws`);
   ws.binaryType = 'arraybuffer';
   ws.onopen = () => {
     const r = stage.getBoundingClientRect();
@@ -160,7 +160,7 @@ const soundByVideo = q.get('sound') === 'video' || (!hasScript && !hasLegacy);
 let vTrack = null, aTrack = null, soundEl = null;
 const takers = { video: null, audio: null };
 function workerFor() {
-  if (!worker) { worker = new Worker('/dev-browse-worker.js'); worker.onmessage = (e) => { const f = e.data; const fn = takers[f.kind]; if (fn) fn(f); }; }
+  if (!worker) { worker = new Worker('/browse-worker.js'); worker.onmessage = (e) => { const f = e.data; const fn = takers[f.kind]; if (fn) fn(f); }; }
   return worker;
 }
 /** The receiver's compressed frames, to `fn` ({data, type}), as they arrive. */
@@ -599,7 +599,7 @@ setInterval(() => {
   const body = { ...snap, fps: Math.round(sum.frames / sum.secs * 10) / 10, kbps, lost: sum.lost, lostPct: sum.lost + sum.recv ? Math.round(sum.lost / (sum.lost + sum.recv) * 1000) / 10 : snap.lostPct,
     dropped: sum.fd + sum.dropped, rttMs: quant(sum.rtts, 0.5), audioPkts: sum.audio, drive };
   sum = freshSum();
-  fetch('/api/dev/browse/stats', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => {});
+  fetch('/api/browse/stats', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => {});
 }, 5000);
 
 // For a test driving this page: what it has drawn and measured.

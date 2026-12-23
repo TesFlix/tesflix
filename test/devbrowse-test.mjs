@@ -1,11 +1,12 @@
-// Dev mode's trial browser (lib/devbrowse.js, lib/devproxy.js, lib/devbrowse-media.mjs):
-//   - with dev mode off every address of it answers 404 and no browser starts; on, a signed-out request is refused;
+// Browser (lib/devbrowse.js, lib/devproxy.js, lib/homeaddr.js, lib/devbrowse-media.mjs):
+//   - where it isn't offered (BROWSER=0, or no sandbox for its Chrome) every address of it answers 404 and no browser
+//     starts; offered, a signed-out request is refused, and so is a person's who hasn't added it;
 //   - the figures the page sends are kept without an address or anything typed;
-//   - the proxy that is its Chrome's only way out: for a friend, home-network numbers (192.168.x, 10.x), this machine
-//     (127.0.0.1), a name that stands for a home-network number, and a redirect to one are refused; for the owner, this
-//     machine is refused;
+//   - the proxy that is its Chrome's only way out: home-network numbers (192.168.x, 10.x), this machine (127.0.0.1), a
+//     name that stands for one, a redirect to one, this home's own address on the internet and ports that aren't the
+//     web's are refused;
 //   - with a real Chrome where there is one (this machine's; none in the image's own test stage): the same, through
-//     Chrome as the trial starts it, plus a friend's WebRTC and WebTransport sending no UDP at all (each against a
+//     Chrome as Browser starts it, plus its WebRTC and WebTransport sending no UDP at all (each against a
 //     Chrome without those flags, which does, so the test can see a leak);
 //   - the H.264 packetizer's pieces.
 // Usage: node test/devbrowse-test.mjs   (part of npm test)
@@ -37,11 +38,13 @@ fs.writeFileSync(path.join(dir, 'tesflix.json'), '{}');
 const PORT = 18112, BASE = `http://127.0.0.1:${PORT}`;
 Object.assign(process.env, { CONFIG_DIR: dir, PORT: String(PORT), ACCESS_CODE: 'DEV', UPDATE_CHECK: '0', YTDLP_AUTOUPDATE: '0', PUBLIC_URL: '', SPOTIFY: '0', NETFLIX: '0', PLEX_URL: 'http://127.0.0.1:9',
   WARM: '0', NETGUARD_TEST_ALLOW: `127.0.0.1:${PUB}` });
-delete process.env.DEVMODE;
+process.env.BROWSER = '0';
 const { app } = await import('../server.js');
 const browser = await import('../lib/browser.js');
 const devbrowse = await import('../lib/devbrowse.js');
 const devproxy = await import('../lib/devproxy.js');
+const homeaddr = await import('../lib/homeaddr.js');
+browser._sandboxed(true);
 const media = await import('../lib/devbrowse-media.mjs');
 void app;
 
@@ -55,7 +58,7 @@ const req = async (method, p, body, { auth = true } = {}) => {
   return { status: r.status, text: await r.text() };
 };
 const sock = (withCookie) => new Promise((res) => {
-  const ws = new WebSocket(`ws://127.0.0.1:${PORT}/api/dev/browse/ws`, { headers: { Origin: BASE, ...(withCookie ? { Cookie: cookie } : {}) } });
+  const ws = new WebSocket(`ws://127.0.0.1:${PORT}/api/browse/ws`, { headers: { Origin: BASE, ...(withCookie ? { Cookie: cookie } : {}) } });
   ws.on('open', () => res({ status: 'open', ws }));
   ws.on('unexpected-response', (q, s) => res({ status: String(s.statusCode) }));
   ws.on('error', () => res({ status: 'refused' }));
@@ -72,29 +75,50 @@ ok((await req('POST', '/api/login', { code: 'DEV' })).status === 200, 'the vehic
   ok(b === 1e12 + 5000 && c - b >= 15 && c - b < 17, '…another screen’s clock is taken up at once');
   ok(t(undefined, 1e12 + 6000) === 1e12 + 6000 && t(1, 1e12 + 5900) === 1e12 + 6000, '…none given: now; and never before the last');
 }
-// ---- Off ------------------------------------------------------------------------------------------------------------
+// ---- Not offered ------------------------------------------------------------------------------------------------------------
 {
   const got = [];
-  for (const p of ['/dev/browse', '/dev-browse.js', '/dev-browse.css', '/dev-browse.html', '/dev-browse-worker.js', '/v/abc/dev-browse.js']) got.push((await req('GET', p)).status);
-  got.push((await req('POST', '/api/dev/browse/stats', { fps: 1 })).status, (await req('POST', '/api/dev/browse/stats', { fps: 1 }, { auth: false })).status);
+  for (const p of ['/browse', '/browse.js', '/browse.css', '/browse.html', '/browse-worker.js', '/v/abc/browse.js']) got.push((await req('GET', p)).status);
+  got.push((await req('POST', '/api/browse/stats', { fps: 1 })).status, (await req('POST', '/api/browse/stats', { fps: 1 }, { auth: false })).status);
   const s = await sock(true);
   got.push(s.status);
-  ok(got.every(x => x === 404 || x === '404'), `dev mode off: every address of the trial answers 404, signed in or not (${got.join(',')})`);
+  ok(got.every(x => x === 404 || x === '404'), `BROWSER=0: every address of Browser’s answers 404, signed in or not (${got.join(',')})`);
   ok(browser.count() === 0, '…and no browser started');
   ok(!fs.existsSync(path.join(dir, 'stats', 'devbrowse.jsonl')), '…and nothing kept');
-  ok((await req('GET', '/')).status === 200 && !(await req('GET', '/')).text.includes('dev/browse'), '…and the app’s own page doesn’t name it');
+  ok((await req('GET', '/')).status === 200 && JSON.parse((await req('GET', '/api/session')).text).browserOk === false, '…and the app’s session says it isn’t offered');
+  delete process.env.BROWSER; browser._sandboxed(false);
+  ok((await req('GET', '/browse')).status === 404 && !devbrowse.on(), '…nor is it where its Chrome can’t have its sandbox');
+  browser._sandboxed(true);
 }
 
 // ---- On -------------------------------------------------------------------------------------------------------------
-process.env.DEVMODE = '1';
 {
-  const out = [(await req('GET', '/dev/browse', null, { auth: false })).status, (await req('POST', '/api/dev/browse/stats', { fps: 1 }, { auth: false })).status, (await sock(false)).status];
-  ok(out[0] === 401 && out[1] === 401 && out[2] === '401', `dev mode on, signed out: the page, the figures and the socket are refused (${out.join(',')})`);
-  const page = await req('GET', '/dev/browse');
-  ok(page.status === 200 && page.text.includes('/dev-browse.js'), 'signed in: the page');
-  const bad = await new Promise((res) => { const ws = new WebSocket(`ws://127.0.0.1:${PORT}/api/dev/browse/ws`, { headers: { Origin: 'http://elsewhere.example', Cookie: cookie } }); ws.on('open', () => { ws.close(); res('open'); }); ws.on('unexpected-response', (q, s) => res(String(s.statusCode))); ws.on('error', () => res('refused')); });
+  const ses = async () => JSON.parse((await req('GET', '/api/session')).text), none = await ses();
+  const before = [(await req('GET', '/browse')).status, (await req('GET', '/api/browse/start')).status, (await sock(true)).status];
+  const out = (await req('POST', '/api/browse/enable', {}, { auth: false })).status;
+  await wait(200);
+  ok(none.browserOk === true && none.browser === false && before.join() === '302,403,403' && out === 401 && browser.count() === 0, `offered, not added: no tab, its page, settings and socket refused, no browser started (${before.join(',')}); adding it takes a sign-in (${out})`);
+  devbrowse.keep('owner', { start: 'https://kept.example/' });
+  await req('POST', '/api/browse/enable', {});
+  const on = await ses();
+  await req('POST', '/api/browse/share', { on: true });
+  const shared = devbrowse.chosen('owner').share;
+  await req('POST', '/api/browse/remove', { clear: false });
+  const off = await ses(), kept = devbrowse.keptOf('owner').start;
+  await req('POST', '/api/browse/remove', { clear: true });
+  const gone = devbrowse.keptOf('owner').start;
+  await req('POST', '/api/browse/enable', {});
+  ok(on.browser === true && shared && off.browser === false && kept === 'https://kept.example/' && gone === '' && devbrowse.chosen('owner').on && devbrowse.chosen('owner').share === false && !devbrowse.has('someone-else'),
+    'added by the person, for themselves alone; removed, it keeps their start page unless they clear it too; sign-ins shared only once turned on, and off again with a removal');
+}
+{
+  const out = [(await req('GET', '/browse', null, { auth: false })).status, (await req('POST', '/api/browse/stats', { fps: 1 }, { auth: false })).status, (await sock(false)).status];
+  ok(out[0] === 401 && out[1] === 401 && out[2] === '401', `offered, signed out: the page, the figures and the socket are refused (${out.join(',')})`);
+  const page = await req('GET', '/browse');
+  ok(page.status === 200 && page.text.includes('/browse.js'), 'signed in: the page');
+  const bad = await new Promise((res) => { const ws = new WebSocket(`ws://127.0.0.1:${PORT}/api/browse/ws`, { headers: { Origin: 'http://elsewhere.example', Cookie: cookie } }); ws.on('open', () => { ws.close(); res('open'); }); ws.on('unexpected-response', (q, s) => res(String(s.statusCode))); ws.on('error', () => res('refused')); });
   ok(bad === '403', `…its socket refused from another site's page (${bad})`);
-  const r = await req('POST', '/api/dev/browse/stats', { kind: 'webrtc', path: 'track', fps: 59.94, tapMed: 61, url: 'https://example.com/secret', text: 'my password', drive: true, kbps: 'lots', who: 'friend' });
+  const r = await req('POST', '/api/browse/stats', { kind: 'webrtc', path: 'track', fps: 59.94, tapMed: 61, url: 'https://example.com/secret', text: 'my password', drive: true, kbps: 'lots', who: 'friend' });
   const lines = fs.readFileSync(path.join(dir, 'stats', 'devbrowse.jsonl'), 'utf8').trim().split('\n');
   const line = JSON.parse(lines[lines.length - 1]);
   ok(r.status === 200 && line.kind === 'webrtc' && line.fps === 59.9 && line.tapMed === 61 && line.drive === true && line.who === 'owner' && typeof line.at === 'string', `…the figures kept, one JSON line (${JSON.stringify(line)})`);
@@ -105,15 +129,15 @@ ok(devbrowse.toUrl('example.com') === 'https://example.com/' && devbrowse.toUrl(
   && devbrowse.toUrl('file:///etc/passwd').startsWith('https://www.google.com/search?') && devbrowse.toUrl('3.14').startsWith('https://www.google.com/search?'), 'the address box: an address as written, a name with a dot, else words searched for on Google (never a file)');
 {
   // Each person's start page (Settings → Browser) and last page, kept in their own Chrome profile.
-  const g0 = JSON.parse((await req('GET', '/api/dev/browse/start')).text);
-  const set = await req('POST', '/api/dev/browse/start', { start: 'teslamotorsclub.com/forums' });
-  const words = await req('POST', '/api/dev/browse/start', { start: 'cat videos' });
-  const file = await req('POST', '/api/dev/browse/start', { start: 'file:///etc/passwd' });
-  const g1 = JSON.parse((await req('GET', '/api/dev/browse/start')).text);
+  const g0 = JSON.parse((await req('GET', '/api/browse/start')).text);
+  const set = await req('POST', '/api/browse/start', { start: 'teslamotorsclub.com/forums' });
+  const words = await req('POST', '/api/browse/start', { start: 'cat videos' });
+  const file = await req('POST', '/api/browse/start', { start: 'file:///etc/passwd' });
+  const g1 = JSON.parse((await req('GET', '/api/browse/start')).text);
   devbrowse.keep('owner', { last: 'https://example.com/page' });
   const kept = devbrowse.keptOf('owner');
-  const back = JSON.parse((await req('POST', '/api/dev/browse/start', { start: '' })).text);
-  const out = await req('GET', '/api/dev/browse/start', null, { auth: false });
+  const back = JSON.parse((await req('POST', '/api/browse/start', { start: '' })).text);
+  const out = await req('GET', '/api/browse/start', null, { auth: false });
   ok(g0.start === 'https://www.google.com/' && !g0.set && set.status === 200 && g1.start === 'https://teslamotorsclub.com/forums' && g1.set === true && words.status === 400 && file.status === 400,
     `the start page: Google until one is set; an address or a name with a dot kept, words or a file refused (${[set.status, words.status, file.status].join(',')})`);
   ok(kept.start === 'https://teslamotorsclub.com/forums' && kept.last === 'https://example.com/page' && back.start === 'https://www.google.com/' && !back.set && devbrowse.keptOf('owner').last === 'https://example.com/page'
@@ -159,9 +183,9 @@ ok(devbrowse.toUrl('example.com') === 'https://example.com/' && devbrowse.toUrl(
   ok(devbrowse.favName('Tesla Motors Club', 'Forums | Tesla Motors Club', 'https://teslamotorsclub.com/') === 'Tesla Motors Club' && devbrowse.favName('', 'ESPN - Serving Sports Fans', 'https://www.espn.com/') === 'ESPN'
     && devbrowse.favName('', 'A very very very long page title without breaks', 'https://www.weather.gov/x') === 'Weather', '…named first by the site’s own name, else its title to its first “ - ”, else its address');
   ok(devbrowse.favName('X (formerly Twitter)', 'Home / X', 'https://x.com/home') === 'X', '…a site name’s bracketed aside left out (“X (formerly Twitter)” is X)');
-  const listed = JSON.parse((await req('GET', '/api/dev/browse/start')).text).favs;
-  const after = JSON.parse((await req('POST', '/api/dev/browse/favs/remove', { url: 'https://espn.com/' })).text).favs;
-  ok(listed[0].name === 'ESPN' && !('icon' in listed[0]) && after.length === devbrowse.MAX_FAVS - 1 && after[0].url === 'https://weather.gov/' && (await req('POST', '/api/dev/browse/favs/remove', { url: 'x' }, { auth: false })).status === 401,
+  const listed = JSON.parse((await req('GET', '/api/browse/start')).text).favs;
+  const after = JSON.parse((await req('POST', '/api/browse/favs/remove', { url: 'https://espn.com/' })).text).favs;
+  ok(listed[0].name === 'ESPN' && !('icon' in listed[0]) && after.length === devbrowse.MAX_FAVS - 1 && after[0].url === 'https://weather.gov/' && (await req('POST', '/api/browse/favs/remove', { url: 'x' }, { auth: false })).status === 401,
     '…listed in Settings → Browser and removed there; signed out, refused');
   devbrowse.keep('owner', { favs: [] });
 }
@@ -179,25 +203,30 @@ ok(devbrowse.toUrl('example.com') === 'https://example.com/' && devbrowse.toUrl(
     && r.inline === 'youtube.com' && r.items.map(x => x.sub).join() === 'youtube.com' && f.inline === 'espn.com' && f.items[0].kind === 'fav' && www.inline === 'youtube.com'
     && devbrowse.suggest('cat videos', k).inline === '' && devbrowse.suggest('', k).items.length === 0 && devbrowse.suggest('yo', { sites: k.sites }).items.map(x => x.sub).join() === 'youtube.com,yourstore.example',
     'the address box filled in: an address what was typed begins, a favorite first, then the sites gone to most; words with a space are searched');
-  const listed = JSON.parse((await req('GET', '/api/dev/browse/start')).text).sites;
-  const forgot = JSON.parse((await req('POST', '/api/dev/browse/sites/forget', {})).text).forgot;
-  ok(listed === 3 && forgot === 3 && devbrowse.keptOf('owner').sites.length === 0 && (await req('POST', '/api/dev/browse/sites/forget', {}, { auth: false })).status === 401, '…the sites it fills in from forgotten from Settings → Browser; signed out, refused');
+  const listed = JSON.parse((await req('GET', '/api/browse/start')).text).sites;
+  const forgot = JSON.parse((await req('POST', '/api/browse/sites/forget', {})).text).forgot;
+  ok(listed === 3 && forgot === 3 && devbrowse.keptOf('owner').sites.length === 0 && (await req('POST', '/api/browse/sites/forget', {}, { auth: false })).status === 401, '…the sites it fills in from forgotten from Settings → Browser; signed out, refused');
 }
 
 // ---- The proxy ------------------------------------------------------------------------------------------------------
 // A stand-in for the name lookup: names that stand for home-network numbers, and this machine.
-const NAMES = { 'rebind.test': '192.168.1.10', 'loop.test': '127.0.0.1', 'ten.test': '10.1.2.3' };
+const NAMES = { 'home.test': '203.0.113.9', 'rebind.test': '192.168.1.10', 'loop.test': '127.0.0.1', 'ten.test': '10.1.2.3' };
 const lookup = (host, opts, cb) => { if (typeof opts === 'function') { cb = opts; opts = {}; } const a = NAMES[host]; if (!a) return cb(Object.assign(new Error('ENOTFOUND'), { code: 'ENOTFOUND' })); const list = [{ address: a, family: 4 }]; return opts.all ? cb(null, list) : cb(null, a, 4); };
-const friendRules = devproxy.rules({ lan: false, lookup });
-ok(['192.168.1.1', '10.0.0.1', '127.0.0.1', 'localhost', '::1', '0.0.0.0', 'router.lan', '172.16.0.5'].every(h => !friendRules.hostOk(h, 80)) && friendRules.hostOk('example.com', 443), 'a friend’s: home-network numbers, this machine and home names refused as written; a public name let through to its lookup');
-const ownerRules = devproxy.rules({ lan: true, lookup });
-ok(!ownerRules.hostOk('127.0.0.1', 80) && !ownerRules.hostOk('localhost', 80) && !ownerRules.hostOk('::1', 80) && ownerRules.hostOk('192.168.1.1', 80) && ownerRules.hostOk('10.0.0.1', 80), 'the owner’s: the home network allowed, this machine refused');
+const HOME = homeaddr.listOf(['203.0.113.9', '2001:db8:1:200::5', '192.168.1.5']), home = (a) => homeaddr.isHome(a, HOME);
+const rules = devproxy.rules({ lookup, home });
+ok(['192.168.1.1', '10.0.0.1', '127.0.0.1', 'localhost', '::1', '0.0.0.0', 'router.lan', '172.16.0.5'].every(h => !rules.hostOk(h, 80)) && rules.hostOk('example.com', 443), 'home-network numbers, this machine and home names refused as written, for everyone');
+ok(!rules.hostOk('203.0.113.9', 443) && !rules.hostOk('::ffff:203.0.113.9', 443) && !rules.hostOk('[2001:db8:1:2ff::1]', 443) && rules.hostOk('203.0.113.10', 443) && rules.hostOk('2001:db8:2::1', 443), 'this home’s own address on the internet refused, and its IPv6 range; the ones beside them not');
+ok([22, 25, 445, 3389, 32400].every(p => !rules.hostOk('example.com', p)) && [80, 443, 8080, 8443].every(p => rules.hostOk('example.com', p)), 'only the web’s ports');
+{
+  const id = Buffer.alloc(12, 3), m = Buffer.concat([Buffer.from([1, 1, 0, 12, 0x21, 0x12, 0xa4, 0x42]), id, Buffer.from([0, 0x20, 0, 8, 0, 1, 0, 0, 203 ^ 0x21, 0 ^ 0x12, 113 ^ 0xa4, 9 ^ 0x42])]);
+  ok(homeaddr.stunSays(m, id) === '203.0.113.9' && homeaddr.stunSays(m, Buffer.alloc(12, 4)) === '' && homeaddr.stunSays(m.subarray(0, 22), id) === '', 'that address read from a STUN answer; an answer to something else, or cut short, isn’t taken');
+}
 
 // Asks the proxy as Chrome does: a plain address whole, an https one as CONNECT.
 const viaProxy = (port, url) => new Promise((res) => { const r = http.request({ host: '127.0.0.1', port, method: 'GET', path: url, headers: { Host: new URL(url).host } }, (x) => { let b = ''; x.on('data', d => { b += d; }); x.on('end', () => res({ status: x.statusCode, headers: x.headers, body: b })); }); r.on('error', (e) => res({ status: 0, err: e.message })); r.end(); });
 const connectVia = (port, target) => new Promise((res) => { const s = net.connect(port, '127.0.0.1', () => s.write(`CONNECT ${target} HTTP/1.1\r\nHost: ${target}\r\n\r\n`)); let b = ''; s.on('data', d => { b += d; if (b.includes('\r\n\r\n')) { s.destroy(); res(Number((/^HTTP\/1\.1 (\d+)/.exec(b) || [])[1]) || 0); } }); s.on('error', () => res(0)); setTimeout(() => { s.destroy(); res(-1); }, 4000); });
 {
-  const fp = await devproxy.start({ lan: false, lookup });
+  const fp = await devproxy.start({ lookup, home });
   const before = privHits;
   const res = {
     pub: (await viaProxy(fp.port, `http://127.0.0.1:${PUB}/ok`)).status,
@@ -207,26 +236,22 @@ const connectVia = (port, target) => new Promise((res) => { const s = net.connec
     name192: (await viaProxy(fp.port, 'http://rebind.test/')).status,
     nameLoop: (await viaProxy(fp.port, `http://loop.test:${PRIV}/`)).status,
     c192: await connectVia(fp.port, '192.168.1.1:443'), c10: await connectVia(fp.port, '10.0.0.1:443'), cLoop: await connectVia(fp.port, `127.0.0.1:${PRIV}`),
-    cName: await connectVia(fp.port, 'ten.test:443'), cNameLoop: await connectVia(fp.port, `loop.test:${PRIV}`), cPub: await connectVia(fp.port, `127.0.0.1:${PUB}`),
+    cName: await connectVia(fp.port, 'ten.test:443'), cHome: await connectVia(fp.port, 'home.test:443'), cNameLoop: await connectVia(fp.port, `loop.test:${PRIV}`), cPub: await connectVia(fp.port, `127.0.0.1:${PUB}`),
   };
   const redir = await viaProxy(fp.port, `http://127.0.0.1:${PUB}/redir-home`);
   const then = await viaProxy(fp.port, redir.headers.location || 'http://192.168.1.1/');
   const redir2 = await viaProxy(fp.port, `http://127.0.0.1:${PUB}/redir-here`);
   const then2 = await viaProxy(fp.port, redir2.headers.location);
-  ok(res.pub === 200 && res.cPub === 200, `a friend’s proxy: a site on the internet opens, plain and as CONNECT (${res.pub}, ${res.cPub})`);
+  ok(res.pub === 200 && res.cPub === 200, `the proxy: a site on the internet opens, plain and as CONNECT (${res.pub}, ${res.cPub})`);
   ok(res.v192 === 403 && res.v10 === 403 && res.loop === 403 && res.c192 === 403 && res.c10 === 403 && res.cLoop === 403, `…192.168.x, 10.x and 127.0.0.1 refused, plain and as CONNECT (${res.v192} ${res.v10} ${res.loop} / ${res.c192} ${res.c10} ${res.cLoop})`);
-  ok(res.name192 === 403 && res.nameLoop === 403 && res.cName === 403 && res.cNameLoop === 403, `…a public name that stands for a home-network number or this machine refused as it is looked up (${res.name192} ${res.nameLoop} ${res.cName} ${res.cNameLoop})`);
+  ok(res.name192 === 403 && res.nameLoop === 403 && res.cName === 403 && res.cNameLoop === 403 && res.cHome === 403, `…a public name that stands for a home-network number, this machine or this home’s own address refused as it is looked up (${res.name192} ${res.nameLoop} ${res.cName} ${res.cNameLoop})`);
   ok(redir.status === 302 && then.status === 403 && redir2.status === 302 && then2.status === 403, `…a redirect to 192.168.1.1 or this machine: the next address asked for is refused (${redir.status}→${then.status}, ${redir2.status}→${then2.status})`);
   ok(privHits === before, `…and the stand-in home machine was never reached (${privHits - before} requests)`);
   ok(fp.refused() >= 12, `…each refusal counted, nothing else kept (${fp.refused()})`);
   fp.close();
-  const op = await devproxy.start({ lan: true, lookup });
-  const o = [(await viaProxy(op.port, `http://127.0.0.1:${PRIV}/`)).status, await connectVia(op.port, `127.0.0.1:${PRIV}`), (await viaProxy(op.port, `http://loop.test:${PRIV}/`)).status];
-  ok(o.every(x => x === 403) && privHits === before, `the owner’s proxy: this machine refused, as written and by a name (${o.join(',')})`);
-  op.close();
 }
 
-// ---- Through a real Chrome, started as the trial starts a friend's ---------------------------------------------------
+// ---- Through a real Chrome, started as Browser starts it ---------------------------------------------------
 const { findChrome, startChrome } = await import('./headless-chrome.mjs');
 const chromePath = findChrome();
 if (!chromePath) console.log('skip a real Chrome through the proxy: no Chrome on this machine');
@@ -255,8 +280,8 @@ else {
       return { go, ev, done: () => b.cleanup() };
     } catch (err) { await b.cleanup(); throw err; }
   }
-  const fp = await devproxy.start({ lan: false, lookup });
-  const set = devbrowse.chromeFor(true, fp.port); // (exactly as the trial starts a friend's)
+  const fp = await devproxy.start({ lookup, home });
+  const set = devbrowse.chromeFor(fp.port); // (exactly as Browser starts it)
   const c = await chromeRun(set.args, set.prefs);
   const before = privHits;
   const seen = {
@@ -268,7 +293,7 @@ else {
   const hitsBefore = privHits, refusedBefore = fp.refused();
   const fromPage = await c.ev(`(async () => { const out = []; for (const u of ['http://127.0.0.1:${PRIV}/x', 'http://192.168.1.1/']) { try { await fetch(u, { mode: 'no-cors' }); out.push('reached'); } catch { out.push('refused'); } }
     out.push(await new Promise(r => { try { const w = new WebSocket('ws://127.0.0.1:${PRIV}/'); w.onopen = () => r('reached'); w.onerror = () => r('refused'); } catch { r('refused'); } })); return out.join(','); })()`);
-  ok(seen.pub.includes('ok'), `Chrome as a friend’s trial starts it: a site on the internet opens (${seen.pub.slice(0, 60)})`);
+  ok(seen.pub.includes('ok'), `Chrome as Browser starts it: a site on the internet opens (${seen.pub.slice(0, 60)})`);
   const blocked = (v) => !v.includes('home machine was reached') && !/\bok\b$/.test(v.trim());
   ok(blocked(seen.v192) && blocked(seen.v10) && blocked(seen.loop) && blocked(seen.name) && blocked(seen.redirHome) && blocked(seen.redirHere), `…192.168.1.1, 10.0.0.1, 127.0.0.1, a name for this machine, and redirects to them: none opened (${Object.values(seen).slice(1).map(v => v.split(' ')[0].slice(0, 28)).join(' | ')})`);
   await wait(300);
@@ -277,7 +302,7 @@ else {
   udpGot = 0;
   await c.ev(leakJs);
   await wait(500);
-  const friendUdp = udpGot;
+  const oursUdp = udpGot;
   await c.done();
   const plain = await chromeRun([]);
   await plain.go(`http://127.0.0.1:${PUB}/ok`);
@@ -286,8 +311,8 @@ else {
   await wait(500);
   const plainUdp = udpGot;
   await plain.done();
-  ok(plainUdp > 0, `(a Chrome without the trial’s flags does send UDP from a page: ${plainUdp} packets, so a leak would be seen)`);
-  ok(friendUdp === 0, `…a friend’s trial Chrome sends none: WebRTC and WebTransport from a page reach no UDP address (${friendUdp} packets)`);
+  ok(plainUdp > 0, `(a Chrome without those flags does send UDP from a page: ${plainUdp} packets, so a leak would be seen)`);
+  ok(oursUdp === 0, `…Browser’s sends none: WebRTC and WebTransport from a page reach no UDP address (${oursUdp} packets)`);
   fp.close(); udp.close();
 }
 
@@ -309,5 +334,5 @@ else {
 ok(browser.count() === 0, 'no browser was started by any of this');
 priv.close(); pub.close();
 fs.rmSync(dir, { recursive: true, force: true });
-console.log(failed ? `\n${failed} failed` : '\ndev mode’s trial browser: all passed');
+console.log(failed ? `\n${failed} failed` : '\nBrowser: all passed');
 process.exit(failed ? 1 : 0);

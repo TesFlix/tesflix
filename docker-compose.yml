@@ -21,6 +21,9 @@ services:
       # MAX_VIDEO_KBPS: "8000"      # caps one stream; not set: each quality its own rate. Below 8000 Plex sends 720p
       # MAX_STREAMS: "4"            # videos at once; not set: no limit
       # FRIEND_STREAMS: "2"         # of those, for one friend
+    # For Browser (docs/settings.md): start once without this, then uncomment it. The first start puts the file there.
+    # security_opt:
+    #   - seccomp=./config/browser-seccomp.json
     # Uncomment for Intel/AMD hardware encoding with VIDEO_ENCODER=h264_vaapi:
     # devices:
     #   - /dev/dri:/dev/dri

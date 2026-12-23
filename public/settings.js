@@ -179,7 +179,7 @@ export async function showSettings(section = 'sources', arg) {
       ...sources().filter(s => inType(serviceOfKind(s.kind), type)).map(srcRow),
       ...(type === 'games' ? devs.map(d => `<a class="set-row src-row" href="#/settings/device/${d.kind}/${enc(d.id)}">${devTile(d)}<span class="grow"><span class="set-label">${esc(d.name)}</span><span class="hint">${esc(d.hint)}</span></span>${CHEVRON}</a>`) : []),
       ...SERVICES.filter(v => noticed.has(v.id) && inType(v, type) && !has(v) && !(isFriend() && v.owner)).map(v => `<a class="set-row src-row" href="#/settings/service/${esc(v.id)}">${svcName(v)}<span class="hint warn">Signed out</span></span>${CHEVRON}</a>`),
-      ...SERVICES.filter(v => v.flag && inType(v, type) && has(v)).map(v => `<a class="set-row src-row" href="${v.signout ? `#/settings/service/${esc(v.id)}` : esc(v.manage)}">${svcName(v)}${nameDue(v) ? `<span class="hint" data-name-of="${esc(v.id)}" data-name-row>${nameSoon(v) ? NAME_SK : 'Signed in'}</span>` : `<span class="hint">${session[`${v.flag}As`] ? `Signed in as ${esc(session[`${v.flag}As`])}` : 'Signed in'}</span>`}</span>${CHEVRON}</a>`),
+      ...SERVICES.filter(v => v.flag && inType(v, type) && has(v)).map(v => `<a class="set-row src-row" href="${v.signout ? `#/settings/service/${esc(v.id)}` : esc(v.manage)}">${svcName(v)}${nameDue(v) ? `<span class="hint" data-name-of="${esc(v.id)}" data-name-row>${nameSoon(v) ? NAME_SK : 'Signed in'}</span>` : `<span class="hint">${v.plain ? esc(v.what) : session[`${v.flag}As`] ? `Signed in as ${esc(session[`${v.flag}As`])}` : 'Signed in'}</span>`}</span>${CHEVRON}</a>`),
     ];
     // What the chooser offers: not yet connected (or one more can be), this person's to add, and its conditions met.
     const addable = (type) => SERVICES.filter(v => inType(v, type) && !(isFriend() && v.owner) && (!v.needs || session[v.needs]) && (!v.after || has(SERVICES.find(x => x.id === v.after))) && (!has(v) || v.many));
@@ -393,7 +393,7 @@ function scRow(key, on, label, hint) {
 async function renderBrowserSet() {
   const box = $('br-set');
   if (!box) return;
-  let r; try { r = await api('/api/dev/browse/start'); }
+  let r; try { r = await api('/api/browse/start'); }
   catch (err) { if (box.isConnected) box.innerHTML = `<div class="group"><div class="set-row"><span class="hint">${esc(err.message)}</span></div></div>`; return; }
   if (!box.isConnected) return;
   const shown = (u) => String(u || '').replace(/^https:\/\//, '').replace(/\/$/, '');
@@ -404,14 +404,26 @@ async function renderBrowserSet() {
     <div class="group" id="br-favs">${(r.favs || []).length ? r.favs.map(f => `<div class="set-row"><span class="grow"><span class="set-label">${esc(f.name)}</span><span class="hint">${esc(shown(f.url))}</span></span><button class="btn-s" type="button" data-br-mv="${esc(f.url)}">Rename</button><button class="btn-s" type="button" data-br-rm="${esc(f.url)}">Remove</button></div>`).join('')
       : '<div class="set-row"><span class="hint wrap">Pin a site with the star in Browser’s address box. Order them in Browser: hold one, or Edit.</span></div>'}</div>
     <p class="group-h">Suggestions</p>
-    <div class="group"><div class="set-row"><span class="grow"><span class="set-label">Sites you’ve been to</span><span class="hint wrap">Browser fills in the address box from them. Clear cookies forgets them too.</span></span>${r.sites ? `<button class="btn-s" type="button" id="br-forget">Forget ${r.sites === 1 ? 'one site' : `${r.sites} sites`}</button>` : '<span class="hint">None yet</span>'}</div></div>`;
+    <div class="group"><div class="set-row"><span class="grow"><span class="set-label">Sites you’ve been to</span><span class="hint wrap">Browser fills in the address box from them. Clear cookies forgets them too.</span></span>${r.sites ? `<button class="btn-s" type="button" id="br-forget">Forget ${r.sites === 1 ? 'one site' : `${r.sites} sites`}</button>` : '<span class="hint">None yet</span>'}</div></div>
+    <p class="group-h">Sign-ins</p>
+    <div class="group"><label class="set-row"><span><span class="set-label">Share my TesFlix sign-ins</span><span class="hint">Your services open signed in.</span></span><input type="checkbox" class="switch" id="br-share" aria-label="Share my TesFlix sign-ins" ${r.share ? 'checked' : ''}></label></div>
+    <p class="group-h">Remove</p>
+    <div class="group"><button class="set-row hold" type="button" id="br-remove"><span class="fill"></span><span class="lbl">Hold to remove Browser</span></button>
+      <button class="set-row hold" type="button" id="br-wipe"><span class="fill"></span><span class="lbl">Hold to remove it with its cookies and favorites</span></button></div>`;
+  const remove = (clear) => async () => {
+    try { await api('/api/browse/remove', { body: { clear } }); toast('Browser removed'); } catch (err) { toast(err.message); }
+    await reloadSession().catch(() => {});
+    goTo('#/settings/sources');
+  };
+  holdButton($('br-remove'), remove(false)); holdButton($('br-wipe'), remove(true));
+  $('br-share').onchange = async (e) => { const on = e.target.checked; try { await api('/api/browse/share', { body: { on } }); } catch (err) { e.target.checked = !on; toast(err.message); } };
   const save = async (start) => {
-    try { await api('/api/dev/browse/start', { body: { start } }); toast(start ? 'Start page saved' : 'Start page is Google'); renderBrowserSet(); }
+    try { await api('/api/browse/start', { body: { start } }); toast(start ? 'Start page saved' : 'Start page is Google'); renderBrowserSet(); }
     catch (err) { toast(err.message); }
   };
   $('br-form').onsubmit = (e) => { e.preventDefault(); $('br-start').blur(); save($('br-start').value.trim()); };
   if ($('br-google')) $('br-google').onclick = () => save('');
-  if ($('br-forget')) $('br-forget').onclick = async () => { try { await api('/api/dev/browse/sites/forget', { body: {} }); toast('Sites forgotten'); renderBrowserSet(); } catch (err) { toast(err.message); } };
+  if ($('br-forget')) $('br-forget').onclick = async () => { try { await api('/api/browse/sites/forget', { body: {} }); toast('Sites forgotten'); renderBrowserSet(); } catch (err) { toast(err.message); } };
   $('br-favs').onclick = async (e) => {
     const mv = e.target.closest('[data-br-mv]');
     if (mv) { // (its name becomes a box in its place: Enter or leaving it saves, Escape doesn't)
@@ -425,7 +437,7 @@ async function renderBrowserSet() {
         if (done) return; done = true;
         const name = box.value.trim();
         if (!name || name === f.name) { renderBrowserSet(); return; }
-        try { await api('/api/dev/browse/favs/rename', { body: { url: f.url, name } }); toast('Favorite renamed'); } catch (err) { toast(err.message); }
+        try { await api('/api/browse/favs/rename', { body: { url: f.url, name } }); toast('Favorite renamed'); } catch (err) { toast(err.message); }
         renderBrowserSet();
       };
       box.addEventListener('keydown', (k) => { if (k.key === 'Enter') { k.preventDefault(); save(); } if (k.key === 'Escape') { done = true; renderBrowserSet(); } });
@@ -434,7 +446,7 @@ async function renderBrowserSet() {
     }
     const b = e.target.closest('[data-br-rm]');
     if (!b) return;
-    try { await api('/api/dev/browse/favs/remove', { body: { url: b.dataset.brRm } }); toast('Favorite removed'); renderBrowserSet(); } catch (err) { toast(err.message); }
+    try { await api('/api/browse/favs/remove', { body: { url: b.dataset.brRm } }); toast('Favorite removed'); renderBrowserSet(); } catch (err) { toast(err.message); }
   };
 }
 async function renderScores() {

@@ -127,7 +127,7 @@ app.use('/api', (req, res, next) => {
 }); // (a page left open across an update sees it has an old copy of the app: public/core.js)
 app.use((req, res, next) => req.path === '/api/pc/games' || req.path === '/api/car/front' || req.path === '/api/car/state' ? next() : smallJson(req, res, next)); // the games list, a rear screen's list of songs, and a screen's report (its music queue) have their own limits
 // Changes to sources, libraries, access, friends, YouTube or games: screens and phones refresh.
-const SETTINGS_POST = /^\/api\/(sources\/[^/]+(\/(libraries|refresh|remove|streams\/remove))?|plex\/link|access\/\w+|friends\/[^/]+(\/decline)?|yt\/(signout|enable|music)|twitch\/(enable|signout)|ytv\/signout|stremio\/(signout|server|friend-torrents)|pins|xbox\/signout|gfn\/signout|games\/(ps\/register|ps\/[^/]+\/remove|link|pc\/[^/]+\/remove)|pc\/(games|remove))$/;
+const SETTINGS_POST = /^\/api\/(browse\/(enable|remove)|sources\/[^/]+(\/(libraries|refresh|remove|streams\/remove))?|plex\/link|access\/\w+|friends\/[^/]+(\/decline)?|yt\/(signout|enable|music)|twitch\/(enable|signout)|ytv\/signout|stremio\/(signout|server|friend-torrents)|pins|xbox\/signout|gfn\/signout|games\/(ps\/register|ps\/[^/]+\/remove|link|pc\/[^/]+\/remove)|pc\/(games|remove))$/;
 // Whose screens a change reaches. A person's own sign-ins, pins and sources are theirs alone, the owner's included.
 // The owner's Plex is everybody's (the link, and which libraries show), as is Stremio's server and its friends' switch;
 // switching a friend on or off is the owner's and that friend's. null: everyone.
@@ -220,7 +220,7 @@ app.get(Object.keys(PAGES), (req, res, next) => {
   res.set('Cache-Control', 'no-store');
   res.type('html').send(html);
 });
-// Dev mode's trial (lib/devbrowse.js): its addresses answer 404 unless DEVMODE=1, its files included.
+// Browser (lib/devbrowse.js): its addresses answer 404 where it isn't offered, its files included.
 app.use(devbrowse.gate, devbrowse.router());
 app.use('/v/:build', (req, res, next) => {
   if (req.params.build !== ASSETS) res.set('Cache-Control', 'no-store'); // an old page asking for old files: give it the current ones
@@ -896,7 +896,7 @@ app.get('/api/session', wrap(async (req, res) => {
   out.xbox = xbox.signedIn(); // signed in to Xbox Cloud Gaming (a friend's Games tab appears with it)
   out.phoneKeep = remote.phoneKeep(w); // how long their vehicle keeps its phones
   out.watchAlong = watch.on(); // tablets and phones can watch along (off with WATCHALONG=0: lib/watch.js)
-  out.browser = devbrowse.on(); // (dev mode's browser: the Browser tab in the dock)
+  out.browserOk = devbrowse.on(); out.browser = devbrowse.has(w.role === 'friend' ? w.uid : 'owner'); // Browser (lib/devbrowse.js): offered on this server, and this person added it (its tab in the dock)
   out.scoresOk = scores.on(); out.scores = scores.on() && scores.mine().on; // Scores (lib/scores.js): offered on this server, and this person turned it on
   out.gfn = gfn.signedIn(); // and to GeForce NOW
   out.ytv = ytv.enabled(); out.ytvOk = ytv.on(); out.ytvAs = out.ytv ? ytv.account() : ''; // YouTube TV (ytvOk: offered on this server; ytv: a sign-in kept, with a plan)
@@ -1357,7 +1357,7 @@ plex.setOnUnlinked(() => tell({
 // the server. (Their Plex and YouTube sign-ins go in lib/friends.js.) Switched back on, they sign in to each again.
 friends.setOnGone((uid) => {
   const steps = [['Spotify', () => spotify.signOut(uid)], ['Twitch', () => twitch.forget(uid)], ['YouTube', () => youtube.forget(uid)], ['YouTube TV', () => { ytv.forget(uid); ytvplay.forget(uid); }], ['Stremio', () => stremio.forget(uid)], ['Xbox', () => xbox.forget(uid)],
-    ['GeForce NOW', () => gfn.forget(uid)], ['PlayStation', () => ps.forget(uid)], ['Netflix', () => netflix.forget(uid)], ['Amazon Prime Video', () => { prime.forget(uid); primeplay.forget(uid); }], ['Apple TV', () => appletv.forget(uid)], ...[...WEB.values()].map(s => [s.name, () => s.forget(uid)]), ['Live TV', () => sources.dropPerson(uid)], ['Plex Channels', () => plexlive.forget(uid)], ['browser', () => browser.drop(uid)], ['notices', () => notices.forget(uid)], ['warm-ups', () => warm.forget(uid)], ['Scores', () => scores.forget(uid)]];
+    ['GeForce NOW', () => gfn.forget(uid)], ['PlayStation', () => ps.forget(uid)], ['Netflix', () => netflix.forget(uid)], ['Amazon Prime Video', () => { prime.forget(uid); primeplay.forget(uid); }], ['Apple TV', () => appletv.forget(uid)], ...[...WEB.values()].map(s => [s.name, () => s.forget(uid)]), ['Live TV', () => sources.dropPerson(uid)], ['Plex Channels', () => plexlive.forget(uid)], ['Browser', () => devbrowse.forget(uid)], ['browser', () => browser.drop(uid)], ['notices', () => notices.forget(uid)], ['warm-ups', () => warm.forget(uid)], ['Scores', () => scores.forget(uid)]];
   for (const [name, fn] of steps) { try { fn(); } catch (err) { console.warn(`Forgetting a friend: ${name} failed (${err.message})`); } }
 });
 // A service ended someone's saved sign-in (lib/notices.js): their screens are told at once, and the owner, for their
@@ -2659,7 +2659,7 @@ const server = app.listen(settings.port, () => {
 const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024, perMessageDeflate: false });
 server.on('upgrade', (req, socket, head) => {
   const url = new URL(req.url, 'http://x');
-  if (devbrowse.isSocket(url.pathname)) return void devbrowse.upgrade(req, socket, head).catch(() => socket.destroy()); // (dev mode's trial: its own checks)
+  if (devbrowse.isSocket(url.pathname)) return void devbrowse.upgrade(req, socket, head).catch(() => socket.destroy()); // (Browser: its own checks)
   const gfnSignal = url.pathname === '/api/gfn/signal'; // (GeForce NOW's handshake only: the car holds that stream itself)
   const nfView = url.pathname === '/api/netflix/view'; // (a live picture of the person's Netflix: lib/netflix.js)
   const webView = WEB.get((/^\/api\/web\/([a-z0-9]+)\/view$/.exec(url.pathname) || [])[1]) || null; // (the same for Disney+, HBO Max, …)

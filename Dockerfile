@@ -88,6 +88,8 @@ RUN npm ci --omit=dev && npm cache clean --force
 COPY server.js ./
 COPY lib ./lib
 COPY public ./public
+# What Docker must allow for Browser's sandbox (docs/settings.md); the start-up puts a copy in /config.
+COPY docker/browser-seccomp.json ./browser-seccomp.json
 COPY --from=pcapp /out/TesFlixSetup.exe ./pc-bin/TesFlixSetup.exe
 COPY --from=chiaki /src/build/tc-chiaki /usr/local/bin/tc-chiaki
 COPY ps/ ./src/tc-chiaki/

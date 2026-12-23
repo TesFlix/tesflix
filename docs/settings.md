@@ -94,8 +94,10 @@ Diagnostics tests the one in use and, if it fails, names the ones that work; the
 | `PARAMOUNTPLUS` | on | `0` removes Paramount+ from this server. See [Disney+, HBO Max, Paramount+, Hulu and Crunchyroll](#disney-hbo-max-paramount-hulu-and-crunchyroll). |
 | `HULU` | on | `0` removes Hulu from this server. See [Disney+, HBO Max, Paramount+, Hulu and Crunchyroll](#disney-hbo-max-paramount-hulu-and-crunchyroll). |
 | `CRUNCHYROLL` | on | `0` removes Crunchyroll from this server. See [Disney+, HBO Max, Paramount+, Hulu and Crunchyroll](#disney-hbo-max-paramount-hulu-and-crunchyroll). |
-| `XCOM` | on | `0` removes X from this server. Its pages show on the live picture; a broadcast plays in the vehicle's player. |
-| `DEVMODE` | on in `:dev`, off otherwise | `1` turns on the Browser, a trial: a Chrome on the server shown and steered from the vehicle (its tab in the dock). `0` turns it off. |
+| `XCOM` | on | `0` removes X from this server. Its videos and live broadcasts play in the vehicle's player, with each person's own account. |
+| `BROWSER` | on | `0` removes [Browser](#browser). |
+| `BROWSER_UDP_PORT` | `8771` | The UDP port Browser's picture arrives on. Map it in Docker and forward it on the router. Without it Browser uses TesFlix's own address. |
+| `BROWSER_PUBLIC_IP` | found | The address the vehicle sends to for that port, if the server doesn't find it. |
 | `WATCHALONG` | on | A tablet or phone in the vehicle can show what the vehicle's screen is playing: the phone button's sheet has a Watch along side with its own code. See [Watch along](#watch-along). `0` turns it off: its page and its addresses answer 404. |
 | `SCORES` | on | Live sports scores in a strip under the player's picture, for each person who turns them on in Settings → Playback → Scores. The server reads ESPN's public scoreboard (unofficial, no account) for the leagues people pick, one league at most every 20 seconds and only while someone's strip is showing; nothing about anyone is sent. `0` turns it off: no Settings page, no button, and its addresses answer 404. |
 | `BROWSER_MEMORY_GB` | `8` | How much memory the server's hidden browsers may use at the most, in GB. Some services only play on their own web page, so TesFlix opens that page in a browser on the server and sends the picture and sound on: one browser for each person and each such service they use, about 0.75 GB each while it runs (8 GB: 10 browsers). It starts when they open the service (or as they arrive: see `WARM`) and stops an hour after it was last used, so the figure is for the busiest moment. Nobody using them costs nothing. At the limit, a browser nobody is playing or signing in on is closed for the new one: first one started as someone arrived that they haven't opened, then the one used least recently; with all of them playing, the person is asked about one of their own, or, when other people's fill it, asked to try again in a while. A person playing a film and music at once needs about 1.5 GB; four services at once, about 3 GB, so the default 8 GB holds two people with four each and room for two more browsers. Raise it, or `BROWSERS_MAX`, for more people at once. Each film recorded without a graphics card also takes about one processor core. The admin page's Server view shows what they really use. |
@@ -241,6 +243,19 @@ Each person adds their own: Settings → Sources → Watch → Add. On the vehic
 - **Crunchyroll's streams.** Its plan allows a set number of streams at once. TesFlix leaves its player the way its own app does before putting the page away, so a stream ends when the film is left.
 - **A new device at the server's home**, and **risk**: as for Netflix.
 - **Signing out** (Settings → Sources → the service) takes its sign-in out of that person's browser profile.
+
+## Browser
+
+Any website, on the vehicle's screen, while driving too.
+
+- **Adding it.** Each person adds it for themselves: Settings → Sources → Add to Watch → Browser. Its tab then stands in the dock. Settings → Browser has the start page, favorites and **Hold to remove**.
+- **The container setting it needs.** Browser opens any site, so its Chrome runs only inside Chrome's own sandbox, and Docker blocks what that needs. Until the setting is there, Browser isn't offered (Admin → Server → Start-up checks says so). Start this version once, so that the file is in `/config`, then add:
+  - Unraid: edit the container, switch on **Advanced View**, and add to **Extra Parameters**: `--security-opt seccomp=/mnt/user/appdata/tesflix/browser-seccomp.json` (your own config folder, if it is another).
+  - Docker Compose: uncomment `security_opt` in `docker-compose.yml`.
+  - The file is Docker's default profile with three calls allowed (`clone`, `clone3`, `unshare`), which start a process shut off from the rest.
+- **What it can't reach.** Your home network, the server and your home's own internet address, for everyone, the owner too. It uses the web's ports only (80, 443, 8080, 8443). Downloads are refused.
+- **Sign-ins.** It starts signed in nowhere, and keeps each person's cookies in their own profile in `/config/browser`. Settings → Browser → **Share my TesFlix sign-ins** opens Netflix, YouTube and the others signed in; off again takes them out.
+- **Memory.** It counts as one of the person's hidden browsers (`BROWSER_MEMORY_GB`), and is kept ready while one of their screens has TesFlix open.
 
 ## Main and following screens
 
