@@ -1,5 +1,5 @@
 // Home: the billboard and its rows.
-import { $, continueOrder, esc, enc, routeNow, CHOOSE } from './util.js';
+import { $, continueOrder, esc, enc, isTesla, routeNow, CHOOSE } from './util.js';
 import { nextBtn } from './guest.js';
 import { serviceOfKind } from './services.js';
 import { HELD, backdrop, chrome, rememberArt } from './app.js';
@@ -89,11 +89,12 @@ function bbFrame(scroll) {
   const left = card.offsetLeft - row.offsetLeft, right = left + card.offsetWidth;
   if (left < row.scrollLeft || right > row.scrollLeft + row.clientWidth) row.scrollTo({ left: Math.max(0, left - 24), behavior: smooth() });
 }
+let bbOver = false; // a mouse is resting on the billboard (as on the Games shelf: games.js)
 function bbStart() {
   if (bbTurn) bbTurn.stop();
   if (!inRow()) cwMoved = false; // (Home drawn afresh: the row is back at its start)
-  // Held as every billboard is (lib: billboard.js turns), and while its Continue Watching row is in use or a game is over Home. (A tap holds nothing.)
-  bbTurn = turns({ secs: BB_SECS, alive: () => !!$('bb'), hold: () => bbItems.length < 2 || inRow() || !!$('game'),
+  // Held as every billboard is (lib: billboard.js turns), and while a mouse is over it, its Continue Watching row is in use or a game is over Home. (A tap holds nothing.)
+  bbTurn = turns({ secs: BB_SECS, alive: () => !!$('bb'), hold: () => bbItems.length < 2 || bbOver || inRow() || !!$('game'),
     bar: () => { const bb = $('bb'); return bb && bb.querySelector(`.bb-tick[data-bb="${bbIdx}"] i`); }, next: () => bbShow(bbIdx + 1, false) });
 }
 const rowTouched = (e) => { const box = $('bb') && e.target.closest && e.target.closest('[data-cw], .rw'); if (box && (box.matches('[data-cw]') || box.querySelector('[data-cw]'))) { cwAt = performance.now(); cwMoved = true; } }; // (the row, or the arrows beside it)
@@ -157,6 +158,11 @@ export async function showHome(quiet) {
     bbStart();
     fitMeta($('bb'));
     swipeable($('bb'), { next: () => bbShow(bbIdx + 1, true), prev: () => bbShow(bbIdx - 1, true), many: () => bbItems.length > 1 });
+    bbOver = false;
+    if ($('bb')) {
+      $('bb').onpointermove = (e) => { bbOver = e.pointerType === 'mouse' && !isTesla; };
+      $('bb').onpointerleave = () => { bbOver = false; };
+    }
   }
   // Live now: the Twitch channels this person follows that are live (the row shows only when there are some).
   const ln = view.querySelector('[data-live-now]');
