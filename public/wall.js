@@ -117,5 +117,21 @@ export function gameWall(wall, clear) {
   };
 }
 
+/** `covers` laid over a grid of cols by rows, a list of addresses row by row: every cover once, from the middle outward, then
+ *  again, each time the one whose copies are farthest away. */
+export function spread(covers, cols, rows) {
+  const list = [...new Set(covers)], at = new Map(list.map(u => [u, []])), out = Array(cols * rows).fill('');
+  if (!list.length) return out;
+  const spots = out.map((_, i) => ({ i, x: i % cols, y: Math.floor(i / cols) }));
+  const off = (s) => Math.hypot(s.x - (cols - 1) / 2, s.y - (rows - 1) / 2);
+  for (const s of spots.sort((a, b) => off(a) - off(b))) {
+    let best = list[0], far = -1;
+    for (const u of list) { const d = Math.min(...at.get(u).map(([x, y]) => Math.hypot(x - s.x, y - s.y))); if (d > far) { far = d; best = u; } } // (not up yet: Infinity)
+    at.get(best).push([s.x, s.y]);
+    out[s.i] = best;
+  }
+  return out;
+}
+
 /** The games of a linked PC, not counting the desktop and Big Picture: "61 games". */
 export const gameCount = (pc) => { const n = pc.games.filter(g => g.source === 'steam' || g.source === 'epic').length; return `${n} game${n === 1 ? '' : 's'}`; };

@@ -1799,6 +1799,16 @@ body.flat .setup.has-games .ob-glow { display: block; }
 .g-dev-art.g-ps::after, .g-dev-art.g-xb::after { background: linear-gradient(0deg, rgba(5,5,6,.35), rgba(5,5,6,0) 60%); }
 .g-dev-mark { position: absolute; right: 36px; top: 34px; opacity: .55; }
 .g-dev-art img.g-dev-logo { position: absolute; right: 48px; top: 44px; width: auto; height: auto; max-width: 30%; max-height: 44%; object-fit: contain; filter: drop-shadow(0 6px 24px rgba(0,0,0,.45)); }
+/* A PC's own games behind its panel (games.js coverWall). One size whatever the panel's, on a layer of its own, so a panel
+   opening or closing only shows more or less of it: no cover moves or is drawn again. */
+.g-dev-art.walled { background: #0B0B0D; }
+.g-covers { position: absolute; left: 50%; top: 50%; display: grid; grid-template-columns: repeat(10, 212px); gap: 12px; transform: translate(-50%, -50%) rotate(-8deg); will-change: transform; }
+.g-dev-art .g-covers img { width: 100%; height: auto; aspect-ratio: 460/215; object-position: center; border-radius: 10px; background: #1F1F22; }
+.g-dev-art.walled::after { background: linear-gradient(90deg, rgba(5,5,6,.93), rgba(5,5,6,.84) 26%, rgba(5,5,6,.42) 52%, rgba(5,5,6,.12)), linear-gradient(0deg, rgba(5,5,6,.5), rgba(5,5,6,0) 45%); }
+@media (max-width: 1000px) {
+  .g-covers { grid-template-columns: repeat(10, 124px); gap: 8px; }
+  .g-dev-art.walled::after { background: linear-gradient(90deg, rgba(5,5,6,.82), rgba(5,5,6,.45)), linear-gradient(0deg, rgba(5,5,6,.6), rgba(5,5,6,0)); }
+}
 .g-dev:not(.open) .g-dev-logo { display: none; }
 @media (max-width: 1000px) { .g-dev-art img.g-dev-logo { right: 20px; top: 30px; max-width: 30%; max-height: 30%; } }
 .g-dev h2 { margin: 0 0 18px; font-size: 44px; letter-spacing: -.03em; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }

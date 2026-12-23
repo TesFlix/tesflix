@@ -5,7 +5,7 @@ import { askWhere } from './follow.js';
 import { $, autoGameLevel, enc, esc, GAME_STEPS } from './util.js';
 import { nameCard, endCard, onQuiet, quietNow, setQuiet, soundBtn } from './gamesound.js';
 import { goTo, isTesla, routeNow } from './util.js';
-import { gameCount, gameWall } from './wall.js';
+import { gameCount, gameWall, spread } from './wall.js';
 import { touchController } from './touchpad.js';
 import { hevcSupported, playGame } from './game.js';
 import { pcInput } from './pcinput.js';
@@ -70,6 +70,14 @@ function orderGames(pc, list, by = 'recent') {
 }
 // The game a PC's panel offers: the last one played here (with art), else none (Big Picture leads).
 const featuredGame = (pc) => { for (const k of recentPc()) { if (!k.startsWith(pc.id + ':')) continue; const g = pc.games.find(x => x.key === k.slice(pc.id.length + 1)); if (g && withArt(g)) return g; } return null; };
+// Behind a PC's panel until a game has been played on it from this screen: its games' covers, in another order each time.
+// '' with only a few games (the same covers over and over look worse than the panel's own drawing).
+const WALL_MIN = 12;
+function coverWall(pc) {
+  const covers = [...new Set(pc.games.filter(withArt).map(g => g.art))].map(u => [Math.random(), u]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+  if (covers.length < WALL_MIN) return '';
+  return `<div class="g-dev-art walled"><div class="g-covers" aria-hidden="true">${spread(covers, 10, 7).map(u => `<img src="${esc(u)}" alt="" decoding="async">`).join('')}</div></div>`;
+}
 const ROW_MAX = 12;
 // Called PS5 / PS4 (Sony's "PS5-408" adds nothing); numbered only if there are two.
 // A name you gave it on the console wins.
@@ -193,7 +201,7 @@ export async function showGames(focus) {
     const desk = pc.games.find(x => x.source === 'desktop');
     const main = feat || bp || desk;
     const art = feat ? `<div class="g-dev-art"><img src="${esc(steamHero(feat))}" alt="" data-fallback="${esc(feat.art)}"></div>`
-      : `<div class="g-dev-art g-art g-bigpicture"><span class="g-dev-mark">${BIGPIC_ART}</span></div>`;
+      : coverWall(pc) || `<div class="g-dev-art g-art g-bigpicture"><span class="g-dev-mark">${BIGPIC_ART}</span></div>`;
     const btn = (g, primary) => `<button class="btn${primary ? '' : ' ghost'}" type="button" data-pc="${esc(pc.id)}" data-key="${esc(g.key)}">${primary ? PLAY_DARK : ''}${primary && feat ? `Play ${esc(g.name)}` : g.source === 'bigpicture' ? 'Big Picture' : g.source === 'desktop' ? 'Desktop' : esc(g.name)}</button>`;
     return `<section class="g-dev pc" data-dev="pc:${esc(pc.id)}">${art}
       ${devTitle(esc(pc.name), pc.games.length ? pc.id : '', `<span class="g-status" id="gs-${esc(pc.id)}"><span class="dot"></span>Checking…</span>`)}

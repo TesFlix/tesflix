@@ -2597,6 +2597,13 @@ lines
   const got = [asks('dev'), asks('release'), asks('')];
   check(got.join() === 'abcdef0 dev,abcdef0 latest,abcdef0 latest', `the update check asks about the image this server is on (${got.join(', ')})`);
 }
+{ // The covers behind a PC's panel (public/wall.js spread): each once before any is up again, and no two copies side by side.
+  const { spread } = await import('../public/wall.js');
+  const wall = (n) => spread(Array.from({ length: n }, (_, i) => `c${i}`), 10, 7);
+  const near = (w) => Math.min(...w.flatMap((u, i) => w.map((v, j) => (j > i && u === v ? Math.hypot(i % 10 - j % 10, Math.floor(i / 10) - Math.floor(j / 10)) : 99))));
+  check([12, 30, 60, 90].every(n => new Set(wall(n)).size === Math.min(n, 70) && wall(n).every(Boolean)) && near(wall(12)) >= 2 && near(wall(60)) > 3, `every cover is up, its copies apart (12 games: ${near(wall(12)).toFixed(1)}, 60: ${near(wall(60)).toFixed(1)})`);
+  check(spread([], 2, 2).join() === ',,,', 'no covers: nothing up');
+}
 { // Which pages have a way back in the brand's place (public/wayback.js), and where it goes with nothing before them.
   const { innerPage, samePage } = await import('../public/wayback.js');
   const home = (h) => { const p = innerPage(h); return p ? p.home.hash : ''; };
