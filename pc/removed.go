@@ -28,6 +28,7 @@ func (a *app) removed(id string, gone bool) {
 		}
 		a.gone = gone
 		if v.Screen == "linked" || v.Screen == "removed" {
+			v.Error = ""
 			v.Screen = a.home()
 		}
 	})
@@ -39,6 +40,11 @@ func (a *app) look() bool {
 	st := a.st
 	a.mu.Unlock()
 	_, err := status(st)
+	return a.heard(st, err)
+}
+
+// heard takes in the server's answer about this PC. False: it was removed.
+func (a *app) heard(st State, err error) bool {
 	if errors.Is(err, errForgotten) {
 		a.removed(st.PCID, true)
 		return false
@@ -69,10 +75,19 @@ func (a *app) watch() {
 
 // Link again: a new code straight away. The hidden games and the chosen monitor stay (forget keeps them).
 func (a *app) linkAgain() {
-	a.set(func(v *View) { v.Busy = true })
-	gone := !a.look() // (it may know this PC again by now)
-	a.set(func(v *View) { v.Busy = false })
-	if gone {
+	a.set(func(v *View) { v.Busy, v.Error = true, "" })
+	a.mu.Lock()
+	st := a.st
+	a.mu.Unlock()
+	_, err := status(st) // (it may know this PC again by now)
+	a.heard(st, err)
+	a.set(func(v *View) {
+		v.Busy = false
+		if err != nil && !errors.Is(err, errForgotten) {
+			v.Error = "Couldn’t reach your TesFlix server. Check this PC’s connection, then try again."
+		}
+	})
+	if errors.Is(err, errForgotten) {
 		a.forget()
 	}
 }

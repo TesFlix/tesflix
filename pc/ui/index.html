@@ -268,7 +268,7 @@ function render(v) {
       <div class="grow"></div>
       <div class="row"><button class="btn alt" id="choose">Choose games</button><button class="btn alt" id="refresh"${v.busy ? ' disabled' : ''}>${v.busy ? 'Refreshing…' : 'Refresh'}</button><span class="grow"></span><button class="btn" id="done">Done</button></div>`;
   } else if (v.screen === 'removed') {
-    h = `${dots({ steps: ['done', 'done', 'done', 'todo'].map(state => ({ state })) })}<div class="head"><h1>Not linked</h1><p>This PC was removed from TesFlix. To add it back, open Games → Add → Gaming PC there.</p><p class="muted">${esc(v.server)}</p></div>
+    h = `${dots({ steps: ['done', 'done', 'done', 'todo'].map(state => ({ state })) })}<div class="head"><h1>Not linked</h1><p>This PC was removed from TesFlix. To add it back, open Games → Add → Gaming PC there.</p><p class="muted">${esc(v.server)}</p>${v.error ? `<div class="err" role="status">${esc(v.error)}</div>` : ''}</div>
       <div class="grow"></div>
       <div class="row"><button class="btn" id="again"${v.busy ? ' disabled' : ''}>Link again</button><span class="grow"></span><button class="btn alt" id="done">Done</button></div>`;
   } else if (v.screen === 'error') {

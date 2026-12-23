@@ -49,10 +49,25 @@ type State struct {
 
 func statePath() string { return filepath.Join(dataDir, "pc.json") }
 
+// What pc.json says of the monitors, kept in a file of its own as well: a version from before they could be chosen
+// writes pc.json without them, and how Sunshine was set before the first choice would be lost.
+type monitorState struct {
+	Monitor     string             `json:"monitor"`
+	MonitorName string             `json:"monitorName"`
+	MonitorSize [2]int             `json:"monitorSize"`
+	MonitorWas  map[string]*string `json:"monitorWas"`
+}
+
+func monitorsPath() string { return filepath.Join(dataDir, "monitors.json") }
+
 func loadState() State {
 	var s State
 	if b, err := os.ReadFile(statePath()); err == nil {
 		_ = json.Unmarshal(b, &s)
+	}
+	var m monitorState
+	if b, err := os.ReadFile(monitorsPath()); err == nil && json.Unmarshal(b, &m) == nil {
+		s.Monitor, s.MonitorName, s.MonitorSize, s.MonitorWas = m.Monitor, m.MonitorName, m.MonitorSize, m.MonitorWas
 	}
 	return s
 }
@@ -61,12 +76,19 @@ func saveState(s State) error {
 	if err := ensureDataDir(); err != nil {
 		return err
 	}
-	b, _ := json.MarshalIndent(s, "", "  ")
-	tmp := statePath() + ".tmp"
+	if err := writeJSON(monitorsPath(), monitorState{s.Monitor, s.MonitorName, s.MonitorSize, s.MonitorWas}); err != nil {
+		return err
+	}
+	return writeJSON(statePath(), s)
+}
+
+func writeJSON(path string, v any) error {
+	b, _ := json.MarshalIndent(v, "", "  ")
+	tmp := path + ".tmp"
 	if err := os.WriteFile(tmp, b, 0o600); err != nil {
 		return err
 	}
-	return os.Rename(tmp, statePath())
+	return os.Rename(tmp, path)
 }
 
 // The data folder holds Sunshine's login: only SYSTEM and administrators may read it.

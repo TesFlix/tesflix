@@ -67,6 +67,19 @@ func TestRemoved(t *testing.T) {
 		t.Fatalf("linked again though the server knew it: id %q, %q", a.st.PCID, screen())
 	}
 
+	// Link again with the server out of reach: said, and nothing is given up.
+	a.set(func(v *View) { v.Screen = "removed" })
+	answer.Store(502)
+	a.linkAgain()
+	a.mu.Lock()
+	said, busy := a.view.Error, a.view.Busy
+	a.mu.Unlock()
+	if said == "" || busy || a.st.PCID != "pc1" || screen() != "removed" {
+		t.Fatalf("out of reach: said %q, busy %v, id %q, %q", said, busy, a.st.PCID, screen())
+	}
+	answer.Store(410)
+	a.look()
+
 	// Given up: only the link goes, and the watch of that PC ends.
 	if !a.drop() || a.drop() {
 		t.Fatal("given up not once")
