@@ -98,11 +98,11 @@ function addSheet() {
   }; });
 }
 
-// A service signed in to whose account name the server hasn't read yet (Netflix and Apple TV read it off their own page,
+// A service signed in to whose account name the server hasn't read yet (Netflix, Apple TV and X read it off their own page,
 // only while its tab is up; Xbox and YouTube TV ask again): the server is asked (once a visit: not again for two minutes)
 // and the row filled in where it stands. A quiet placeholder holds the name's place only where the server said a read can
 // be made now (session.nameNow); elsewhere the answer comes at once, and "Signed in" stands unless it brings a name.
-const NAMED = new Set(['netflix', 'appletv', 'xbox', 'ytv']);
+const NAMED = new Set(['netflix', 'appletv', 'xbox', 'ytv', 'xcom']);
 const NAME_SK = '<span class="sk sk-line sk-name" aria-hidden="true"></span>';
 const naming = new Map(); // service id -> {p: the ask under way, at: when it was last answered}
 const nameDue = (v) => { const n = naming.get(v.id); return NAMED.has(v.id) && !!session[v.flag] && !session[`${v.flag}As`] && (!n || !!n.p || Date.now() - n.at > 120e3); };

@@ -1427,6 +1427,10 @@ lines
   {
     // X's videos and live broadcasts, read off the page showing (lib/x-home.js).
     const xh = await import('../lib/x-home.js');
+    { // whose account it is: the @name in X's side bar, and nothing off X or where it isn't shown
+      const who = (host, href, foot) => new Function('location', 'document', `return ${xh.WHO_JS}`)({ hostname: host }, { querySelector: (q) => (/Profile/.test(q) ? (href ? { getAttribute: () => href } : null) : foot ? { textContent: foot } : null) });
+      check(who('x.com', '/some_one', '') === '@some_one' && who('x.com', '', 'Some One@some_one') === '@some_one' && who('x.com', '/i/flow/login', '') === '' && who('x.com', '', '') === '' && who('example.com', '/some_one', '') === '', 'x: the account’s @name is read off its side bar');
+    }
     const now = Date.parse('2026-12-20T12:00:00Z');
     const art = 'https://pbs.twimg.com/ext_tw_video_thumb/1/pu/img/a.jpg';
     const r = xh.homeOf(JSON.stringify({

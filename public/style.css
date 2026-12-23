@@ -3206,7 +3206,7 @@ body:has(> .game) .toast { z-index: 61; } /* (who chose the game, over it: level
   .dock { z-index: 13; left: 12px; right: 12px; bottom: var(--dock-b); transform: none; max-width: none; height: 64px; padding: 4px; border-radius: 32px; gap: 2px; justify-content: stretch; overflow: hidden; }
   .dock a, .dock .dock-fan { flex: 1 1 0; min-width: 44px; height: 56px; padding: 0; margin: 0; border: 0; border-radius: 28px; background: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font: 600 12px/14px var(--font); color: var(--fg-2); cursor: pointer; transition: transform .18s cubic-bezier(.2,.8,.2,1), background-color .2s, color .2s; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
   .dock a > svg:not(.mark), .dock .dock-fan > svg { flex: none; width: 24px; height: 24px; }
-  .dock .dl, .dock a.dock-pin .pin-name:not(.sr-only) { display: block; max-width: 100%; padding: 0 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dock .dl, .dock a.dock-pin .pin-name:not(.sr-only) { display: block; max-width: 100%; padding: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .dock a.on, .dock .dock-fan.on { color: var(--fg); background: rgba(255,255,255,.16); }
   .dock a.shelf-open, .dock .dock-fan[aria-expanded="true"] { color: var(--fg); background: rgba(255,255,255,.24); }
   .dock a:active, .dock .dock-fan:active { transform: scale(.96); }
@@ -3216,6 +3216,8 @@ body:has(> .game) .toast { z-index: 61; } /* (who chose the game, over it: level
   .dock a.dock-pin { padding: 0 6px; }
   .dock a.dock-pin:has(svg.mark) { flex-grow: 1.6; }
   .dock a.dock-pin svg.mark { --C: 14px; --L: 24px; --slotW: 84px; }
+
+  @media (max-width: 375px) { .dock .dl { letter-spacing: -.03em; } } /* (five names and a pin on a narrow phone) */
 
   /* Watch and Music: a sheet from the bottom over a dimmed page, its apps two to a row under their groups' names. */
   .shelf-scrim { display: block; position: fixed; inset: 0; z-index: 11; background: rgba(0,0,0,.45); opacity: 0; transition: opacity .18s; }
