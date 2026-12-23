@@ -1804,10 +1804,27 @@ body.flat .setup.has-games .ob-glow { display: block; }
 .g-dev-art.walled { background: #0B0B0D; }
 .g-covers { position: absolute; left: 50%; top: 50%; display: grid; grid-template-columns: repeat(10, 212px); gap: 12px; transform: translate(-50%, -50%) rotate(-8deg); will-change: transform; }
 .g-dev-art .g-covers img { width: 100%; height: auto; aspect-ratio: 460/215; object-position: center; border-radius: 10px; background: #1F1F22; }
+.g-dev-art .g-covers.wide img { aspect-ratio: 16/9; } /* (the cloud services' covers) */
 .g-dev-art.walled::after { background: linear-gradient(90deg, rgba(5,5,6,.93), rgba(5,5,6,.84) 26%, rgba(5,5,6,.42) 52%, rgba(5,5,6,.12)), linear-gradient(0deg, rgba(5,5,6,.5), rgba(5,5,6,0) 45%); }
 @media (max-width: 1000px) {
   .g-covers { grid-template-columns: repeat(10, 124px); gap: 8px; }
   .g-dev-art.walled::after { background: linear-gradient(90deg, rgba(5,5,6,.82), rgba(5,5,6,.45)), linear-gradient(0deg, rgba(5,5,6,.6), rgba(5,5,6,0)); }
+}
+/* The game played last, straight and large in front of the wall (games.js coverWall, tradeLead); the wall is dimmed behind it. */
+.g-dev-art.led .g-covers { opacity: .5; }
+.g-covers { transition: opacity .42s ease; }
+.g-dev { --lead: clamp(220px, 27vw, 470px); }
+.g-dev-art img.g-lead { position: absolute; z-index: 2; right: 4.5%; top: 50%; translate: 0 -50%; width: var(--lead); height: auto; aspect-ratio: 460/215; object-position: center; border-radius: 18px; box-shadow: 0 24px 60px rgba(0,0,0,.8), 0 0 0 1px rgba(255,255,255,.2); transition: opacity .3s ease; }
+.g-dev-art img.g-lead.wide { aspect-ratio: 16/9; }
+.g-dev:not(.open) .g-lead { opacity: 0; }
+.g-dev-btns .g-play-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.g-dev-btns .btn svg { flex: none; }
+.g-dev:has(.led) h2, .g-dev:has(.led) .g-dev-btns > .btn { max-width: calc(95.5% - var(--lead) - 12px); }
+@media (max-width: 1000px) {
+  .g-dev { --lead: min(62%, 300px); }
+  .g-dev-art img.g-lead { right: 0; left: 0; margin: 0 auto; top: 20px; translate: none; border-radius: 14px; }
+  .g-dev:has(.led) h2, .g-dev:has(.led) .g-dev-btns > .btn { max-width: 100%; }
+  .g-devs:has(.led) .g-dev.open, .g-devs:has(.led) .g-dev.pc.open { flex-basis: 400px; } /* (every panel, so the page under them stays still as they take turns) */
 }
 .g-dev:not(.open) .g-dev-logo { display: none; }
 @media (max-width: 1000px) { .g-dev-art img.g-dev-logo { right: 20px; top: 30px; max-width: 30%; max-height: 30%; } }
@@ -2060,8 +2077,6 @@ body.nav-on .chan:focus, .chan:focus-visible { outline: 3px solid #fff; outline-
   .g-spine .kind { width: 36px; height: 36px; }
 }
 @media (prefers-reduced-motion: reduce) { .g-devs .g-dev { transition: none; } }
-.g-dev > .g-ticks { display: flex; gap: 4px; position: absolute; left: 26px; top: 14px; z-index: 1; }
-@media (max-width: 1000px) { .g-dev > .g-ticks { left: 16px; top: 8px; } .g-ticks .bb-tick { width: 36px; } }
 /* A message comes in at the top, as messages do: under the top bar when there is one (so the
    search box stays free), at the very top over a player or a game. Nothing sits over the dock. */
 body:has(#bar:not([hidden])) .toast { top: calc(max(18px, env(safe-area-inset-top, 0px)) + 86px); }
