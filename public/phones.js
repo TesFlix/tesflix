@@ -131,6 +131,7 @@ export function renderRemoteCount() {
   comeGo($('remote-count'), !!remoteCount, 260); // (scale and fade, as the (i))
   const text = remoteCount ? `${remoteCount} phone${remoteCount > 1 ? 's' : ''} connected` : 'No phones connected';
   document.querySelectorAll('.live-count').forEach(el => { el.textContent = text; });
+  const on = $('rm-on'); if (on) on.hidden = !remoteCount; // (Settings → Devices: nobody to disconnect, no row)
   // Green only when a phone is actually connected.
   document.querySelectorAll('.sc-count .dot').forEach(el => { el.className = 'dot ' + (remoteCount ? 'ok' : 'na'); });
 }

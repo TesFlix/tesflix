@@ -1472,6 +1472,8 @@ button.set-row, a.set-row { width: 100%; border: 0; border-bottom: 1px solid var
 button.set-row:last-child, a.set-row:last-child { border-bottom: 0; }
 .set-row .chev { flex: 0 0 auto; color: #6E6E73; }
 .set-row.act { color: var(--blue); font-weight: 600; }
+.set-row[hidden] { display: none; }
+.set-row.tap { cursor: pointer; } .set-row.tap:active { background: rgba(255,255,255,.06); }
 .set-row.hold { position: relative; overflow: hidden; color: var(--danger); font-weight: 600; touch-action: none; user-select: none; }
 .set-row.hold .fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: rgba(255,69,58,.22); }
 .set-row.hold .lbl { position: relative; }
