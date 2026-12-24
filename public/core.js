@@ -62,6 +62,7 @@ export const prefs = () => ({
   quality: pref.get('quality', 'auto'), capSize: pref.get('capSize', 'm'),
   // Subtitles (playback.js autoSub): off, other languages, or always; and in which language. (Before them, one switch:
   // on is Always.)
+  followLook: pref.get('followLook', 'card'),
   subMode: pref.get('subMode', pref.get('captions', false) ? 'always' : 'other'), subLang: pref.get('subLang', ((navigator.language || 'en').split('-')[0] || 'en').toLowerCase()),
   resume: pref.get('resume', true), autoNext: pref.get('autoNext', true), skipIntro: pref.get('skipIntro', false), skipCredits: pref.get('skipCredits', false), details: pref.get('details', false), gameQuality: pref.get('gameQuality', 'auto'), flat: pref.get('flat', matchMedia('(prefers-reduced-transparency: reduce)').matches),
 });

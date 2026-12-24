@@ -11,7 +11,7 @@ import { BACK_SVG, showLogin } from './setup.js';
 import { isFriend, whoRow } from './profiles.js';
 import { carId, closeSheet, disconnectRemotes, pointFollower, renameFollower, renderPhones, renderRemoteCount, screenRole, setScreenRole, setWatcherLevel, showRemotePair } from './phones.js';
 import { SERVICES, TYPES, inType, serviceOf, serviceOfKind } from './services.js';
-import { answerFollow, asksWaiting, setFollowerLevel, showPicker } from './follow.js';
+import { answerFollow, askScreenRole, asksWaiting, setFollowerLevel, showPicker } from './follow.js';
 import { PAD_SVG, PC_SVG, pcStatus, psStatus, setStatus } from './games.js';
 import { requestsSeen } from './signedout.js'; // (each imports the other: neither uses the other's until a page is drawn)
 import { scoresChanged } from './scores.js';
@@ -302,7 +302,9 @@ export async function showSettings(section = 'sources', arg) {
       <div class="group" id="this-screen"><button class="set-row" type="button" id="scr-name"><span class="set-label grow">Name</span><span class="hint" id="scr-name-v">${esc(myScreen.name || '')}</span>${CHEVRON}</button>
         <div class="set-row col"><div class="seg" role="radiogroup" aria-label="This screen" data-screen>${[['front', 'Main'], ['rear', 'Following']].map(([v, label]) => `<button type="button" role="radio" aria-checked="${v === role}" class="${v === role ? 'on' : ''}" data-v="${v}">${label}</button>`).join('')}</div>
         <span class="hint">${role === 'rear' ? 'Shows what a main screen plays, or plays its own with headphones.' : 'Other screens can follow this one.'}</span></div>
-        ${role === 'rear' ? `<button class="set-row" type="button" id="scr-follows"><span class="grow"><span class="set-label">Follows</span><span class="hint" id="scr-follows-net"></span></span><span class="hint" id="scr-follows-v"></span>${CHEVRON}</button>` : ''}</div>
+        ${role === 'rear' ? `<button class="set-row" type="button" id="scr-follows"><span class="grow"><span class="set-label">Follows</span><span class="hint" id="scr-follows-net"></span></span><span class="hint" id="scr-follows-v"></span>${CHEVRON}</button>` : ''}
+        <div class="set-row"><span class="grow"><span class="set-label">Follow screen</span><span class="hint">When another screen is on</span></span><button class="btn-s" type="button" id="follow-show">Show it</button></div>
+        <div class="set-row col">${seg('followLook', p.followLook, [['card', 'Card'], ['full', 'Full screen']])}</div></div>
       <div class="group">${toggle('flat', p.flat, 'Reduce glass effects', 'For older vehicles')}
       ${toggle('details', p.details, 'Show playback details')}
       <div class="set-row" id="fs-row"><span class="grow"><span class="set-label">Full screen</span><span class="hint">${isTesla ? 'Hides the vehicle’s browser bar.' : 'Fills the screen.'}</span></span><button class="btn-s" id="fs-set">Go full screen</button></div></div>
@@ -698,6 +700,7 @@ function wireSettings() {
     i.onchange = () => { pref.set(i.dataset.pref, i.checked); if (i.dataset.pref === 'flat') document.body.classList.toggle('flat', i.checked); };
   });
   view.querySelectorAll('input.switch[data-pin]').forEach(i => { i.onchange = async () => { if (!await togglePin(i.dataset.pin)) i.checked = pins().includes(i.dataset.pin); }; });
+  if ($('follow-show')) $('follow-show').onclick = () => askScreenRole(true);
   if ($('reload-now')) $('reload-now').onclick = () => location.reload();
   if ($('logout')) holdButton($('logout'), async () => { forgetHome(); await api('/api/logout', { body: {} }).catch(() => {}); showLogin(); });
   view.querySelectorAll('[data-src-tab]').forEach(b => { b.onclick = () => { srcTab = b.dataset.srcTab; showSettings('sources'); }; });

@@ -54,7 +54,9 @@ remote.answerAsk(TESLA, REAR, true);
 ok(remote.leadOf(REAR) === TESLA && config.get().screens[TESLA].followers[REAR].allowed === true, 'held to allow: it follows, and is kept as allowed');
 ok(!remote.leadOf(IPAD), 'another network: not followed');
 ok(!remote.mayFollow(TESLA, IPAD) && remote.frontOf(IPAD) === null, '…it gets nothing of the main screen: no stream (leadOf), no commands (frontOf)');
-{ const m = remote.mainsFor(IPAD); ok(m.length === 1 && m[0].asks && m[0].title === 'Tears of Steel' && m[0].thumb, '…its picker shows the title and poster, saying it asks first'); }
+{ const m = remote.mainsFor(IPAD); ok(m.length === 1 && m[0].asks && m[0].title === 'Tears of Steel' && m[0].thumb && m[0].pct === null, '…its picker shows the title and poster, saying it asks first (and no place, with no length known)'); }
+remote.setState(TESLA, { view: 'player', sk: 'plex', id: '1', title: 'Tears of Steel', thumb: '/api/src/plex/img?p=1', time: 100, duration: 400, state: 'playing', sync: { t: 100, playing: true, rate: 1, at: now } });
+ok(remote.mainsFor(IPAD)[0].pct === 25, '…and how far in it is, for the bar on its picture');
 ok(remote.mayPeek(TESLA, IPAD) && !remote.mayPeek(TESLA, THEIRS), 'a still is for screens of the same account: never another account’s');
 const theirs = open(remote, THEIRS, { ip: '10.1.1.1', screen: 'x', rear: true });
 remote.setState(THEIRS, { view: 'browse' });

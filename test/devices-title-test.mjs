@@ -14,6 +14,7 @@
 // on one strip under it, the season's episodes, a tap on one playing it, the controls staying, a menu as a sheet over a
 // dimmed player) and on its side (the controls inside the screen, nothing held on the right, a menu as a sheet at the
 // right); no brightness, and a level saved earlier leaving nothing over the picture; a following screen's sound one button.
+// Another screen on: the question whether to follow it, with its picture, and what comes after it (followSheets).
 // Everywhere: nothing outside the screen and no sideways scroll, no controls over each other, buttons on one line, and on a
 // phone 44 px targets and 15 px words. On the vehicle and the computer: the season chips and the sideways row of episodes,
 // the one-line facts, brightness, the player's tools over the picture, and none of the phone's parts.
@@ -89,6 +90,10 @@ app.get(/^\/art\/(.+)\.svg$/, (req, res) => { const s = art(req.params[0]); if (
 app.get('/api/session', (req, res) => res.json(session()));
 app.get('/api/profiles', (req, res) => res.json({ profiles: [] }));
 app.get('/api/car/events', (req, res) => res.status(204).end());
+// Another screen of the person's is on: what it plays, and asking to follow it (followSheets below).
+const MAIN = { id: 'lead1', name: 'Vehicle', near: true, asks: true, following: false, picked: false, playing: true, view: 'player', kind: '', title: 'Low Tide Hotel', sub: '', thumb: A('wide', 1), pct: 42 };
+app.get('/api/car/still', (req, res) => res.status(404).end());
+app.post('/api/car/follow-ask', (req, res) => res.json({}));
 app.post('/api/car/queue', (req, res) => { queued.push(req.body); res.json({ ok: true }); });
 app.get('/api/src/plex1/home', (req, res) => res.json({ continue: [], sections: [{ key: '1', title: 'Movies', type: 'movie' }, { key: '2', title: 'TV shows', type: 'show' }], rows: [{ title: 'Recently added', section: '1', library: 'Movies', items: NAMES.map((t, i) => ({ sk: 'plex1', id: `p${i}`, type: 'movie', title: t, poster: A('poster', i, t), thumb: A('poster', i, t) })) }] }));
 app.get('/api/src/plex1/item/:id', (req, res) => {
@@ -150,12 +155,12 @@ function faults(scope, phone) {
   }
   return out;
 }
-const report = async (tab, scope, where) => {
+const report = async (tab, scope, where, over = () => false) => { // `over`: a pair that is over each other on purpose
   const phone = tab.size.width <= 640 || tab.size.height <= 520;
   const f = await tab.call(faults, scope, phone);
   none(f.wide, `${where} no sideways scroll`);
   none(f.outside, `${where} nothing outside the screen`);
-  none(f.over, `${where} no controls over each other`);
+  none(f.over.filter(x => !over(x)), `${where} no controls over each other`);
   none(f.wrapped, `${where} buttons on one line`);
   if (phone) { none(f.small, `${where} targets 44px or more`); none(f.tiny, `${where} words 15px or more`); }
 };
@@ -404,13 +409,55 @@ async function following(tab) {
     return { inTools: !!vol.closest('.p-tools'), size: [Math.round(r.width), Math.round(r.height)], role: vol.getAttribute('role'), bright: getComputedStyle(bright).display !== 'none', dim: getComputedStyle(v.querySelector('.dim')).display };
   });
   if (phone) {
-    ok(m.inTools && m.size[0] === 44 && m.size[1] === 44 && m.role === 'button' && !m.bright && m.dim === 'none', `${where} the sound is one 44px button in the tools, no brightness (${JSON.stringify(m)})`);
+    ok(m.inTools && m.size[0] === 48 && m.size[1] === 48 && m.role === 'button' && !m.bright && m.dim === 'none', `${where} the sound is one 48px button in the tools, no brightness (${JSON.stringify(m)})`);
     await tab.press('.follow [data-f="vol"]', { stay: true }); await wait(200);
     const on = await tab.call(() => { const vol = document.querySelector('.follow [data-f="vol"]'); return { off: vol.classList.contains('off'), pressed: vol.getAttribute('aria-pressed'), level: localStorage.getItem('tesflix.rearVolume') }; });
     ok(!on.off && on.pressed === 'true', `${where} a tap turns the sound on (${JSON.stringify(on)})`);
   } else ok(!m.inTools && m.role === 'slider' && m.bright && m.dim !== 'none', `${where} the sound slider and brightness as before (${JSON.stringify(m)})`);
   await report(tab, '.player.follow', where);
   await tab.call(async () => (await import('/follow.js')).follow(null));
+}
+
+// ---- Another screen is on: follow it? (follow.js) ---------------------------------------------------------------------------
+// The question with the picture, by what is on: one that plays, one that doesn't, two; none asks nothing. Then waiting,
+// refused, and the main screen's own notice. Every button 48 px or more, one white one, and nothing off the screen.
+// `look`: a card, or the whole screen (Settings → Display → Follow screen).
+async function followSheets(tab, look) {
+  const z = `${tab.size.id} ${look}`, full = look === 'full', gone = full ? 600 : 200; // (the whole screen fades)
+  await tab.call((l) => { localStorage.setItem('tesflix.followLook', JSON.stringify(l)); localStorage.removeItem('tesflix.screenRole'); document.cookie = 'tc_screen=; max-age=0; path=/'; }, look);
+  const at = async (what, scope) => {
+    await wait(350); await snap(tab, `${what} ${z}`.replace(/ /g, '-'));
+    await report(tab, scope, `${what} ${z}:`, (x) => full && x.startsWith('button.fs-pick') && x.includes(' and button.btn')); // (the bar lies over the pictures)
+    const m = await tab.call((s) => { const root = document.querySelector(s), b = [...root.querySelectorAll('button')]; return { small: b.filter(x => x.getBoundingClientRect().height < 47.5).length, white: b.filter(x => x.matches('.btn:not(.quiet)')).length, text: root.innerText.replace(/\s+/g, ' ') }; }, scope);
+    ok(!m.small && m.white <= 1, `${what} ${z}: buttons 48px or more, one main one (${JSON.stringify(m)})`);
+    return m.text;
+  };
+  // (What is on is this size's own: the sizes run side by side.)
+  const on = async (list) => { await tab.go('index.html#/'); await wait(500); await tab.call((mains) => { const real = window.fetch; window.fetch = (u, ...x) => (String(u).includes('/api/car/mains') ? Promise.resolve(new Response(JSON.stringify({ mains }), { headers: { 'Content-Type': 'application/json' } })) : real(u, ...x)); }, list); };
+  const ask = async (list) => { await on(list); await tab.call(async () => { (await import('/follow.js')).askScreenRole(); }); await wait(250); };
+  await ask([]);
+  ok(!(await shown(tab, '.f-sheet')), `follow ${z}: no main screen on, nothing asked`);
+  await ask([{ ...MAIN, playing: false, title: '', thumb: '', pct: null }]);
+  ok(/Nothing playing.*Your other screen is on/.test(await at('follow idle', '.f-sheet')), `follow ${z}: one that plays nothing says so`);
+  await ask([MAIN]);
+  const one = await at('follow one', '.f-sheet');
+  ok(/Watch Low Tide Hotel here too\?.*Vehicle.*Use on its own.*Follow|Watch Low Tide Hotel here too\?.*Follow.*Use on its own/.test(one), `follow ${z}: it asks about what plays (${one})`);
+  if (!full) ok(await tab.call(() => { const b = document.querySelector('.fs-bar'), i = b.querySelector('i'); return Math.abs(i.getBoundingClientRect().width / b.getBoundingClientRect().width - .42) < .02; }), `follow ${z}: how far in it is`);
+  else ok(await tab.call(() => { const b = document.querySelector('.f-sheet .fs-live').getBoundingClientRect(); return b.width >= innerWidth && b.height >= innerHeight && document.querySelector('.fs-acts .on').dataset.a === 'go'; }), `follow ${z}: the picture is the page, and Follow is lit`);
+  await tab.press('.f-sheet [data-a="own"]', { stay: true }); await wait(gone);
+  ok(!(await shown(tab, '.f-sheet')) && await tab.call(() => /front/.test(localStorage.getItem('tesflix.screenRole'))), `follow ${z}: on its own, kept`);
+  await tab.call(() => { localStorage.removeItem('tesflix.screenRole'); document.cookie = 'tc_screen=; max-age=0; path=/'; });
+  await ask([MAIN, { ...MAIN, id: 'lead2', name: 'Living room', title: 'Brightwater', thumb: A('wide', 2) }]);
+  ok(/Follow which screen\?.*Vehicle.*Living room.*Use on its own/.test(await at('follow two', '.f-sheet')), `follow ${z}: two on, which one`);
+  await on([MAIN]);
+  await tab.call(async () => { await (await import('/follow.js')).askFollow('lead1', 'Vehicle'); });
+  ok(/Waiting for Vehicle/.test(await at('follow wait', '.f-sheet')), `follow ${z}: waiting`);
+  await tab.call(async () => { (await import('/follow.js')).askEnded({ lead: 'lead1', name: 'Vehicle', result: 'refused', until: Date.now() + 60000 }); });
+  ok(/Vehicle didn’t allow it/.test(await at('follow refused', '.f-sheet')) && await tab.call(() => document.querySelector('[data-a="again"]').disabled), `follow ${z}: refused, and not asked again yet`);
+  await tab.press('.f-sheet [data-a="close"]', { stay: true }); await wait(gone);
+  await tab.call(async () => { (await import('/follow.js')).followAsk({ id: 'f1', name: 'Rear screen', near: true }); });
+  ok(/Rear screen wants to follow/.test(await at('follow note', '.f-ask')), `follow ${z}: the main screen's notice`);
+  await tab.call(async () => { (await import('/follow.js')).followAsked({ id: 'f1' }); });
 }
 
 let crashed = null;
@@ -426,6 +473,8 @@ try {
       if (t.size.id !== 'land') { await filmPage(t); await showPage(t); await netflixSheet(t); }
       await player(t);
       await following(t);
+      await followSheets(t, 'card');
+      await followSheets(t, 'full');
     } catch (err) { ok(false, `${t.size.id}: ${String(err && err.message || err).split('\n')[0]}`); }
   }));
   for (const t of tabs) ok(!t.errors.length, `${t.size.id}: no script errors${t.errors.length ? ` (${[...new Set(t.errors)].slice(0, 3).join(' | ')})` : ''}`);

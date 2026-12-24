@@ -2369,22 +2369,79 @@ h2 .un-clear { margin-left: 12px; vertical-align: middle; font-size: 15px; }
 .mini-ctl .skip-tally, .rm-mini .skip-tally { bottom: auto; top: 50%; transform: translate(-50%, -50%); padding: 3px 7px; font-size: 13px; }
 
 /* Which screen is this? (public/follow.js askScreenRole): two choices, each the vehicle from above with that screen lit. */
-.role-ask { z-index: 70; }
-.role-ask .sheet-card { width: min(600px, 100%); }
-.role-ask h2 { margin: 0; font-size: 26px; line-height: 1.2; }
-.role-ask .muted { margin: 6px 0 20px; font-size: 17px; }
-.ra-pick { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
-.ra-opt { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 22px 16px 20px; min-height: 220px; border-radius: var(--radius); border: 1px solid var(--glass-line); background: rgba(255,255,255,.06); color: var(--fg); font: inherit; text-align: center; cursor: pointer; transition: background-color .2s, border-color .2s, transform .18s cubic-bezier(.2,.8,.2,1); }
-.ra-opt:hover, .ra-opt:focus-visible { background: rgba(255,255,255,.12); border-color: rgba(255,255,255,.32); outline: none; }
-.ra-opt:active { transform: scale(.97); }
-.ra-car { width: 64px; height: 104px; margin-bottom: 10px; }
-.ra-car .ra-body { fill: rgba(255,255,255,.07); stroke: rgba(255,255,255,.32); stroke-width: 1.5; }
-.ra-car .ra-seat { fill: rgba(255,255,255,.14); }
-.ra-car .ra-screen { fill: var(--blue); filter: drop-shadow(0 0 5px rgba(10,132,255,.9)); }
-.ra-t { font-size: 19px; font-weight: 700; }
-.ra-s { font-size: 14px; line-height: 1.35; color: var(--fg-2); max-width: 24ch; }
-.ra-foot { margin: 18px 0 0; font-size: 14px; color: var(--fg-3); text-align: center; }
-@media (prefers-reduced-motion: reduce) { .ra-opt { transition: none; } }
+.f-sheet { z-index: 70; padding: 16px; overflow: auto; background: rgba(5,5,6,.66); animation: f-in .25s ease-out; }
+.fs-card { position: relative; isolation: isolate; width: min(640px, 100%); border-radius: 32px; background: var(--pane); border: 0; box-shadow: inset 0 0 0 1px rgba(255,255,255,.12), 0 24px 80px rgba(0,0,0,.5); outline: none; animation: f-up .5s cubic-bezier(.2,.8,.2,1); }
+body .f-sheet .fs-card:focus { outline: none; }
+body:has(.f-sheet) .follow-offer { visibility: hidden; }
+.f-sheet.wide .fs-card { width: min(880px, 100%); }
+.fs-in { padding: 24px; }
+.fs-asking { display: none; }
+.fs-in h2 { margin: 0; font-size: 22px; line-height: 28px; font-weight: 700; }
+.fs-in p { margin: 4px 0 0; font-size: 17px; line-height: 22px; color: var(--fg-on); }
+/* What the main screen plays: a still, its poster, or a screen with nothing on it. */
+.fs-live { position: relative; display: grid; place-items: center; align-content: center; gap: 8px; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 16px; background: radial-gradient(90% 120% at 50% 0, #2B2B31, #121215); color: var(--fg-on); font-size: 17px; line-height: 22px; text-align: center; }
+.fs-live b { color: var(--fg); font-size: 20px; line-height: 25px; font-weight: 600; }
+.fs-live > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: filter .4s; }
+.fs-in > .fs-live { margin-bottom: 16px; border-radius: 8px; max-height: 44vh; }
+.fs-bar { position: absolute; left: 16px; right: 16px; bottom: 16px; height: 4px; border-radius: 2px; overflow: hidden; background: rgba(255,255,255,.35); box-shadow: 0 0 12px rgba(0,0,0,.5); }
+.fs-bar i { display: block; height: 100%; background: var(--fg); transition: width .4s; }
+.f-sheet.waits .fs-live > img { filter: brightness(.4); }
+.fs-ring { position: absolute; inset: 0; display: grid; place-items: center; color: var(--fg); } .fs-ring svg { animation: spin 1.1s linear infinite; }
+.fs-acts { display: flex; gap: 12px; margin-top: 24px; }
+.fs-acts .btn { flex: 1 1 0; min-height: 56px; margin: 0; padding: 0 24px; border-radius: 28px; font-size: 17px; white-space: nowrap; transition: scale .15s cubic-bezier(.2,.8,.2,1), background .15s; }
+.fs-acts .btn.quiet { background: rgba(255,255,255,.14); color: var(--fg); }
+.fs-acts .btn:active, .fs-pick:active { scale: .97; }
+.fs-two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 24px; }
+.fs-pick { min-width: 0; padding: 8px; border: 0; border-radius: 24px; background: rgba(255,255,255,.07); color: var(--fg); font: inherit; text-align: left; cursor: pointer; transition: scale .15s cubic-bezier(.2,.8,.2,1), background .15s; }
+.fs-pick .fs-live > :is(b, b + span) { display: none; } /* (its name is under the picture) */
+.fs-pick .fs-t { display: block; padding: 12px 8px 8px; }
+.fs-pick .fs-t > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 17px; line-height: 22px; font-weight: 600; }
+.fs-pick .fs-t > span { margin-top: 4px; font-size: 15px; line-height: 20px; font-weight: 400; color: var(--fg-on); }
+@media (hover: hover) { .fs-pick:hover { background: rgba(255,255,255,.13); } .fs-acts .btn.quiet:hover { background: rgba(255,255,255,.2); } }
+/* The other look: the picture is the page, and the buttons a bar of glass over it (public/glass.js followBar). The dark is
+   behind the words, bottom left (a phone: the top), so the glass has the picture itself to bend; it is a little darker under
+   the bar, for its words over a white film. */
+.f-sheet.full { padding: 0; overflow: hidden; background: #050506; }
+.f-sheet.full .fs-card { position: absolute; inset: 0; width: auto; border-radius: 0; background: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; animation: none; }
+.f-sheet.full .fs-in { position: absolute; inset: 0; padding: 0; }
+.f-sheet.full .fs-live { position: absolute; inset: 0; margin: 0; max-height: none; height: 100%; aspect-ratio: auto; border-radius: 0; }
+.f-sheet.full .fs-live > :is(.fs-bar, .fs-ring) { display: none; }
+.f-sheet.full.waits .fs-live > img { filter: none; }
+.f-sheet.full .fs-words { position: absolute; z-index: 1; left: 40px; bottom: 40px; width: min(480px, 40%); min-height: 66px; display: flex; flex-direction: column; justify-content: center; animation: f-up .6s cubic-bezier(.2,.8,.2,1) backwards; }
+.f-sheet.full .fs-words h2 { font-size: 28px; line-height: 34px; text-wrap: balance; }
+.f-sheet.full .fs-shade { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse 760px 420px at 0 100%, rgba(5,5,6,.94) 0, rgba(5,5,6,.86) 45%, transparent 100%), linear-gradient(0deg, rgba(5,5,6,.44) 0, rgba(5,5,6,.4) 130px, rgba(5,5,6,.12) 320px); }
+.f-sheet.full .fs-acts { position: absolute; z-index: 1; isolation: isolate; right: 40px; bottom: max(40px, env(safe-area-inset-bottom)); width: max-content; height: 66px; margin: 0; padding: 5px; box-sizing: border-box; flex-direction: row; align-items: center; gap: 8px; border-radius: 33px; background: rgba(36,36,42,.72); backdrop-filter: blur(16px) saturate(160%); -webkit-backdrop-filter: blur(16px) saturate(160%); box-shadow: inset 0 0 0 1px rgba(255,255,255,.16), 0 12px 40px rgba(0,0,0,.4); touch-action: none; white-space: nowrap; }
+.f-sheet.full .fs-acts .btn { position: relative; flex: none; min-width: 0; min-height: 56px; background: none; color: var(--fg); transition: none; }
+.f-sheet.full .fs-acts .btn:active { scale: none; }
+.f-sheet.full .fs-acts:not(.liquid) .btn.on { background: rgba(255,255,255,.14); }
+.f-sheet.full .fs-acts .btn[data-a="go"]:not(.fs-name) { min-width: 150px; }
+.f-sheet.full .fs-asking { display: flex; align-items: center; gap: 12px; padding: 0 8px 0 16px; font-size: 17px; font-weight: 600; }
+.f-sheet.full .fs-asking .fs-ring { position: static; } .fs-asking .fs-ring svg { width: 28px; height: 28px; }
+/* (Two or more on: each picture a part of the screen, its name at the top, and the one the lens is at lit.) */
+.f-sheet.full .fs-two { position: absolute; inset: 0; margin: 0; gap: 2px; grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.f-sheet.full .fs-pick { position: relative; padding: 0; border-radius: 0; overflow: hidden; } .f-sheet.full .fs-pick .fs-live { transition: opacity .35s; } .f-sheet.full .fs-pick:active { scale: none; }
+.f-sheet.full .fs-two:has(.on) .fs-pick:not(.on) .fs-live { opacity: .55; }
+.f-sheet.full .fs-pick .fs-t { position: absolute; inset: 0 0 auto; padding: 32px 40px 80px; background: linear-gradient(180deg, rgba(5,5,6,.86) 0, rgba(5,5,6,.8) 96px, transparent); }
+.f-sheet.full .fs-pick .fs-t > b { font-size: 28px; line-height: 34px; font-weight: 700; } .f-sheet.full .fs-pick .fs-t > span { font-size: 17px; line-height: 22px; }
+.f-sheet.full.wide .fs-words { position: absolute; width: 1px; min-height: 0; height: 1px; overflow: hidden; clip-path: inset(50%); } /* (said, not shown: the pictures and the bar ask it) */
+.f-sheet.full.wide .fs-shade { background: linear-gradient(0deg, rgba(5,5,6,.44) 0, rgba(5,5,6,.4) 130px, transparent 320px); }
+.f-sheet.full.wide .fs-acts { left: 0; right: 0; margin: auto; }
+@media (max-width: 640px) {
+  .f-sheet.full .fs-words { left: 16px; right: 16px; width: auto; top: calc(env(safe-area-inset-top, 0px) + 24px); bottom: auto; }
+  .f-sheet.full .fs-shade { background: linear-gradient(180deg, rgba(5,5,6,.88) 0, rgba(5,5,6,.8) 130px, transparent 300px), linear-gradient(0deg, rgba(5,5,6,.44) 0, rgba(5,5,6,.4) 130px, transparent 280px); }
+  .f-sheet.full .fs-acts { left: 0; right: 0; bottom: max(32px, env(safe-area-inset-bottom)); margin: auto; } .f-sheet.full .fs-acts .btn { padding: 0 16px; }
+  .f-sheet.full .fs-acts .btn[data-a="go"]:not(.fs-name) { min-width: 120px; }
+  .f-sheet.full .fs-two { grid-auto-flow: row; grid-auto-columns: auto; grid-auto-rows: minmax(0, 1fr); }
+  .f-sheet.full .fs-pick .fs-t { padding: 24px 16px 64px; } .f-sheet.full .fs-pick .fs-t > b { font-size: 22px; line-height: 28px; }
+}
+@media (prefers-reduced-motion: reduce) { .f-sheet.full .fs-words { animation: f-in .2s; } }
+/* The picture on its way from the sheet to the whole screen (over the player, which takes the touches). */
+.f-grow { position: fixed; inset: 0; z-index: 69; width: 100%; height: 100%; object-fit: contain; background: #000; pointer-events: none; }
+@keyframes f-in { from { opacity: 0; } }
+@keyframes f-up { from { opacity: 0; transform: translateY(24px) scale(.97); } }
+@media (max-width: 640px) { .fs-in { padding: 16px; } .fs-in > .fs-live { border-radius: 16px; } .fs-acts { flex-direction: column-reverse; } .fs-acts .btn { flex: none; } .fs-two { gap: 12px; } }
+@media (max-height: 520px) { .f-sheet:not(.wide, .full) .fs-in:has(> .fs-live) { display: grid; grid-template-columns: 40% 1fr; column-gap: 24px; align-content: center; } .f-sheet:not(.wide, .full) .fs-in > .fs-live { grid-row: 1 / 3; margin: 0; max-height: none; align-self: center; } }
+@media (prefers-reduced-motion: reduce) { .fs-card { animation: f-in .2s; } .fs-acts .btn, .fs-pick { transition: none; } .fs-ring svg { animation-duration: 3s; } }
 
 /* ---- Main and following screens (public/follow.js, playback.js, settings.js; mocked 2026-12-08) ---- */
 /* Which main screen a following screen follows and what it may do there: always the first of its tools. */
@@ -2394,16 +2451,20 @@ h2 .un-clear { margin-left: 12px; vertical-align: middle; font-size: 15px; }
 .menu .mh.sep { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 16px; }
 /* A screen on another network asks to follow (and a stopped main screen's "Keep watching here"): the watch-along notice's
    twin. Under the top bar on a page; over the player, at the top, in a wide film's black band. It never takes the screen. */
-.f-ask { position: fixed; left: 50%; top: var(--at); transform: translateX(-50%); z-index: 65; display: flex; align-items: center; gap: 14px; max-width: min(760px, calc(100vw - 48px)); padding: 8px 8px 8px 10px; border-radius: 36px; box-shadow: 0 10px 40px rgba(0,0,0,.45); }
-.f-ask .fa-i { flex: 0 0 44px; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: rgba(255,255,255,.14); color: var(--fg); }
-.f-ask .fa-t { min-width: 0; display: flex; flex-direction: column; line-height: 1.2; margin: 0 6px 0 8px; }
-.f-ask .fa-i + .fa-t { margin-left: 0; }
-.f-ask .fa-t b { font-size: 18px; font-weight: 600; color: #D1D1D6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.f-ask .fa-t b em { font-style: normal; color: var(--fg); }
-.f-ask .fa-t span { font-size: 15px; color: var(--fg-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.f-ask .btn { min-height: 52px; padding: 0 24px; font-size: 18px; white-space: nowrap; }
-.f-ask .news-x { flex: 0 0 52px; }
-@media (max-width: 640px) { .f-ask { gap: 8px; padding-left: 8px; } .f-ask .fa-i { display: none; } .f-ask .btn { min-height: 44px; padding: 0 16px; font-size: 15px; } .f-ask .news-x { flex-basis: 44px; width: 44px; height: 44px; } .f-ask .fa-t b { font-size: 15px; } .f-ask .fa-t span { font-size: 13px; } }
+.f-ask { position: fixed; left: 50%; top: var(--at); transform: translateX(-50%); isolation: isolate; z-index: 65; display: flex; align-items: center; gap: 16px; width: max-content; max-width: min(760px, calc(100vw - 32px)); padding: 8px; border: 0; border-radius: 36px; background: var(--pane); box-shadow: inset 0 0 0 1px rgba(255,255,255,.12), 0 10px 40px rgba(0,0,0,.45); }
+.f-ask .fa-i, .f-ask .fa-c { position: relative; flex: 0 0 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; color: var(--fg); }
+.f-ask .fa-i { background: rgba(255,255,255,.12); } .f-ask .fa-i svg { width: 28px; height: 28px; }
+.f-ask .fa-c { font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.f-ask .fa-c svg { position: absolute; inset: 0; rotate: -90deg; stroke-linecap: round; } .f-ask .fa-c circle { stroke: rgba(255,255,255,.16); }
+.f-ask .fa-c circle + circle { stroke: var(--fg); stroke-dasharray: 1; animation: f-count var(--stop) linear forwards; }
+@keyframes f-count { to { stroke-dashoffset: 1; } }
+.f-ask .fa-t { min-width: 0; display: flex; flex-direction: column; padding-right: 8px; }
+.f-ask .fa-t b { font-size: 17px; line-height: 22px; font-weight: 600; color: var(--fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.f-ask .fa-t span { font-size: 15px; line-height: 20px; color: var(--fg-on); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.f-ask .btn { min-height: 56px; padding: 0 24px; border-radius: 28px; font-size: 17px; white-space: nowrap; }
+.f-ask .news-x { flex: 0 0 56px; width: 56px; height: 56px; background: rgba(255,255,255,.14); }
+.f-ask .seg { flex: none; padding: 4px; border-radius: 28px; } .f-ask .seg button { border-radius: 24px; }
+@media (max-width: 640px) { .f-ask { flex-wrap: wrap; gap: 12px; width: calc(100vw - 32px); padding: 12px; border-radius: 32px; } .f-ask .fa-t { flex: 1; } .f-ask .fa-t b { white-space: normal; } .f-ask > .btn, .f-ask > .seg { order: 3; flex: 1 0 100%; } .f-ask > .seg button { flex: 1; padding: 0; } }
 /* The top centre, nothing over anything else: the ask to follow first (it waits on an answer, so nothing covers it or
    pushes it off), and under it one slot, 10 px down: who is watching along (the player's own line), or a toast for its
    few seconds (the line steps aside meanwhile: a third row would reach the play button on a 720 px screen).
@@ -2470,16 +2531,7 @@ body:not(.rm) .follow.locked .f-np .np-ctl .np-play { background: rgba(245,245,2
 .set-row.scr.ask .row-btns { margin: 0 0 0 auto; flex-wrap: nowrap; gap: 10px; }
 .set-row.scr .sk-av { width: 40px; height: 40px; border-radius: 11px; }
 @media (max-width: 640px) { .set-row.scr .seg.sm { order: 1; margin-left: 56px; flex: 1 1 calc(100% - 56px); } .set-row.scr .seg.sm button { flex: 1 1 0; padding: 0 8px; } .set-row.scr .scr-acts { margin-left: auto; } .set-row.scr .scr-acts > * { min-width: 0; padding: 0 14px; } .set-row.scr .scr-gap { display: none; } .set-row.scr .hint { white-space: normal; } } /* (narrow: the buttons beside the name, its state on as many lines as it takes, the levels under it) */
-/* Follow which screen? The add-a-service list in one column, each with what it plays (a still, refreshed) and whether it asks first. */
-.sheet-card.compact.pick-sheet { width: min(660px, 100%); }
-.pick-h { margin: 0 0 16px; font-size: 26px; }
-.pick-sheet .btn.block { margin-top: 14px; }
-.svc-choices.one { grid-template-columns: minmax(0, 1fr); gap: 10px; }
-.svc-choice .f-thumb { flex: 0 0 128px; width: 128px; height: 72px; border-radius: 12px; object-fit: cover; background: #000; }
-.svc-choice .f-idle { flex: 0 0 128px; width: 128px; height: 72px; border-radius: 12px; display: grid; place-items: center; background: rgba(255,255,255,.06); color: var(--fg-2); }
-.svc-choice .tag { margin-left: auto; }
-.svc-choice.idle { opacity: .55; }
-@media (max-width: 640px) { .svc-choice { min-height: 76px; padding: 12px; gap: 12px; flex-wrap: wrap; } .svc-choice .f-thumb, .svc-choice .f-idle { flex-basis: 96px; width: 96px; height: 54px; } .svc-choice .tag { margin-left: 108px; } }
+@media (max-width: 640px) { .svc-choice { min-height: 76px; padding: 12px; gap: 12px; flex-wrap: wrap; } }
 
 /* A window narrower than 1000px stacks the card (code above, words below), which needs up to 1120px of height.
    With less than that and room for the two side by side, they stay side by side, a little smaller. */

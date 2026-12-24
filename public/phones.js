@@ -12,7 +12,7 @@ import { curTrack, music, musicFrom, musicPlaying, nextTrack, playMusic, prevTra
 import { holdButton } from './settings.js';
 import { channelStep, current, hasChannels, listOn, openHanded, pickOn, ytPick, openQueued, player, qualities, renderRepeat, setAudio, setFav, setQuality, setSub, shortsMore, shortsNext, showControls } from './playback.js';
 import { closeGame, game, gameInfo, inPip, openGame } from './games.js';
-import { askEnded, askRearSignin, askScreenRole, chosenBy as followChosen, follow,followAsk, followAsked, followConn, offerFront, pointed, serverNow, setLevel, setMyName, syncClock, update as followUpdate } from './follow.js';
+import { askEnded, askRearSignin, askScreenRole, chosenBy as followChosen, follow,followAsk, followAsked, followConn, offerFront, pointed, resumeFollow, serverNow, setLevel, setMyName, syncClock, update as followUpdate } from './follow.js';
 import { chosenBy, closePlayer, musicChosen, setRear, setWatchNotice } from './playback.js';
 import { multiCommand, multiMoved, multiNow } from './multiview.js';
 import { adding } from './mvadd.js';
@@ -67,6 +67,7 @@ function newCarId() {
 let saidVehicle = false;
 export function connectCar() {
   if (carEvents) return;
+  resumeFollow();
   // Once a page load: what this screen is, for the server's own record of each vehicle (POST /api/vehicle).
   if (!saidVehicle) { saidVehicle = true; api('/api/vehicle', { body: { car: carId, screen: `${innerWidth}x${innerHeight} at ${Math.round(devicePixelRatio * 100) / 100}x (screen ${screen.width}x${screen.height})`, build: myBuild(), rear: isRear, lang: navigator.language || '' } }).catch(() => {}); }
   carEvents = new EventSource(`/api/car/events?car=${enc(carId)}&screen=${enc(screenId)}${isRear ? '&rear=1' : ''}${screenRole ? '' : '&ask=1'}${navigator.maxTouchPoints > 0 ? '&touch=1' : ''}`); // (touch: an iPad says it is a Mac; its name comes from this)
@@ -643,7 +644,7 @@ const tipDone = () => pref.get('phoneTipDone', false);
 const shownNow = (id) => { const el = $(id); return !!el && !el.hidden; };
 export const tipBusy = () => document.body.classList.contains('following')
   || ['toast', 'sheet', 'news', 'player', 'np', 'shelf', 'search-drop', 'fs-hop'].some(shownNow)
-  || ($('game') && !inPip()) || !!document.querySelector('body > .f-ask, body > .role-ask, body > .rear-ask, .menu:not([hidden])')
+  || ($('game') && !inPip()) || !!document.querySelector('body > .f-ask, body > .f-sheet, body > .rear-ask, .menu:not([hidden])')
   || document.activeElement === $('search');
 const tipMayShow = () => !tipDone() && !remoteCount && !document.body.classList.contains('following') && $('player').hidden && $('remote-btn').offsetParent !== null;
 function makePhoneTip() {
