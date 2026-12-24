@@ -36,6 +36,7 @@ import { closePlayer, current, minimizePlayer, nudgeVolume, openPlayer, player, 
 import { multiCommand, showMulti } from './multiview.js';
 import { initPull, pullRefresh } from './pullrefresh.js';
 import { innerPage, samePage } from './wayback.js';
+import { startGlass } from './glass.js';
 import { closeGame, game, inPip, openGame, showGameLib, showGames, showPcAdd, showPsAdd, warmGameArt } from './games.js';
 // What the shared core asks of the other parts (it loads first, so it can't import them).
 Object.assign(hooks, { carId: () => carId, signedOut: showLogin, friendWaiting: showFriendWait, homeChanged: () => showHome(true), chooseEnded });
@@ -519,7 +520,7 @@ export async function boot() {
     setTimeout(() => { if (card && card.isConnected) boot(); }, 5000);
     return;
   }
-  if (CHOOSE) return startGuest(route, settingsChangedElsewhere);
+  if (CHOOSE) { startGlass(); return startGuest(route, settingsChangedElsewhere); }
   if (!session.authed) return showLogin();
   start();
 }
@@ -530,6 +531,7 @@ export async function start() {
   if (toPc()) return location.replace('/pc');
   connectCar();
   await loadProfiles();
+  startGlass(); // (liquid glass on the controls, once the page is up: public/glass.js)
   if (profiles.length > 1 && (!session.profile || !session.profile.chosen || session.profile.ask)) return showWho(true);
   searchHint();
   gamesIndex();

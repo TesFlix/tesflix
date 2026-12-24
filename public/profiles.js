@@ -2,6 +2,7 @@
 // requests from friends.
 import { $, esc } from './util.js';
 import { goTo, routeNow } from './util.js';
+import { sweep } from './glass.js';
 import { HELD, backdrop, chrome, gamesIndex, route, searchHint, start } from './app.js';
 import { api, dropHome, reloadSession, session, toast, view } from './core.js';
 import { showLogin, waitLine } from './setup.js';
@@ -114,13 +115,18 @@ export async function showWho(first = false) {
     api('/api/profiles/ask', { body: { ask } }).then(() => { if (session.profile) session.profile.ask = ask; })
       .catch(err => { e.target.checked = !ask; toast(err.message); });
   };
-  view.querySelectorAll('.who-p').forEach(b => { b.onclick = () => b.dataset.pin ? pinPad(b.dataset.id) : pickProfile(b.dataset.id).catch(err => toast(err.message)); });
+  view.querySelectorAll('.who-p').forEach(b => { b.onclick = () => b.dataset.pin ? pinPad(b.dataset.id) : pickProfile(b.dataset.id, undefined, b).catch(err => toast(err.message)); });
 }
 
-async function pickProfile(id, pin) {
-  await api('/api/profiles/switch', { body: { id, pin } });
-  dropHome();
-  await reloadSession();
+// (`from`: the profile pressed. Home comes behind a wave out of it: public/glass.js. With a PIN there is none: the keypad is over it.)
+async function pickProfile(id, pin, from) {
+  const work = (async () => { await api('/api/profiles/switch', { body: { id, pin } }); dropHome(); await reloadSession(); })();
+  const home = () => { openHome(); return new Promise(r => setTimeout(r, 120)); }; // (a moment for Home to be drawn, so the wave uncovers it)
+  if (sweep(from, work, home)) { from.classList.add('going'); return work.catch((err) => { from.classList.remove('going'); throw err; }); }
+  await work;
+  openHome();
+}
+function openHome() {
   renderWhoBtn();
   const first = !requestsTimer && !isFriend();
   searchHint();

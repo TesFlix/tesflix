@@ -33,6 +33,7 @@ Each is a separate program the server starts.
 | Part | Licence | Where |
 |---|---|---|
 | Inter typeface | SIL OFL 1.1 | `public/fonts/` |
+| [liquid-glass](https://github.com/bilalgursen/liquid-glass) by Bilal Abdullah Gürşen, at commit `38ed8b9` | MIT (`public/glass/LICENSE`) | `public/glass/`, turned from React into plain modules; the end of `public/glass.css` |
 | Google's advertisement player (IMA) | Google's terms; loaded from Google, never shipped | `public/gfn-ads.js` |
 | Touch controller drawing (PlayStation) | from "Playstation 5 Dualsense" by AHarmlessPotato, CC BY 4.0 | `tools/touchpad/` |
 | Touch controller drawing (Xbox) | from "Xbox Inalambric Controller (Black)" by Chistodrako._., CC BY 4.0 | `tools/touchpad/` |
