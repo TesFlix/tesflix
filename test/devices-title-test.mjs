@@ -427,7 +427,7 @@ async function followSheets(tab, look) {
   await tab.call((l) => { localStorage.setItem('tesflix.followLook', JSON.stringify(l)); localStorage.removeItem('tesflix.screenRole'); document.cookie = 'tc_screen=; max-age=0; path=/'; }, look);
   const at = async (what, scope) => {
     await wait(350); await snap(tab, `${what} ${z}`.replace(/ /g, '-'));
-    await report(tab, scope, `${what} ${z}:`, (x) => full && x.startsWith('button.fs-pick') && x.includes(' and button.btn')); // (the bar lies over the pictures)
+    await report(tab, scope, `${what} ${z}:`, (x) => full && x.startsWith('button.fs-pick') && / and button\.(btn|news-x)/.test(x)); // (the bar and the ✕ lie over the pictures)
     const m = await tab.call((s) => { const root = document.querySelector(s), b = [...root.querySelectorAll('button')]; return { small: b.filter(x => x.getBoundingClientRect().height < 47.5).length, white: b.filter(x => x.matches('.btn:not(.quiet)')).length, text: root.innerText.replace(/\s+/g, ' ') }; }, scope);
     ok(!m.small && m.white <= 1, `${what} ${z}: buttons 48px or more, one main one (${JSON.stringify(m)})`);
     return m.text;
@@ -441,14 +441,18 @@ async function followSheets(tab, look) {
   ok(/Nothing playing.*Your other screen is on/.test(await at('follow idle', '.f-sheet')), `follow ${z}: one that plays nothing says so`);
   await ask([MAIN]);
   const one = await at('follow one', '.f-sheet');
-  ok(/Watch Low Tide Hotel here too\?.*Vehicle.*Use on its own.*Follow|Watch Low Tide Hotel here too\?.*Follow.*Use on its own/.test(one), `follow ${z}: it asks about what plays (${one})`);
+  ok(/Now playing on Vehicle Low Tide Hotel.*(Not now.*Join|Join.*Not now)/.test(one), `follow ${z}: it asks about what plays (${one})`);
   if (!full) ok(await tab.call(() => { const b = document.querySelector('.fs-bar'), i = b.querySelector('i'); return Math.abs(i.getBoundingClientRect().width / b.getBoundingClientRect().width - .42) < .02; }), `follow ${z}: how far in it is`);
-  else ok(await tab.call(() => { const b = document.querySelector('.f-sheet .fs-live').getBoundingClientRect(); return b.width >= innerWidth && b.height >= innerHeight && document.querySelector('.fs-acts .on').dataset.a === 'go'; }), `follow ${z}: the picture is the page, and Follow is lit`);
+  else ok(await tab.call(() => { const b = document.querySelector('.f-sheet .fs-live').getBoundingClientRect(); return b.width >= innerWidth && b.height >= innerHeight && document.querySelector('.fs-acts .on').dataset.a === 'go'; }), `follow ${z}: the picture is the page, and Join is lit`);
+  await tab.press('.f-sheet [data-a="x"]', { stay: true }); await wait(gone);
+  ok(!(await shown(tab, '.f-sheet')) && await tab.call(() => !localStorage.getItem('tesflix.screenRole')), `follow ${z}: closed with nothing chosen, nothing changed`);
+  await ask([MAIN]); await wait(350);
   await tab.press('.f-sheet [data-a="own"]', { stay: true }); await wait(gone);
   ok(!(await shown(tab, '.f-sheet')) && await tab.call(() => /front/.test(localStorage.getItem('tesflix.screenRole'))), `follow ${z}: on its own, kept`);
   await tab.call(() => { localStorage.removeItem('tesflix.screenRole'); document.cookie = 'tc_screen=; max-age=0; path=/'; });
   await ask([MAIN, { ...MAIN, id: 'lead2', name: 'Living room', title: 'Brightwater', thumb: A('wide', 2) }]);
-  ok(/Follow which screen\?.*Vehicle.*Living room.*Use on its own/.test(await at('follow two', '.f-sheet')), `follow ${z}: two on, which one`);
+  ok(/Join which screen\?.*Vehicle.*Living room.*Not now/.test(await at('follow two', '.f-sheet')), `follow ${z}: two on, which one`);
+  ok(await tab.call(() => { const x = document.querySelector('.f-sheet .fs-x'), r = x.getBoundingClientRect(); return [[.5, .5], [.2, .5], [.8, .5], [.5, .2], [.5, .8]].every(([a, c]) => x.contains(document.elementFromPoint(r.left + r.width * a, r.top + r.height * c))); }), `follow ${z}: a tap on the ✕ is the ✕’s, not the picture’s under it`);
   await on([MAIN]);
   await tab.call(async () => { await (await import('/follow.js')).askFollow('lead1', 'Vehicle'); });
   ok(/Waiting for Vehicle/.test(await at('follow wait', '.f-sheet')), `follow ${z}: waiting`);
@@ -456,7 +460,7 @@ async function followSheets(tab, look) {
   ok(/Vehicle didn’t allow it/.test(await at('follow refused', '.f-sheet')) && await tab.call(() => document.querySelector('[data-a="again"]').disabled), `follow ${z}: refused, and not asked again yet`);
   await tab.press('.f-sheet [data-a="close"]', { stay: true }); await wait(gone);
   await tab.call(async () => { (await import('/follow.js')).followAsk({ id: 'f1', name: 'Rear screen', near: true }); });
-  ok(/Rear screen wants to follow/.test(await at('follow note', '.f-ask')), `follow ${z}: the main screen's notice`);
+  ok(/Rear screen wants to join/.test(await at('follow note', '.f-ask')), `follow ${z}: the main screen's notice`);
   await tab.call(async () => { (await import('/follow.js')).followAsked({ id: 'f1' }); });
 }
 

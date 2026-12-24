@@ -160,13 +160,13 @@ function carState() {
   if (!current || !player) return { view: 'browse', hash: routeNow() };
   // A multi-view: the tile heard, as if it alone played (its title, live or not, playing or paused, its own time).
   const mv = current.sk === 'multi' ? multiNow() : null;
-  if (mv) return { ...playerState(), title: mv.title, sub: '', thumb: mv.thumb, live: mv.live, relay: false, onAir: false, fav: null, chan: false, state: mv.state, time: mv.time, duration: mv.duration, levels: [] };
+  if (mv) return { ...playerState(), title: mv.title, sub: '', thumb: mv.thumb, art: null, live: mv.live, relay: false, onAir: false, fav: null, chan: false, state: mv.state, time: mv.time, duration: mv.duration, levels: [] };
   return playerState();
 }
 function playerState() {
   return {
     view: 'player', hash: routeNow(), sk: current.sk, id: current.id,
-    title: current.title || $('p-title').textContent, sub: current.subtitle || $('p-sub').textContent, thumb: current.thumb || null,
+    title: current.title || $('p-title').textContent, sub: current.subtitle || $('p-sub').textContent, thumb: current.thumb || null, art: current.art || null,
     live: !!(current.live || player.live), relay: !!current.relay, onAir: !!current.onAir, fav: current.canFav ? !!current.fav : null, state: player.state, // (fav null: nothing to keep a favorite in, no star)
     chan: hasChannels(), // (a live channel opened from a list: the phone's previous and next go along it)
     more: !!(shortsMore() || listNext() || ytPick()) && !adding(), // (a YouTube playlist with a video after this one, or YouTube's own pick: the phone's next goes to it)

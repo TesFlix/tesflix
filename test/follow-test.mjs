@@ -57,6 +57,12 @@ ok(!remote.mayFollow(TESLA, IPAD) && remote.frontOf(IPAD) === null, '…it gets 
 { const m = remote.mainsFor(IPAD); ok(m.length === 1 && m[0].asks && m[0].title === 'Tears of Steel' && m[0].thumb && m[0].pct === null, '…its picker shows the title and poster, saying it asks first (and no place, with no length known)'); }
 remote.setState(TESLA, { view: 'player', sk: 'plex', id: '1', title: 'Tears of Steel', thumb: '/api/src/plex/img?p=1', time: 100, duration: 400, state: 'playing', sync: { t: 100, playing: true, rate: 1, at: now } });
 ok(remote.mainsFor(IPAD)[0].pct === 25, '…and how far in it is, for the bar on its picture');
+{ const m = () => remote.mainsFor(IPAD)[0], base = { view: 'player', sk: 'plex', id: '1', title: 'Tears of Steel', time: 100, duration: 400, state: 'playing', sync: { t: 100, playing: true, rate: 1, at: now } };
+  remote.setState(TESLA, { ...base, art: '/api/src/plex/img?p=2' }); const a = m();
+  remote.setState(TESLA, { ...base, art: 'https://elsewhere.test/x.jpg', state: 'paused' }); const b = m();
+  remote.setState(TESLA, { ...base, live: true }); const c = m();
+  ok(a.art === '/api/src/plex/img?p=2' && a.left === 300 && !a.paused && !a.live && b.art === '' && b.paused && c.live && c.left === null, '…its wide picture (only one of this server’s), the time left, and paused or live');
+  remote.setState(TESLA, base); }
 ok(remote.mayPeek(TESLA, IPAD) && !remote.mayPeek(TESLA, THEIRS), 'a still is for screens of the same account: never another account’s');
 const theirs = open(remote, THEIRS, { ip: '10.1.1.1', screen: 'x', rear: true });
 remote.setState(THEIRS, { view: 'browse' });

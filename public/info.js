@@ -39,7 +39,7 @@ const nameOf = (r) => `${String(r.id).replace(/[^\w.-]/g, '_').slice(0, 80)}:0`;
 function notices() {
   const out = [], rows = session.authed ? followersNow() : [];
   if (rows.length) {
-    const title = rows.length === 1 ? `${rows[0].name || 'A screen'} is following` : `${rows.length} screens are following`;
+    const title = rows.length === 1 ? `${rows[0].name || 'A screen'} joined` : `${rows.length} screens joined`;
     const names = rows.map(nameOf), seen = new Set((session.tipsSeen || {}).following || []);
     out.push({ id: 'follow', names, fresh: names.some(n => !seen.has(n)), n: 1, title, text: title, when: 'Now', tile: SCREEN, opens: true, open: () => goTo('#/settings/devices') });
   }

@@ -29,7 +29,7 @@ const pixels = (v) => v && v.screen ? (/^[0-9]+[x×][0-9]+/.exec(v.screen) || ['
 // A screen's size as its page said it ("898x739 at 1.65x (screen 1512x982)"): the scale rounded (a browser can say
 // 1.649999976158142, which once filled the 40 characters kept and cut the rest off) and the parts set apart.
 const sizeText = (s) => { const m = /^(\d+)[x×](\d+) at ([\d.]+)x(?: \(screen (\d+)x(\d+)\)?)?/.exec(String(s || '')); return !m ? String(s || '') : `${m[1]} × ${m[2]}${Number(m[3]) !== 1 ? ` at ${Math.round(Number(m[3]) * 100) / 100}×` : ''}${m[4] && m[5] ? `, screen ${m[4]} × ${m[5]}` : ''}`; };
-const vehicleText = (v) => v ? [v.kind, `${v.role === 'rear' ? 'following screen' : 'main screen'}${v.sid ? ` ${v.sid}` : ''}`].join(', ') : '';
+const vehicleText = (v) => v ? [v.kind, `${v.role === 'rear' ? 'joined screen' : 'main screen'}${v.sid ? ` ${v.sid}` : ''}`].join(', ') : '';
 const widths = (root) => root.querySelectorAll('[data-w]').forEach(e => { e.style.width = `${e.dataset.w}%`; });
 // A build's hash opens its commit, the version the code's own page (the server says where: REPO_URL). A build with no hash ("dev") is plain text.
 let repo = '';
@@ -135,7 +135,7 @@ const posText = (r) => r.live ? 'Live' : !r.dur ? (r.state === 'paused' ? 'Pause
 const posCell = (r) => `<div class="lv-pos ${r.state === 'paused' ? 'paused' : ''} ${r.live || !r.dur ? 'flat' : ''}"><div class="lv-meter"><i data-w="${r.dur ? (Math.min(r.t, r.dur) / r.dur * 100).toFixed(2) : 0}"></i></div><span>${esc(posText(r))}</span></div>`;
 // One screen's row, and the rows under it: the screens following it, the devices watching along from it, its phone remotes.
 function screenRows(x, rows, depth = 0, last = true) {
-  const role = x.following ? 'following' : x.role === 'following' ? 'on its own' : 'main screen', at = x.following && x.level ? `at ${LEVEL[x.level] || x.level}` : '';
+  const role = x.following ? 'joined' : x.role === 'following' ? 'on its own' : 'main screen', at = x.following && x.level ? `at ${LEVEL[x.level] || x.level}` : '';
   const shows = x.view === 'player' || x.view === 'music' || x.view === 'game';
   const what = x.following ? '<span class="faint">the same</span>' : shows ? two(`<b>${esc(x.title || (x.view === 'game' ? 'A game' : 'Something'))}</b>`, `<span class="muted"><span class="tag">${esc(x.svc)}</span>${esc(x.sub || '')}</span>`) : '<span class="faint">Browsing</span>';
   const lately = x.lately ? `<div class="lv-2"><span><span class="dot warn"></span>${x.lately.stalls ? `Stalled ${times(x.lately.stalls)}` : plural(x.lately.problems, 'problem')}</span><span class="faint">${esc(span(Math.max(1, (Date.now() - x.lately.last) / 1000)).replace('under two minutes', 'just now'))}${x.lately.stalls && x.lately.problems ? `, ${plural(x.lately.problems, 'problem')}` : ''}${x.lately.ticket ? `, <button class="link" data-open="${x.lately.ticket}">#${x.lately.ticket}</button>` : ''}</span></div>` : 'none';
@@ -180,7 +180,7 @@ function drawLive() {
     ['Memory in use', mem ? `<b>${(mem.usedMb / 1024).toFixed(1)} GB</b> <span class="muted">of ${(mem.limitMb / 1024).toFixed(0)} GB${mem.of === 'machine' ? ' on this machine' : ''}${sv.browsersMb ? `, hidden browsers ${(sv.browsersMb / 1024).toFixed(1)} GB` : ''}</span>` : '<span class="faint">not known yet</span>'],
     ['Sending now', `<span class="lv-sp"><b>${rateText(sv.sending)}</b>${spark(sv.series, 96, Math.max(10, ...sv.series) * 1.15)}</span>`],
   ];
-  const rows = liveRowsOf(d), idleHtml = d.idle.length ? `<h2>Here, not playing</h2><table class="lv-idle"><tbody>${d.idle.map(p => `<tr data-k="i${esc(p.who)}"><td><b>${esc(p.name)}</b></td><td>${esc(p.screens.map(s => `${s.name}, ${s.role === 'following' ? 'following screen' : 'main screen'} ${s.key}`).join('; '))}</td><td>${p.browsers.length ? esc(p.browsers.map(b => `${b.svc}’s hidden browser ${b.slot} of ${b.of}, open`).join('; ')) : ''}</td><td class="r">${esc(p.browsers.map(b => b.srv && b.srv.mb ? `${b.srv.mb} MB` : '').filter(Boolean).join(', '))}</td></tr>`).join('')}</tbody></table>` : '';
+  const rows = liveRowsOf(d), idleHtml = d.idle.length ? `<h2>Here, not playing</h2><table class="lv-idle"><tbody>${d.idle.map(p => `<tr data-k="i${esc(p.who)}"><td><b>${esc(p.name)}</b></td><td>${esc(p.screens.map(s => `${s.name}, ${s.role === 'following' ? 'joined screen' : 'main screen'} ${s.key}`).join('; '))}</td><td>${p.browsers.length ? esc(p.browsers.map(b => `${b.svc}’s hidden browser ${b.slot} of ${b.of}, open`).join('; ')) : ''}</td><td class="r">${esc(p.browsers.map(b => b.srv && b.srv.mb ? `${b.srv.mb} MB` : '').filter(Boolean).join(', '))}</td></tr>`).join('')}</tbody></table>` : '';
   const sig = [n, rows.map(r => `${r.k}|${r.cls}`).join(','), d.idle.map(p => p.who).join(',')].join('#');
   liveRows = new Map(rows.filter(r => r.model).map(r => [r.k, r.model]));
   if (sig === liveSig && $('lv-rows')) {

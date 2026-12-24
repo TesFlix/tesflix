@@ -297,7 +297,7 @@ export async function showSettings(section = 'sources', arg) {
     // The other devices: everyone following this screen, however it joined (signed in as a following screen, or a tablet
     // or phone watching along with a code), in one list with each one's level; then phone remotes.
     body = `<h1>Devices</h1>
-      <p class="group-h">Following this screen</p>
+      <p class="group-h">Joined to this screen</p>
       <div class="group" id="scr-list">${SCREEN_ROW_SK.repeat(2)}</div>
       <p class="group-h">Phone remotes</p>
       <div class="group" id="rm-list">
@@ -312,10 +312,10 @@ export async function showSettings(section = 'sources', arg) {
     body = `<h1>Display</h1>
       <p class="group-h">This screen</p>
       <div class="group" id="this-screen"><button class="set-row" type="button" id="scr-name"><span class="set-label grow">Name</span><span class="hint" id="scr-name-v">${esc(myScreen.name || '')}</span>${CHEVRON}</button>
-        <div class="set-row col"><div class="seg" role="radiogroup" aria-label="This screen" data-screen>${[['front', 'Main'], ['rear', 'Following']].map(([v, label]) => `<button type="button" role="radio" aria-checked="${v === role}" class="${v === role ? 'on' : ''}" data-v="${v}">${label}</button>`).join('')}</div>
-        <span class="hint">${role === 'rear' ? 'Shows what a main screen plays, or plays its own with headphones.' : 'Other screens can follow this one.'}</span></div>
-        ${role === 'rear' ? `<button class="set-row" type="button" id="scr-follows"><span class="grow"><span class="set-label">Follows</span><span class="hint" id="scr-follows-net"></span></span><span class="hint" id="scr-follows-v"></span>${CHEVRON}</button>` : ''}
-        <div class="set-row tap"><span class="grow"><span class="set-label">Follow screen</span><span class="hint">When another screen is on</span></span><button class="btn-s" type="button" id="follow-show">Show it</button></div>
+        <div class="set-row col"><div class="seg" role="radiogroup" aria-label="This screen" data-screen>${[['front', 'Main'], ['rear', 'Joined']].map(([v, label]) => `<button type="button" role="radio" aria-checked="${v === role}" class="${v === role ? 'on' : ''}" data-v="${v}">${label}</button>`).join('')}</div>
+        <span class="hint">${role === 'rear' ? 'Shows what a main screen plays, or plays its own with headphones.' : 'Other screens can join this one.'}</span></div>
+        ${role === 'rear' ? `<button class="set-row" type="button" id="scr-follows"><span class="grow"><span class="set-label">Joined to</span><span class="hint" id="scr-follows-net"></span></span><span class="hint" id="scr-follows-v"></span>${CHEVRON}</button>` : ''}
+        <div class="set-row tap"><span class="grow"><span class="set-label">Join screen</span><span class="hint">When another screen is on</span></span><button class="btn-s" type="button" id="follow-show">Show it</button></div>
         <div class="set-row col">${seg('followLook', p.followLook, [['card', 'Card'], ['full', 'Full screen']])}</div></div>
       <p class="group-h">Controller</p>
       <div class="group"><div class="set-row col">${seg('pad', p.pad, [['all', 'Everywhere'], ['pages', 'Not in videos'], ['off', 'Only games']])}
@@ -635,7 +635,7 @@ async function renderScreens() {
   const row = (x) => {
     const sc = x.screen, d = x.device, seen = Math.max((sc && sc.seen) || 0, (d && d.seen) || 0);
     const live = (sc && sc.following) || (d && d.online);
-    const state = sc && sc.following ? 'Following' : d && d.online ? (d.car === carId ? 'Following' : `With ${esc(d.carName || 'another screen')}`) : sc && sc.on ? 'On its own' : `Off${seen ? ` · last on ${esc(dayOf(seen))}` : ''}`;
+    const state = sc && sc.following ? 'Joined' : d && d.online ? (d.car === carId ? 'Joined' : `With ${esc(d.carName || 'another screen')}`) : sc && sc.on ? 'On its own' : `Off${seen ? ` · last on ${esc(dayOf(seen))}` : ''}`;
     const how = [sc ? 'signed in' : '', d ? 'watch along' : ''].filter(Boolean).join(' · ');
     const net = (sc && sc.on ? (sc.near ? ' · this network' : ' · another network') : '') + (sc && !sc.allowed ? ' · asks first' : '');
     // (A device's level is the screen it joined from's to set (server.js myDevice): one of another screen's shows its level
@@ -649,8 +649,8 @@ async function renderScreens() {
     const ids = `data-pf="${esc(sc ? sc.id : '')}" data-pw="${esc(d ? d.id : '')}"`;
     return `<div class="set-row scr"><button type="button" class="scr-who" ${ids} aria-label="Show which one is ${esc(x.name)}">${ringedInitial(x.name, rowLevel(x), !live)}</button><span class="grow"><button type="button" class="set-label scr-name" ${ids} aria-label="Rename ${esc(x.name)}">${esc(x.name)}${PEN_ICON}</button><span class="hint"><span class="dot ${live ? 'ok' : 'na'}"></span>${state} · ${how}${net}</span></span>${seg}<div class="scr-acts">${stop}${rm}</div></div>${say}`;
   };
-  box.innerHTML = `<div class="set-row scr"><span class="app-g">${SCR_ICON}</span><span class="grow"><span class="set-label">${esc(myScreen.name || 'This screen')}</span><span class="hint">${isMain ? 'Main screen' : 'Following screen'}</span></span><span class="tag ok">This screen</span></div>
-    ${asks.map(a => `<div class="set-row scr ask"><span class="app-g">${SCR_ICON}</span><span class="grow"><span class="set-label">${esc(a.name)} wants to follow</span><span class="hint">${a.near ? 'This network' : 'Another network'}</span></span><div class="row-btns"><button class="btn-s" type="button" data-no="${esc(a.id)}">Not now</button><button class="btn-s hold allow" type="button" data-yes="${esc(a.id)}"><span class="fill"></span><span class="lbl">Hold to allow</span></button></div></div>`).join('')}
+  box.innerHTML = `<div class="set-row scr"><span class="app-g">${SCR_ICON}</span><span class="grow"><span class="set-label">${esc(myScreen.name || 'This screen')}</span><span class="hint">${isMain ? 'Main screen' : 'Joined screen'}</span></span><span class="tag ok">This screen</span></div>
+    ${asks.map(a => `<div class="set-row scr ask"><span class="app-g">${SCR_ICON}</span><span class="grow"><span class="set-label">${esc(a.name)} wants to join</span><span class="hint">${a.near ? 'This network' : 'Another network'}</span></span><div class="row-btns"><button class="btn-s" type="button" data-no="${esc(a.id)}">Not now</button><button class="btn-s hold allow" type="button" data-yes="${esc(a.id)}"><span class="fill"></span><span class="lbl">Hold to allow</span></button></div></div>`).join('')}
     ${rows.map(row).join('')}
     ${session.watchAlong ? '<div class="set-row tap"><span class="grow"><span class="set-label">Tablets and phones</span><span class="hint">Watch along, with a code</span></span><button class="btn-s" type="button" data-join="1">Join</button></div>' : ''}`;
   box.querySelectorAll('[data-yes]').forEach(b => holdButton(b, async () => { await answerFollow(b.dataset.yes, true); renderScreens(); }));
@@ -671,7 +671,7 @@ async function renderScreens() {
         b.disabled = true;
         if (b.dataset.rm) await api('/api/car/followers/remove', { body: { car: carId, id: b.dataset.rm } });
         if (b.dataset.wrm) await api('/api/car/watchers/remove', { body: { car: carId, id: b.dataset.wrm } });
-        toast(b.dataset.rm ? 'Removed. It must ask to follow again.' : 'Removed. It needs a new code to watch again.'); renderScreens();
+        toast(b.dataset.rm ? 'Removed. It must ask to join again.' : 'Removed. It needs a new code to watch again.'); renderScreens();
       }
     } catch (err) { toast(err.message); renderScreens(); }
   };

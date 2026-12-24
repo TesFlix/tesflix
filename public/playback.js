@@ -599,6 +599,7 @@ export async function openPlayer(sk, id, here = false, opened = false) {
     moreFor({ sk, id, live: !!meta.live, short: sk === 'youtube' && isShort(String(id)) }); // (More like this: public/morelike.js)
     if (meta.type === 'episode') { current.showId = meta.showId || null; current.season = meta.parentIndex; loadEps(); }
     current.thumb = meta.thumb || meta.art || null;
+    current.art = meta.live ? null : meta.bg || meta.art || null; // (its wide picture, as Home's billboard shows it: a screen asked to follow shows it. A channel's is only its logo)
     current.title = $('p-title').textContent; current.subtitle = current.subtitle || $('p-sub').textContent;
     if (small && current.mini) renderVmini(); // (its name, known now)
     renderProg();
@@ -1436,7 +1437,7 @@ function openMenu(kind) {
     // how it joined, Stop (a following screen: on its own until this title ends) or Remove (a watch-along device: it needs a
     // new code), and its level (Watch, Control or Choose, however it joined), with a line under it as it is set saying what
     // that level allows (util.js rowSay). A device that is both is one row (util.js followerRows).
-    m.innerHTML = `<div class="mh">Following</div>${followerRows(following, watchers).map(r => {
+    m.innerHTML = `<div class="mh">Joined</div>${followerRows(following, watchers).map(r => {
       const off = rowOff(r);
       const how = r.screen && r.device ? 'Signed in · watch along' : r.screen ? `Signed in · ${r.screen.near ? 'this network' : 'another network'}` : 'Watch along · code';
       const act = r.screen && !r.screen.off ? `<button class="btn-s" type="button" data-rstop="${esc(r.screen.id)}">Stop</button>` : r.device ? `<button class="btn-s" type="button" data-wremove="${esc(r.device.id)}">Remove</button>` : '';
@@ -2151,7 +2152,7 @@ function drawRear() {
   b.hidden = !rows.length;
   const html = `<span class="flw">${rows.slice(0, 4).map(r => ringedInitial(r.name, rowLevel(r), rowOff(r))).join('')}</span>${rows.length > 1 ? `<span class="rear-l">${rows.length}</span>` : ''}`;
   if (b.innerHTML !== html) b.innerHTML = html;
-  b.setAttribute('aria-label', `Following: ${rows.map(r => r.name).join(', ')}`);
+  b.setAttribute('aria-label', `Joined: ${rows.map(r => r.name).join(', ')}`);
   if (!$('p-menu').hidden && $('p-menu').dataset.kind === 'rear') { if (rows.length) openMenu('rear'); else closeMenu(); }
 }
 // A follower chose what plays (at "choose": a following screen, or a device by code from its Browse): as it starts, the main
