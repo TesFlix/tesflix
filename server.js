@@ -88,7 +88,7 @@ for (const level of ['error', 'warn']) {
   };
 }
 
-const VERSION = '1.4.0';
+const VERSION = '1.4.1';
 for (const w of config.warnings) console.error(`Settings: ${w}`);
 if (notify.misconfigured()) console.error('Settings: NOTIFY_URL isn’t a web address; no notifications will be sent');
 if (notify.unknownEvents().length) console.error(`Settings: NOTIFY_EVENTS has ${notify.unknownEvents().join(', ')}, which isn’t one of ${Object.keys(notify.KINDS).join(', ')}`);
@@ -914,7 +914,7 @@ app.get('/api/session', wrap(async (req, res) => {
   res.json(out);
 }));
 // A service's account name for the person asking, read now when it wasn't at the sign-in (public/settings.js asks).
-// Netflix and Apple TV read theirs off their page, only from a tab of the person's hidden Chrome that is already up: opening
+// Netflix, Apple TV and X read theirs off their page, only from a tab of the person's hidden Chrome that is already up: opening
 // Settings never starts a Chrome (lib/netflix.js, lib/appletv.js whoIs; their sign-in reads it). Xbox and YouTube TV ask
 // their service again. {as}, '' when it can't be had just now. (GeForce NOW, PlayStation and Prime Video have theirs from
 // the sign-in's own answer.)
@@ -923,9 +923,10 @@ const NAMES = {
   appletv: () => (appletv.on() && appletv.kept() ? appletv.whoIs() : ''),
   xbox: () => xbox.whoIs(),
   ytv: () => (ytv.enabled() ? ytv.whoIs() : ''),
+  xcom: () => { const x = WEB.get('xcom'); return x.enabled() && x.kept() ? x.whoIs() : ''; },
 };
 // Which of them would be read now rather than answer '' at once (session's nameNow).
-const nameNow = () => ['xbox', 'ytv', ...(netflix.enabled() && netflix.nameNow() ? ['netflix'] : []), ...(appletv.on() && appletv.nameNow() ? ['appletv'] : [])];
+const nameNow = () => ['xbox', 'ytv', ...(netflix.enabled() && netflix.nameNow() ? ['netflix'] : []), ...(appletv.on() && appletv.nameNow() ? ['appletv'] : []), ...(WEB.get('xcom').enabled() && WEB.get('xcom').nameNow() ? ['xcom'] : [])];
 app.post('/api/accounts/name', wrap(async (req, res) => {
   const fn = NAMES[str((req.body || {}).id, 20)];
   if (!fn) return res.status(404).json({ error: 'No such service' });
