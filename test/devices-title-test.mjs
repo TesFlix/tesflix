@@ -460,6 +460,38 @@ async function followSheets(tab, look) {
   await tab.call(async () => { (await import('/follow.js')).followAsked({ id: 'f1' }); });
 }
 
+// A controller (a stand-in for the browser's): a video leaves it alone until someone says otherwise, by a finger.
+async function controller(tab) {
+  const z = tab.size.id, where = `controller ${z}:`;
+  await tab.go('index.html#/');
+  await tab.call(() => localStorage.removeItem('tesflix.pad'));
+  await openEpisode(tab);
+  await tab.call(() => {
+    const pad = window.__pad = { index: 0, id: 'Test pad', connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) };
+    navigator.getGamepads = () => [pad]; dispatchEvent(new Event('gamepadconnected'));
+    window.__skips = 0; document.getElementById('p-fwd').addEventListener('click', () => { window.__skips++; });
+  });
+  const push = async (i) => { await tab.call((n) => { window.__pad.buttons[n].pressed = true; }, i); await wait(120); await tab.call((n) => { window.__pad.buttons[n].pressed = false; }, i); await wait(120); };
+  const say = () => tab.call(() => { const t = document.getElementById('toast'); return t.hidden ? '' : [t.firstChild.textContent, ...[...t.querySelectorAll('button')].map(b => b.textContent)].join('|'); });
+  await wait(150);
+  await push(15);
+  ok(await tab.call(() => window.__skips) === 0 && await say() === 'Use the controller for this video?|Ignore|Use it', `${where} the first press moves nothing, and asks (${await say()})`);
+  await snap(tab, `controller-${z}`);
+  ok(await tab.call(() => { const r = document.getElementById('toast').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && [...document.querySelectorAll('#toast button')].every(b => b.offsetHeight >= 48 && b.scrollWidth <= b.clientWidth); }), `${where} the notice fits, its buttons 48px or more`);
+  await push(0); await push(1);
+  ok(await tab.call(() => !document.getElementById('player').hidden) && /Use it/.test(await say()), `${where} A and B answer nothing and close nothing`);
+  await tab.press('#toast .toast-act:not(.quiet)', { stay: true }); await wait(150);
+  await push(15);
+  ok(await tab.call(() => window.__skips) === 1 && await tab.call(() => localStorage.getItem('tesflix.pad')) === '"all"', `${where} Use it: it moves the video, and is kept`);
+  await tab.call(() => localStorage.setItem('tesflix.pad', '"off"')); await tab.go('index.html#/settings/display'); await wait(500);
+  await tab.call(() => { const pad = { index: 0, id: 'Test pad', connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) }; window.__pad = pad; navigator.getGamepads = () => [pad]; dispatchEvent(new Event('gamepadconnected')); });
+  await wait(150); await push(13);
+  ok(!(await tab.call(() => document.body.classList.contains('nav-on'))) && !(await say()), `${where} Only games: a page doesn't move, and nothing is asked`);
+  await tab.press('[data-pref="pad"] button:nth-child(2)', { stay: true }); await wait(100); await push(13);
+  ok(await tab.call(() => document.body.classList.contains('nav-on')), `${where} Not in videos: a page moves`);
+  await tab.call(() => { localStorage.removeItem('tesflix.pad'); });
+}
+
 let crashed = null;
 try {
   if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
@@ -473,6 +505,7 @@ try {
       if (t.size.id !== 'land') { await filmPage(t); await showPage(t); await netflixSheet(t); }
       await player(t);
       await following(t);
+      if (t.size.id !== 'land') await controller(t);
       await followSheets(t, 'card');
       await followSheets(t, 'full');
     } catch (err) { ok(false, `${t.size.id}: ${String(err && err.message || err).split('\n')[0]}`); }

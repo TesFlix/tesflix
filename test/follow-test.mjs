@@ -348,6 +348,16 @@ let mainOff = null;
   ok(remote.rightsLapsed(TESLA, now - 40 * 60e3, now - 31 * 60e3) === 'idle' && remote.rightsLapsed(TESLA, now - 40 * 60e3, now - 60e3) === '', '…kept only while used: idle half an hour, they end (“idle”); used a minute ago, they hold');
   remote.setPhoneKeep(OWNER, 'day');
 }
+// A game on one screen of the vehicle: a controller paired to it reaches the other's page too, which is told to leave it alone.
+{
+  const has = (s) => (s.saw('gaming').pop() || {}).on;
+  const was = remote.stateOf(TESLA);
+  remote.setState(TESLA, { view: 'browse' }); remote.setState(REAR, { view: 'game', kind: 'xbox', title: 'A game' });
+  ok(has(tesla) === true && has(rear) === false && !has(ipad), 'a game on the rear screen: the main screen of the same vehicle leaves the controller to it; the screen that plays it, and one that is no vehicle, are told nothing');
+  remote.setState(REAR, { view: 'browse' });
+  ok(has(tesla) === false, '…and has it back as the game ends');
+  remote.setState(TESLA, was);
+}
 const before = now;
 tesla.q.emit('close');
 { const f = rear.saw('follow').pop(); ok(f.lead === null && f.why === 'off', 'the main screen goes off: the rear is told'); }

@@ -705,6 +705,7 @@ button.add-row { width: 100%; background: none; border: 0; font: inherit; font-w
 .sheet { position: fixed; inset: 0; z-index: 40; background: rgba(0,0,0,.55); display: grid; place-items: center; padding: 24px; }
 .sheet-card { width: min(1000px, 100%); border-radius: 36px; padding: 36px; background: var(--glass-strong); box-shadow: 0 30px 90px rgba(0,0,0,.6); }
 .toast-act { flex: 0 0 auto; min-height: 48px; padding: 0 24px; border: 0; border-radius: 24px; background: var(--fg); color: var(--bg); font: inherit; font-weight: 700; cursor: pointer; }
+.toast-act.quiet { background: rgba(255,255,255,.14); color: var(--fg); } .toast-act + .toast-act { margin-left: -8px; }
 /* Watched / unwatched (app.js openItemSheet): a compact sheet in the game menu's style */
 .sheet-card.compact { width: min(520px, 100%); padding: 24px; background: var(--glass); } /* the same glass as the game menu and dock */
 .sheet:has(.sheet-card.compact) { background: rgba(0,0,0,.3); }

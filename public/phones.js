@@ -65,6 +65,9 @@ function newCarId() {
 }
 
 let saidVehicle = false;
+// Another screen of this vehicle plays a game: the controller is its own, not this page's (app.js initNav).
+let gaming = false;
+export const gameNear = () => gaming;
 export function connectCar() {
   if (carEvents) return;
   resumeFollow();
@@ -96,6 +99,7 @@ export function connectCar() {
   carEvents.addEventListener('front', (e) => offerFront(JSON.parse(e.data)));
   carEvents.addEventListener('rearsignin', (e) => askRearSignin(JSON.parse(e.data)));
   carEvents.addEventListener('role', () => askScreenRole());
+  carEvents.addEventListener('gaming', (e) => { gaming = !!JSON.parse(e.data).on; });
   carEvents.addEventListener('followers', (e) => { const d = JSON.parse(e.data); followerCount = d.count || 0; setRear(d); devicesChanged(); if (d.count) syncClock(true).then(() => publishState(true)); });
   carEvents.addEventListener('cmd', (e) => { try { handleCmd(JSON.parse(e.data)); } catch (err) { console.warn('remote command failed', err); } });
   carEvents.addEventListener('queue', (e) => { carQueue = JSON.parse(e.data) || []; renderNext(); });

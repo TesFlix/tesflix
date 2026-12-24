@@ -62,6 +62,7 @@ export const prefs = () => ({
   quality: pref.get('quality', 'auto'), capSize: pref.get('capSize', 'm'),
   // Subtitles (playback.js autoSub): off, other languages, or always; and in which language. (Before them, one switch:
   // on is Always.)
+  pad: pref.get('pad', 'pages'), // (the controller: app.js initNav)
   followLook: pref.get('followLook', 'card'),
   subMode: pref.get('subMode', pref.get('captions', false) ? 'always' : 'other'), subLang: pref.get('subLang', ((navigator.language || 'en').split('-')[0] || 'en').toLowerCase()),
   resume: pref.get('resume', true), autoNext: pref.get('autoNext', true), skipIntro: pref.get('skipIntro', false), skipCredits: pref.get('skipCredits', false), details: pref.get('details', false), gameQuality: pref.get('gameQuality', 'auto'), flat: pref.get('flat', matchMedia('(prefers-reduced-transparency: reduce)').matches),
@@ -132,12 +133,12 @@ export function toast(text, action) {
   const t = $('toast');
   t.textContent = text;
   t.classList.toggle('has-act', !!action);
-  if (action) {
+  for (const a of [action].flat().filter(Boolean)) { // (one, or two: the second is the main one)
     const b = document.createElement('button');
     b.type = 'button';
-    b.className = 'toast-act';
-    b.textContent = action.label;
-    b.onclick = () => { t.hidden = true; action.run(); };
+    b.className = a.quiet ? 'toast-act quiet' : 'toast-act';
+    b.textContent = a.label;
+    b.onclick = () => { t.hidden = true; a.run(); };
     t.append(b);
   }
   t.hidden = false;

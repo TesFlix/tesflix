@@ -29,7 +29,7 @@ import { showPsn } from './playstation.js';
 import { showTv, tvTimer } from './livetv.js';
 import { showGroups, showSettings } from './settings.js';
 import { isFriend, loadProfiles, profiles, renderWhoBtn, showFriendWait, showWho, watchRequests } from './profiles.js';
-import { carId, closeSheet, connectCar, phoneTipAway, phoneTipVisit, publishState } from './phones.js';
+import { carId, closeSheet, connectCar, gameNear, phoneTipAway, phoneTipVisit, publishState } from './phones.js';
 import { stepAside as followStepAside } from './follow.js';
 import { gearSync, gearTipAway, gearTipVisit } from './signedout.js';
 import { closePlayer, current, minimizePlayer, nudgeVolume, openPlayer, player, report, scrubBy, scrubEnd, wirePlayer } from './playback.js';
@@ -913,6 +913,7 @@ boot();
 
 // Arrow keys and a controller move between cards and buttons (public/nav.js). During a
 // game the controller and keyboard belong to the game.
+let padAsked = false;
 initNav({
   mode: () => (game && !inPip() ? 'off' : !$('player').hidden ? 'player' : 'page'),
   back: () => history.back(),
@@ -930,6 +931,17 @@ initNav({
     menu: (at) => { const el = at.closest('[data-item]'), r = el && el.getBoundingClientRect(); if (el) el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 20, clientY: r.top + 20 })); }, // (what holding it opens: watched.js)
     search: () => { const b = $('search-open'); if ($('bar').hidden) return; if (b.offsetWidth) b.click(); else $('search').focus(); },
     refresh: () => pullRefresh(),
+  },
+  // The controller (Settings → Display → Controller, `pad`, this screen's own): 'pages' (not in a video, until someone says
+  // so), 'all' or 'off'. A game always has it, and one on another screen of the same vehicle has it from this one.
+  pad: {
+    may: (m) => !gameNear() && (prefs().pad === 'all' || (prefs().pad === 'pages' && m === 'page')),
+    pressed: (m) => {
+      if (m !== 'player' || padAsked || prefs().pad !== 'pages' || gameNear()) return;
+      padAsked = true; // (once a visit; answered by a finger only: the controller can't reach it)
+      const set = (v) => { pref.set('pad', v); toast('Settings → Display changes this'); };
+      toast('Use the controller for this video?', [{ label: 'Ignore', quiet: true, run: () => set('off') }, { label: 'Use it', run: () => set('all') }]);
+    },
   },
 });
 // Pull to refresh: the page drawn again, each service asked again (public/pullrefresh.js).

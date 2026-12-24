@@ -305,6 +305,9 @@ export async function showSettings(section = 'sources', arg) {
         ${role === 'rear' ? `<button class="set-row" type="button" id="scr-follows"><span class="grow"><span class="set-label">Follows</span><span class="hint" id="scr-follows-net"></span></span><span class="hint" id="scr-follows-v"></span>${CHEVRON}</button>` : ''}
         <div class="set-row"><span class="grow"><span class="set-label">Follow screen</span><span class="hint">When another screen is on</span></span><button class="btn-s" type="button" id="follow-show">Show it</button></div>
         <div class="set-row col">${seg('followLook', p.followLook, [['card', 'Card'], ['full', 'Full screen']])}</div></div>
+      <p class="group-h">Controller</p>
+      <div class="group"><div class="set-row col">${seg('pad', p.pad, [['all', 'Everywhere'], ['pages', 'Not in videos'], ['off', 'Only games']])}
+        <span class="hint wrap">What a paired controller moves on this screen. A game always gets it.</span></div></div>
       <div class="group">${toggle('flat', p.flat, 'Reduce glass effects', 'For older vehicles')}
       ${toggle('details', p.details, 'Show playback details')}
       <div class="set-row" id="fs-row"><span class="grow"><span class="set-label">Full screen</span><span class="hint">${isTesla ? 'Hides the vehicle’s browser bar.' : 'Fills the screen.'}</span></span><button class="btn-s" id="fs-set">Go full screen</button></div></div>
