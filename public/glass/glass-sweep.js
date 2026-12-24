@@ -617,7 +617,8 @@ function turnBehindWave({ point, keep, under, span, above, work, change, S, from
   const bs = Math.min(2, devicePixelRatio || 1, Math.sqrt(MOST / (W * H)))
   const PW = Math.max(1, Math.round(W * bs))
   const PH = Math.max(1, Math.round(H * bs))
-  const skip = (el) => el.hasAttribute('data-glass-skip') || el === keep
+  // TesFlix: cards and the player's controls keep out of each other's glass, but they are part of the page that turns.
+  const skip = (el) => (el.hasAttribute('data-glass-skip') && !el.matches('.gl-panel, .gl-osd')) || el === keep
   const take = (which, slot) => {
     const picture = pictures[which]
     if (!picture.isConnected) document.body.appendChild(picture)

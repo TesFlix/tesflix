@@ -2,7 +2,7 @@
 import { $, esc, clean, sleep } from './util.js';
 
 const hash = new URLSearchParams(location.hash.slice(1));
-const code = clean(hash.get('c'));
+let code = clean(hash.get('c'));
 // Signing in on the same device as TesFlix (opened from its sign-in page): after
 // Plex, send the person back to TesFlix instead of "your car signs in by itself".
 try { if (hash.get('here') === '1') sessionStorage.setItem('tc-here', '1'); } catch {}
@@ -49,15 +49,16 @@ async function finishPlex() {
   fail('Plex didn’t confirm the sign-in. Scan the code on the vehicle again.');
 }
 
-(async () => {
+async function begin() {
   if (hash.get('done') !== null) return done(hash.get('done'), hash.get('owner') === '1');
   if (hash.get('error')) { $('buttons').hidden = true; return fail(hash.get('error')); }
-  if (code.length !== 8) { $('buttons').hidden = true; return fail('Scan the QR code on the vehicle’s screen to sign it in.'); }
+  if (code.length !== 8) return askCode();
+  $('enter').hidden = true; $('buttons').hidden = false; $('lede').textContent = '';
   if (hash.get('p') === 'plex') return finishPlex();
   try {
     const r = await fetch(`/api/auth/device/${code}/info`);
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) { $('buttons').hidden = true; return fail(j.error || 'That code expired. Scan the code on the vehicle again.'); }
+    if (!r.ok) { $('buttons').hidden = true; return $('enter').onsubmit ? askCode(r.status === 429 ? j.error : 'That code isn’t right, or it has expired.') : fail(j.error || 'That code expired. Scan the code on the vehicle again.'); }
     $('claim').hidden = !j.claimable; $('plex-cap').hidden = !j.claimable; // (only the first sign-in links the Plex library)
     $('guest').hidden = !!j.claimable;
   } catch { fail('Can’t reach your TesFlix server.'); }
@@ -66,4 +67,18 @@ async function finishPlex() {
     try { location.href = (await post('plex/start')).authUrl; }
     catch (e) { fail(e.message); $('plex').disabled = false; }
   };
-})();
+}
+// Opened by its short address (/signin), with no code in it: the one on the vehicle's screen is typed.
+function askCode(said) {
+  $('buttons').hidden = true; $('guest').hidden = true; $('claim').hidden = true; $('enter').hidden = false;
+  $('lede').textContent = 'Type the code on the vehicle’s screen.';
+  fail(said || '');
+  $('code').focus();
+  $('enter').onsubmit = (e) => {
+    e.preventDefault(); fail('');
+    code = clean($('code').value);
+    if (code.length !== 8) return askCode('The code has eight letters and numbers.');
+    begin();
+  };
+}
+begin();

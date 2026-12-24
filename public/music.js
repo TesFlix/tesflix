@@ -362,7 +362,7 @@ export function setShuffle(on) {
 // From a phone: the songs of an album, artist, playlist, or one song.
 // An episode has no song before or after it: where Previous and Next would be, back 10 seconds
 // and on 30 (the pictures the video viewer uses), the way past an advert.
-const skipBtn = (way) => `<button type="button" class="skip" data-m="${way}" aria-label="${way === 'rew' ? 'Back 10 seconds' : 'Forward 30 seconds'}">${$(way === 'rew' ? 'p-rew' : 'p-fwd').innerHTML}</button>`;
+const skipBtn = (way) => `<button type="button" class="skip" data-m="${way}" aria-label="${way === 'rew' ? 'Back 10 seconds' : 'Forward 30 seconds'}">${$(way === 'rew' ? 'p-rew' : 'p-fwd').querySelector('svg').outerHTML}</button>`;
 export async function musicFrom(c) {
   const id = enc(c.id);
   if (c.from === 'album') return (await api(`/api/src/${c.sk}/children/${id}`)).items;

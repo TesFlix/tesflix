@@ -1,6 +1,7 @@
 // PlayStation Network: a person's own Sony sign-in, and the consoles it lists (Settings → Sources → Games).
 // A console listed here is played through PSN wherever it is, with no code; the panels are on the Games page
 // (games.js). The owner's consoles linked at home with the code are their own page (showPsAdd).
+import { won } from './glass.js';
 import { $, esc } from './util.js';
 import { routeNow } from './util.js';
 import { HELD, backdrop, chrome } from './app.js';
@@ -42,6 +43,6 @@ export async function showPsn() {
       <p class="sc-lede">Scan with your phone and sign in to your PlayStation account. Your PS5 needs Remote Play on.</p>
       ${waitLine('Waiting for your phone…', 'pair-state')}
     </div>`, opts);
-  pairInto(async () => { toast('Signed in to PlayStation'); await reloadSession(); if (here()) showPsn(); }, 'psnme')
+  pairInto(async () => { await reloadSession(); if (here()) return won(() => { toast('Signed in to PlayStation'); return showPsn(); }); }, 'psnme')
     .catch(err => { if ($('pair-qr')) $('pair-qr').innerHTML = `<p class="err">${esc(err.message)}</p>`; });
 }

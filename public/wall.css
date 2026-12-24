@@ -5,5 +5,6 @@
 .g-wall i.in { transform: rotateY(180deg); }
 .g-wall i > * { position: absolute; inset: 0; border-radius: 10px; backface-visibility: hidden; display: grid; place-items: center; }
 .g-wall i > b { background: #1F1F22 center/cover no-repeat; transform: rotateY(180deg); }
+.g-wall i:not(.in) > b, .g-wall i.in > span { visibility: hidden; } .g-wall i.in > span { transition: visibility 0s .6s; } /* (the side turned away: glass pictures the page and doesn't know a back) */
 .g-wall svg { width: 46%; }
 @media (prefers-reduced-motion: reduce) { .g-wall i { transition: none; } }

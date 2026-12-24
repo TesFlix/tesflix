@@ -9,12 +9,13 @@ import { BRAND, ICONS } from './icons.js';
 import { nameLogo } from './mark.js'; // (each imports the other: neither uses the other's until a page is drawn)
 import { BACK_SVG, showLogin } from './setup.js';
 import { isFriend, whoRow } from './profiles.js';
-import { carId, closeSheet, disconnectRemotes, pointFollower, renameFollower, renderPhones, renderRemoteCount, screenRole, setScreenRole, setWatcherLevel, showRemotePair } from './phones.js';
+import { carId, closeSheet, disconnectRemotes, pointFollower, remoteCount, renameFollower, renderPhones, renderRemoteCount, screenRole, setScreenRole, setWatcherLevel, showRemotePair } from './phones.js';
 import { SERVICES, TYPES, inType, serviceOf, serviceOfKind } from './services.js';
 import { answerFollow, askScreenRole, asksWaiting, setFollowerLevel, showPicker } from './follow.js';
 import { PAD_SVG, PC_SVG, pcStatus, psStatus, setStatus } from './games.js';
 import { requestsSeen } from './signedout.js'; // (each imports the other: neither uses the other's until a page is drawn)
 import { scoresChanged } from './scores.js';
+import { slideHtml, slideOn, slideRow } from './slide.js';
 
 // ---- Settings -----------------------------------------------------------------------------
 
@@ -46,6 +47,8 @@ function langSay(c) {
   return own && own.toLowerCase() !== en.toLowerCase() ? `${en} · ${own}` : en;
 }
 const CHECK = '<svg class="chk" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>';
+// What the picked game quality is: only the one that is on is told.
+const GAME_SAY = { auto: 'Follows your connection speed.', high: '1080p at 60, about 15 Mb/s.', balanced: '720p at 60, about 8 Mb/s.', data: '720p at 30, about 4 Mb/s. Xbox stays at 60.' };
 function toggle(name, on, label, hint = '') {
   return `<label class="set-row"><span><span class="set-label">${esc(label)}</span>${hint ? `<span class="hint">${esc(hint)}</span>` : ''}</span>
     <input type="checkbox" class="switch" data-pref="${name}" ${on ? 'checked' : ''}></label>`;
@@ -101,11 +104,13 @@ function addSheet() {
 // A service signed in to whose account name the server hasn't read yet (Netflix, Apple TV and X read it off their own page,
 // only while its tab is up; Xbox and YouTube TV ask again): the server is asked (once a visit: not again for two minutes)
 // and the row filled in where it stands. A quiet placeholder holds the name's place only where the server said a read can
-// be made now (session.nameNow); elsewhere the answer comes at once, and "Signed in" stands unless it brings a name.
+// be made now (session.nameNow); elsewhere the answer comes at once, and the row says nothing unless it brings a name.
 const NAMED = new Set(['netflix', 'appletv', 'xbox', 'ytv', 'xcom']);
 const NAME_SK = '<span class="sk sk-line sk-name" aria-hidden="true"></span>';
 const naming = new Map(); // service id -> {p: the ask under way, at: when it was last answered}
 const nameDue = (v) => { const n = naming.get(v.id); return NAMED.has(v.id) && !!session[v.flag] && !session[`${v.flag}As`] && (!n || !!n.p || Date.now() - n.at > 120e3); };
+// (Sources: a row says whose account it is. That it is signed in goes without saying: only a row that isn't says so.)
+const told = (detail) => String(detail || '').replace(/^Signed in( as )?|^Linked$/, '');
 const nameSoon = (v) => (session.nameNow || []).includes(v.id);
 function fillNames() {
   view.querySelectorAll('[data-name-of]').forEach(el => {
@@ -119,11 +124,17 @@ function fillNames() {
     }
     n.p.then(as => {
       if (!el.isConnected) return; // (left, or drawn again: the new row asks the same question)
-      if (el.dataset.nameRow !== undefined) el.textContent = as ? `Signed in as ${as}` : 'Signed in';
-      else if (as) el.textContent = as; else el.remove();
+      if (as) el.textContent = as; else el.remove();
     });
   });
 }
+
+// A row with one thing to do does it wherever it is pressed (the button in it stays the one a keyboard reaches).
+// Not a row whose button forgets or resets something: that takes the button itself.
+view.addEventListener('click', (e) => {
+  const row = e.target.closest('.set-row.tap');
+  if (row && !e.target.closest('button, a, input')) row.querySelector('.btn-s').click();
+});
 
 let needsAt = 0; // when Sources last asked whether more can be added
 export async function showSettings(section = 'sources', arg) {
@@ -167,8 +178,8 @@ export async function showSettings(section = 'sources', arg) {
     const srcRow = (s) => {
       const out = noticed.has(s.id) || noticed.has((serviceOfKind(s.kind) || {}).id); // (the service ended this person's sign-in, or refused this source's own: lib/notices.js on the server)
       const l = nameLogo(s.kind, 19), plain = own.includes(s.kind) || s.name === s.kindLabel; // (plain: called what its service is, "Plex" once, not "Plex · Plex")
-      const say = out ? 'Signed out. Sign in again.' : plain ? (s.detail || s.kindLabel) : [l ? s.name : s.kindLabel, s.detail].filter(Boolean).join(' · '); // (beside a logo, a server's own name is in the line under it)
-      const inner = `${l ? '' : kindTile(s)}<span class="grow">${l || `<span class="set-label">${esc(s.name)}</span>`}<span class="hint${out ? ' warn' : ''}">${esc(say)}</span></span>`;
+      const say = out ? 'Signed out. Sign in again.' : plain ? told(s.detail) : [l ? s.name : s.kindLabel, told(s.detail)].filter(Boolean).join(' · '); // (beside a logo, a server's own name is in the line under it)
+      const inner = `${l ? '' : kindTile(s)}<span class="grow">${l || `<span class="set-label">${esc(s.name)}</span>`}${say ? `<span class="hint${out ? ' warn' : ''}">${esc(say)}</span>` : ''}</span>`;
       // A Plex server someone shares (a Plex friend's with the owner; for a friend, the owner's and any other shared with them)
       // opens its list of libraries, each turned on or off. A friend's own server and their Live TV open their page.
       if (s.shared || (isFriend() && s.id === 'plex')) return `<a class="set-row src-row" href="#/settings/libraries/${esc(s.id)}">${inner}${CHEVRON}</a>`;
@@ -179,7 +190,7 @@ export async function showSettings(section = 'sources', arg) {
       ...sources().filter(s => inType(serviceOfKind(s.kind), type)).map(srcRow),
       ...(type === 'games' ? devs.map(d => `<a class="set-row src-row" href="#/settings/device/${d.kind}/${enc(d.id)}">${devTile(d)}<span class="grow"><span class="set-label">${esc(d.name)}</span><span class="hint">${esc(d.hint)}</span></span>${CHEVRON}</a>`) : []),
       ...SERVICES.filter(v => noticed.has(v.id) && inType(v, type) && !has(v) && !(isFriend() && v.owner)).map(v => `<a class="set-row src-row" href="#/settings/service/${esc(v.id)}">${svcName(v)}<span class="hint warn">Signed out</span></span>${CHEVRON}</a>`),
-      ...SERVICES.filter(v => v.flag && inType(v, type) && has(v)).map(v => `<a class="set-row src-row" href="${v.signout ? `#/settings/service/${esc(v.id)}` : esc(v.manage)}">${svcName(v)}${nameDue(v) ? `<span class="hint" data-name-of="${esc(v.id)}" data-name-row>${nameSoon(v) ? NAME_SK : 'Signed in'}</span>` : `<span class="hint">${v.plain ? esc(v.what) : session[`${v.flag}As`] ? `Signed in as ${esc(session[`${v.flag}As`])}` : 'Signed in'}</span>`}</span>${CHEVRON}</a>`),
+      ...SERVICES.filter(v => v.flag && inType(v, type) && has(v)).map(v => `<a class="set-row src-row" href="${v.signout ? `#/settings/service/${esc(v.id)}` : esc(v.manage)}">${svcName(v)}${nameDue(v) ? `<span class="hint" data-name-of="${esc(v.id)}">${nameSoon(v) ? NAME_SK : ''}</span>` : v.plain || session[`${v.flag}As`] ? `<span class="hint">${esc(v.plain ? v.what : session[`${v.flag}As`])}</span>` : ''}</span>${CHEVRON}</a>`),
     ];
     // What the chooser offers: not yet connected (or one more can be), this person's to add, and its conditions met.
     const addable = (type) => SERVICES.filter(v => inType(v, type) && !(isFriend() && v.owner) && (!v.needs || session[v.needs]) && (!v.after || has(SERVICES.find(x => x.id === v.after))) && (!has(v) || v.many));
@@ -192,33 +203,33 @@ export async function showSettings(section = 'sources', arg) {
   } else if (section === 'source') {
     const s = sources().find(x => x.id === arg);
     const rows = s.kind === 'spotify'
-      ? '<button class="set-row hold" data-act="sp-signout"><span class="fill"></span><span class="lbl">Hold to sign out of Spotify</span></button>'
+      ? slideRow('Slide to sign out of Spotify', 'Signing out', 'Signed out', 'data-act="sp-signout"')
       : s.kind === 'plexlive'
       ? `<a class="set-row" href="#/settings/groups/${esc(s.id)}"><span class="set-label grow">Channel groups</span>${s.hiddenGroups ? `<span class="hint">${s.hiddenGroups} hidden</span>` : ''}${CHEVRON}</a>
-         <button class="set-row hold" data-act="plexlive-off"><span class="fill"></span><span class="lbl">Hold to turn off Plex Channels</span></button>`
+         ${slideRow('Slide to turn off Plex Channels', 'Turning off', 'Turned off', 'data-act="plexlive-off"')}`
       : s.kind === 'ytmusic'
       ? `${s.signedIn ? '' : '<a class="set-row act" href="#/yt-signin">Sign in to YouTube</a>'}
-         <button class="set-row hold" data-act="ytm-off"><span class="fill"></span><span class="lbl">Hold to turn off YouTube Music</span></button>`
+         ${slideRow('Slide to turn off YouTube Music', 'Turning off', 'Turned off', 'data-act="ytm-off"')}`
       : s.kind === 'stremio'
       ? `${s.server !== undefined ? `<button class="set-row" data-act="st-server"><span class="set-label grow">Streaming server</span><span class="hint" id="st-server">${esc(s.server ? s.server.replace(/^https?:\/\//, '') : 'Not set')}</span>${CHEVRON}</button>
            <label class="set-row"><span class="grow"><span class="set-label">Friends’ torrents</span><span class="hint">Play through your streaming server</span></span><input type="checkbox" class="switch" id="st-friends" ${s.friendTorrents ? 'checked' : ''}></label>` : ''}
-         <button class="set-row hold" data-act="st-signout"><span class="fill"></span><span class="lbl">Hold to sign out of Stremio</span></button>`
+         ${slideRow('Slide to sign out of Stremio', 'Signing out', 'Signed out', 'data-act="st-signout"')}`
       : s.kind === 'twitch'
       ? `${s.signedIn ? '<button class="set-row act" data-act="tw-signout">Sign out of Twitch</button>' : '<a class="set-row act" href="#/twitch-signin">Sign in to Twitch</a>'}
-         <button class="set-row hold" data-act="tw-remove"><span class="fill"></span><span class="lbl">Hold to turn off Twitch</span></button>`
+         ${slideRow('Slide to turn off Twitch', 'Turning off', 'Turned off', 'data-act="tw-remove"')}`
       : s.kind === 'youtube'
       ? `${s.signedIn ? '<button class="set-row act" data-act="yt-signout">Sign out of YouTube</button>' : '<a class="set-row act" href="#/yt-signin">Sign in to YouTube</a>'}
-         <button class="set-row hold" data-act="remove"><span class="fill"></span><span class="lbl">Hold to turn off YouTube</span></button>`
+         ${slideRow('Slide to turn off YouTube', 'Turning off', 'Turned off', 'data-act="remove"')}`
       : s.kind === 'streams'
-      ? `${(s.streams || []).map(x => `<div class="set-row"><span class="grow"><span class="set-label">${esc(x.name)}</span><span class="hint">${esc(x.host)}</span></span><button class="btn-s hold" data-stream="${esc(x.id)}" aria-label="Hold to remove ${esc(x.name)}"><span class="fill"></span><span class="lbl">Hold to remove</span></button></div>`).join('')}
+      ? `${(s.streams || []).map(x => `<div class="set-row"><span class="grow"><span class="set-label">${esc(x.name)}</span><span class="hint">${esc(x.host)}</span></span>${slideHtml('Slide to remove', 'Removing', 'Removed', { at: `data-stream="${esc(x.id)}"`, name: `Slide to remove ${x.name}`, small: true })}</div>`).join('')}
          <a class="set-row act" href="#/add/tv">Add a stream</a>
          <button class="set-row" data-act="rename"><span class="set-label grow">Name</span><span class="hint" id="src-name">${esc(s.name)}</span>${CHEVRON}</button>
-         <button class="set-row hold" data-act="remove"><span class="fill"></span><span class="lbl">Hold to remove all</span></button>`
+         ${slideRow('Slide to remove all', 'Removing', 'Removed', 'data-act="remove"')}`
       : `<a class="set-row" href="#/settings/libraries/${esc(s.id)}"><span class="set-label grow">Libraries</span>${CHEVRON}</a>
          ${s.live ? `<button class="set-row act" data-act="refresh"><span class="grow">Refresh lineup</span></button>
            <a class="set-row" href="#/settings/groups/${esc(s.id)}"><span class="set-label grow">Channel groups</span>${s.hiddenGroups ? `<span class="hint">${s.hiddenGroups} hidden</span>` : ''}${CHEVRON}</a>` : ''}
          <button class="set-row" data-act="rename"><span class="set-label grow">Name</span><span class="hint" id="src-name">${esc(s.name)}</span>${CHEVRON}</button>
-         ${isFriend() && s.kind === 'plex' ? '' : '<button class="set-row hold" data-act="remove"><span class="fill"></span><span class="lbl">Hold to remove source</span></button>'}`;
+         ${isFriend() && s.kind === 'plex' ? '' : slideRow('Slide to remove source', 'Removing', 'Removed', 'data-act="remove"')}`;
     body = `<a class="set-back" href="#/settings/sources">${BACK_SVG}Sources</a>
       <div class="src-title">${srcHead(s.kind, kindTile(s), s.name, s.kindLabel)}</div>
       <div class="group" data-sk="${esc(s.id)}">${rows}</div>`;
@@ -231,13 +242,13 @@ export async function showSettings(section = 'sources', arg) {
       <div class="group">
         <div class="set-row"><span class="set-label grow">Signed out</span></div>
         <button class="set-row act" type="button" data-renew="${esc(v.id)}">Sign in to ${esc(v.name)}</button>
-        <button class="set-row hold" id="svc-remove"><span class="fill"></span><span class="lbl">Hold to remove ${esc(v.name)}</span></button>
+        ${slideRow(`Slide to remove ${v.name}`, 'Removing', 'Removed', 'id="svc-remove"')}
       </div>` : `<a class="set-back" href="#/settings/sources">${BACK_SVG}Sources</a>
       <div class="src-title">${srcHead(v.id, svcTile(v), v.name, v.name)}</div>
       <div class="group">
         <div class="set-row"><span class="set-label grow">Signed in</span>${as ? `<span class="hint">${esc(as)}</span>` : nameDue(v) ? `<span class="hint" data-name-of="${esc(v.id)}">${nameSoon(v) ? NAME_SK : ''}</span>` : ''}</div>
         <a class="set-row act" href="${esc(v.manage)}">Open ${esc(v.name)}</a>
-        <button class="set-row hold" id="svc-signout"><span class="fill"></span><span class="lbl">Hold to sign out of ${esc(v.name)}</span></button>
+        ${slideRow(`Slide to sign out of ${v.name}`, 'Signing out', 'Signed out', 'id="svc-signout"')}
       </div>`;
   } else if (section === 'device') {
     const what = dev.kind === 'pc' ? 'PC' : 'PlayStation';
@@ -246,27 +257,27 @@ export async function showSettings(section = 'sources', arg) {
       <div class="group">
         <div class="set-row"><span class="set-label grow">Status</span><span class="g-status" id="dev-status"><span class="dot"></span>Checking…</span></div>
         <div class="set-row"><span class="set-label grow">${dev.kind === 'pc' ? 'Games' : 'Console'}</span><span class="hint">${esc(dev.kind === 'pc' ? dev.hint.replace(/^Gaming PC · /, '') : dev.hint)}</span></div>
-        <button class="set-row hold" data-act="dev-remove"><span class="fill"></span><span class="lbl">Hold to remove this ${what}</span></button>
+        ${slideRow(`Slide to remove this ${what}`, 'Removing', 'Removed', 'data-act="dev-remove"')}
       </div>
       <p class="muted">${dev.kind === 'pc' ? 'TesFlix for PC stays installed on the PC. To link it again, add it under Sources → Games.' : 'To link it again, add it under Sources → Games.'}</p>`;
   } else if (section === 'playback') {
     body = `<h1>Playback</h1>
       <p class="group-h">Starting quality</p>
       <div class="group"><div class="set-row col">${seg('quality', p.quality, [['auto', 'Auto'], ['1080', '1080p'], ['720', '720p'], ['480', '480p'], ['360', '360p']])}
-        <span class="hint">Auto adjusts the quality to your connection speed.</span></div></div>
+        <span class="hint">Auto follows your connection speed.</span></div></div>
       ${isFriend() && !session.xbox && !session.gfn && !session.psn ? '' : `<p class="group-h">Games</p>
       <div class="group"><div class="set-row col">${seg('gameQuality', GAME_QUALITY[p.gameQuality] ? p.gameQuality : 'auto', [['auto', 'Auto'], ['high', 'Best'], ['balanced', 'Balanced'], ['data', 'Data saver']])}
-        <span class="hint">Auto adjusts the quality to your connection speed. Best: 1080p at 60, about 15 Mb/s. Balanced: 720p at 60, about 8. Data saver: 720p at 30, about 4 (Xbox stays at 60). Change it during a game from its menu.</span></div></div>`}
+        <span class="hint" id="gq-say">${GAME_SAY[p.gameQuality] || GAME_SAY.auto}</span></div></div>`}
       <p class="group-h">Player</p>
       <div class="group">
         ${toggle('resume', p.resume, 'Resume where you left off')}
         ${toggle('autoNext', p.autoNext, 'Play the next episode')}
         ${toggle('skipIntro', p.skipIntro, 'Skip intros automatically', 'Where your server has found them')}
-        ${toggle('skipCredits', p.skipCredits, 'Skip credits automatically', 'Goes on to the next episode sooner')}
+        ${toggle('skipCredits', p.skipCredits, 'Skip credits automatically')}
 </div>
       <p class="group-h">Subtitles</p>
       <div class="group"><div class="set-row col"><span class="set-label">Show</span>${seg('subMode', p.subMode, [['off', 'Off'], ['other', 'Other languages'], ['always', 'Always']])}
-        <span class="hint">Other languages: subtitles for speech that isn’t in your language, and for the whole video when its sound isn’t.</span></div>
+        <span class="hint">Other languages: only for speech that isn’t in yours.</span></div>
         <a class="set-row" href="#/settings/sublang"><span class="set-label grow">Language</span><span class="hint">${esc(langSay(p.subLang))}</span>${CHEVRON}</a>
         <div class="set-row col"><span class="set-label">Size</span>${seg('capSize', p.capSize, [['s', 'Small'], ['m', 'Standard'], ['l', 'Large']])}
         <div class="cap-preview cap-${esc(p.capSize)}"><span>Subtitles look like this.</span></div></div></div>`;
@@ -289,8 +300,8 @@ export async function showSettings(section = 'sources', arg) {
       <div class="group" id="scr-list">${SCREEN_ROW_SK.repeat(2)}</div>
       <p class="group-h">Phone remotes</p>
       <div class="group" id="rm-list">
-        <div class="set-row"><span class="grow"><span class="set-label">Phones</span><span class="hint">Queue or Control, with a code</span></span><button class="btn-s" id="pair-remote">Join</button></div>
-        <div class="set-row"><span class="grow"><span class="set-label">Connected</span><span class="hint live-count"></span></span><button class="btn-s hold" id="kick-remotes"><span class="fill"></span><span class="lbl">Hold to disconnect all</span></button></div>
+        <div class="set-row tap"><span class="grow"><span class="set-label">Phones</span><span class="hint">Queue or Control, with a code</span></span><button class="btn-s" id="pair-remote">Join</button></div>
+        <div class="set-row" id="rm-on"${remoteCount ? '' : ' hidden'}><span class="grow"><span class="set-label">Connected</span><span class="hint live-count"></span></span>${slideHtml('Slide to disconnect all', 'Disconnecting', 'Disconnected', { at: 'id="kick-remotes"', small: true })}</div>
       </div>
       <p class="group-h">Keep phones</p>
       <div class="group"><div class="set-row col"><div class="seg" role="radiogroup" data-keep>${[['day', 'For the day'], ['idle', 'Until idle 30 minutes']].map(([v, label]) => `<button type="button" role="radio" aria-checked="${v === (session.phoneKeep || 'day')}" class="${v === (session.phoneKeep || 'day') ? 'on' : ''}" data-v="${v}">${label}</button>`).join('')}</div>
@@ -303,14 +314,14 @@ export async function showSettings(section = 'sources', arg) {
         <div class="set-row col"><div class="seg" role="radiogroup" aria-label="This screen" data-screen>${[['front', 'Main'], ['rear', 'Following']].map(([v, label]) => `<button type="button" role="radio" aria-checked="${v === role}" class="${v === role ? 'on' : ''}" data-v="${v}">${label}</button>`).join('')}</div>
         <span class="hint">${role === 'rear' ? 'Shows what a main screen plays, or plays its own with headphones.' : 'Other screens can follow this one.'}</span></div>
         ${role === 'rear' ? `<button class="set-row" type="button" id="scr-follows"><span class="grow"><span class="set-label">Follows</span><span class="hint" id="scr-follows-net"></span></span><span class="hint" id="scr-follows-v"></span>${CHEVRON}</button>` : ''}
-        <div class="set-row"><span class="grow"><span class="set-label">Follow screen</span><span class="hint">When another screen is on</span></span><button class="btn-s" type="button" id="follow-show">Show it</button></div>
+        <div class="set-row tap"><span class="grow"><span class="set-label">Follow screen</span><span class="hint">When another screen is on</span></span><button class="btn-s" type="button" id="follow-show">Show it</button></div>
         <div class="set-row col">${seg('followLook', p.followLook, [['card', 'Card'], ['full', 'Full screen']])}</div></div>
       <p class="group-h">Controller</p>
       <div class="group"><div class="set-row col">${seg('pad', p.pad, [['all', 'Everywhere'], ['pages', 'Not in videos'], ['off', 'Only games']])}
         <span class="hint wrap">What a paired controller moves on this screen. A game always gets it.</span></div></div>
       <div class="group">${toggle('flat', p.flat, 'Reduce glass effects', 'For older vehicles')}
       ${toggle('details', p.details, 'Show playback details')}
-      <div class="set-row" id="fs-row"><span class="grow"><span class="set-label">Full screen</span><span class="hint">${isTesla ? 'Hides the vehicle’s browser bar.' : 'Fills the screen.'}</span></span><button class="btn-s" id="fs-set">Go full screen</button></div></div>
+      <div class="set-row tap" id="fs-row"><span class="grow"><span class="set-label">Full screen</span>${isTesla ? '<span class="hint">Hides the vehicle’s browser bar.</span>' : ''}</span><button class="btn-s" id="fs-set">Go full screen</button></div></div>
       ${dockApps().length ? `<p class="group-h">Dock</p>
       <div class="group">${dockApps().map(x => `<label class="set-row pin-row"><span class="app-g">${x.icon}</span><span><span class="set-label">${esc(x.name)}</span>${x.small ? `<span class="hint">${esc(x.small)}</span>` : ''}</span><input type="checkbox" class="switch" data-pin="${esc(x.id)}" ${pins().includes(x.id) ? 'checked' : ''}></label>`).join('')}</div>
       <p class="hint diag-note">Pin up to ${MAX_PINS} to the dock. They follow you to any vehicle. In the dock, holding a tile does the same.</p>` : ''}`;
@@ -320,18 +331,18 @@ export async function showSettings(section = 'sources', arg) {
       <p class="group-h">Your services and devices</p>
       <div class="group" id="diag-src"><div class="set-row muted">Asking each one…</div></div>`}
       <p class="group-h">This screen</p>
-      <div class="group"><div id="diag-screen"></div><div class="set-row"><span class="grow"><span class="set-label">Speed from the server to this screen</span><span class="hint" id="speed-out">A 6-second test. It uses up to 60 MB of data.</span></span><button class="btn-s" id="speed-check">Check</button></div>
-      <div class="set-row"><span class="grow"><span class="set-label">Vehicle’s position</span><span class="hint" id="loc-out">Whether this browser gets the vehicle’s GPS position, speed and heading. Nothing leaves the screen.</span></span><button class="btn-s" id="loc-check">Check</button></div></div>
+      <div class="group"><div id="diag-screen"></div><div class="set-row tap"><span class="grow"><span class="set-label">Speed from the server to this screen</span><span class="hint" id="speed-out">A 6-second test. It uses up to 60 MB of data.</span></span><button class="btn-s" id="speed-check">Check</button></div>
+      <div class="set-row tap"><span class="grow"><span class="set-label">Vehicle’s position</span><span class="hint" id="loc-out">Checks for GPS position, speed and heading. Nothing leaves the screen.</span></span><button class="btn-s" id="loc-check">Check</button></div></div>
       <div class="group diag-admin" id="diag-admin" hidden><a class="set-row" href="/admin" target="_blank" rel="noopener"><span class="grow"><span class="set-label">Admin page</span><span class="hint">Problems, sessions, speed and people</span></span>${CHEVRON}</a></div>`; // (the owner's alone: Diagnostics shows it when the server says this sign-in may open it)
   } else {
     body = `<h1>About</h1>
       <div class="group">
         <div class="set-row"><span class="set-label grow">Version</span><span class="hint">${versionLinks(session.version || '', session.repo)}</span></div>
-        ${myBuild() && session.version && !String(session.version).includes(`(${myBuild()})`) ? `<div class="set-row"><span class="grow"><span class="set-label">This screen is behind</span><span class="hint">It is still running build ${esc(myBuild())}.</span></span><button class="btn-s" id="reload-now">Reload</button></div>` : ''}
+        ${myBuild() && session.version && !String(session.version).includes(`(${myBuild()})`) ? `<div class="set-row tap"><span class="grow"><span class="set-label">This screen is behind</span><span class="hint">It is still running build ${esc(myBuild())}.</span></span><button class="btn-s" id="reload-now">Reload</button></div>` : ''}
         ${session.update && session.update.available ? `<div class="set-row"><span class="grow"><span class="set-label">Update available</span><span class="hint">Build ${esc(session.update.latest)} is out. On Unraid: Docker → Check for Updates → Apply Update.</span></span><span class="dot ok"></span></div>` : ''}
-        <div class="set-row"><span class="grow"><span class="set-label">Sign out of this screen</span><span class="hint">Other vehicles stay signed in.</span></span><button class="btn-s hold" id="logout"><span class="fill"></span><span class="lbl">Hold to sign out</span></button></div>
+        <div class="set-row"><span class="grow"><span class="set-label">Sign out of this screen</span><span class="hint">Other vehicles stay signed in.</span></span>${slideHtml('Slide to sign out', 'Signing out', 'Signed out', { at: 'id="logout"', small: true })}</div>
       </div>
-      ${releasesFor().length || tourFor().length ? `<p class="group-h">What’s new</p><div class="group">${tourFor().length ? `<button class="set-row" type="button" id="tour-row"><span class="grow"><span class="set-label">Welcome tour</span><span class="hint">What TesFlix can do</span></span>${CHEVRON}</button>` : ''}${releasesFor().map(r => `<button class="set-row" type="button" data-news="${esc(r.id)}"><span class="grow"><span class="set-label">${esc(r.when)}</span><span class="hint">${esc(r.names.join(' · '))}</span></span>${CHEVRON}</button>`).join('')}</div>` : ''}`;
+      ${releasesFor().length || tourFor().length ? `<p class="group-h">What’s new</p><div class="group">${tourFor().length ? `<button class="set-row" type="button" id="tour-row"><span class="grow"><span class="set-label">Welcome tour</span></span>${CHEVRON}</button>` : ''}${releasesFor().map(r => `<button class="set-row" type="button" data-news="${esc(r.id)}"><span class="grow"><span class="set-label">${esc(r.when)}</span><span class="hint">${esc(r.names.join(' · '))}</span></span>${CHEVRON}</button>`).join('')}</div>` : ''}`;
   }
   view.innerHTML = `<div class="settings"><nav class="set-nav glass" aria-label="Settings">${setNav(section === 'source' || section === 'device' || section === 'service' ? 'sources' : section === 'sublang' ? 'playback' : section)}</nav><div class="set-main fade-in">${body}</div></div>`;
   wireSettings();
@@ -339,29 +350,25 @@ export async function showSettings(section = 'sources', arg) {
   if (section === 'diagnostics') { runDiagnostics(); $('loc-check').onclick = checkLocation; if ($('speed-check')) $('speed-check').onclick = checkSpeed; }
   if (section === 'service') {
     const v = SERVICES.find(x => x.id === arg);
-    if ($('svc-signout')) holdButton($('svc-signout'), async () => {
+    if ($('svc-signout')) slideOn($('svc-signout'), async () => {
+      await api(v.signout, { body: {} });
       forgetHome();
-      try { await api(v.signout, { body: {} }); toast(`Signed out of ${v.name}`); } catch (err) { toast(err.message); }
       await reloadSession().catch(() => {});
-      goTo('#/settings/sources');
-    });
-    if ($('svc-remove')) holdButton($('svc-remove'), async () => {
-      forgetHome();
+    }, () => goTo('#/settings/sources'));
+    if ($('svc-remove')) slideOn($('svc-remove'), async () => {
       if (v.signout) await api(v.signout, { body: {} }).catch(() => {}); // (anything of it still kept on the server goes too)
-      try { await api('/api/notices/clear', { body: { ids: [v.id] } }); toast(`${v.name} removed`); } catch (err) { toast(err.message); }
+      await api('/api/notices/clear', { body: { ids: [v.id] } });
+      forgetHome();
       await reloadSession().catch(() => {});
-      goTo('#/settings/sources');
-    });
+    }, () => goTo('#/settings/sources'));
     return;
   }
   if (section === 'device') {
     api(`/api/games/${dev.kind}/${enc(dev.id)}/status`).then(st => setStatus($('dev-status'), dev.kind === 'pc' ? pcStatus(st) : psStatus(st))).catch(() => setStatus($('dev-status'), 'off'));
-    holdButton(view.querySelector('[data-act="dev-remove"]'), async () => {
+    slideOn(view.querySelector('[data-act="dev-remove"]'), async () => {
       // Already gone (removed on another screen) counts as done.
-      try { await api(`/api/games/${dev.kind}/${enc(dev.id)}/remove`, { body: {} }); } catch (err) { if (err.status !== 404) { toast(err.message); return; } }
-      toast(dev.kind === 'pc' ? 'PC removed' : 'PlayStation removed');
-      goTo('#/settings/sources');
-    });
+      try { await api(`/api/games/${dev.kind}/${enc(dev.id)}/remove`, { body: {} }); } catch (err) { if (err.status !== 404) throw err; }
+    }, () => goTo('#/settings/sources'));
   }
   if (section === 'people') renderPeople();
   if (section === 'scores') renderScores();
@@ -374,7 +381,7 @@ export async function showSettings(section = 'sources', arg) {
     renderRemoteCount();
     renderPhones(); // (each phone paired, with Remove)
     $('pair-remote').onclick = () => showRemotePair();
-    holdButton($('kick-remotes'), disconnectRemotes);
+    slideOn($('kick-remotes'), async () => { if (!await disconnectRemotes(true)) throw new Error(); }, () => showSettings('devices'));
     view.querySelector('.seg[data-keep]').addEventListener('click', async (e) => {
       const b = e.target.closest('button[data-v]');
       if (!b) return;
@@ -413,14 +420,13 @@ async function renderBrowserSet() {
     <p class="group-h">Sign-ins</p>
     <div class="group"><label class="set-row"><span><span class="set-label">Share my TesFlix sign-ins</span><span class="hint">Your services open signed in.</span></span><input type="checkbox" class="switch" id="br-share" aria-label="Share my TesFlix sign-ins" ${r.share ? 'checked' : ''}></label></div>
     <p class="group-h">Remove</p>
-    <div class="group"><button class="set-row hold" type="button" id="br-remove"><span class="fill"></span><span class="lbl">Hold to remove Browser</span></button>
-      <button class="set-row hold" type="button" id="br-wipe"><span class="fill"></span><span class="lbl">Hold to remove it with its cookies and favorites</span></button></div>`;
-  const remove = (clear) => async () => {
-    try { await api('/api/browse/remove', { body: { clear } }); toast('Browser removed'); } catch (err) { toast(err.message); }
+    <div class="group">${slideRow('Slide to remove Browser', 'Removing', 'Removed', 'id="br-remove"')}
+      ${slideRow('Slide to remove and clear its data', 'Removing', 'Removed', 'id="br-wipe"')}</div>
+    <p class="muted">Its data is your cookies and favorites.</p>`;
+  for (const [id, clear] of [['br-remove', false], ['br-wipe', true]]) slideOn($(id), async () => {
+    await api('/api/browse/remove', { body: { clear } });
     await reloadSession().catch(() => {});
-    goTo('#/settings/sources');
-  };
-  holdButton($('br-remove'), remove(false)); holdButton($('br-wipe'), remove(true));
+  }, () => goTo('#/settings/sources'));
   $('br-share').onchange = async (e) => { const on = e.target.checked; try { await api('/api/browse/share', { body: { on } }); } catch (err) { e.target.checked = !on; toast(err.message); } };
   const save = async (start) => {
     try { await api('/api/browse/start', { body: { start } }); toast(start ? 'Start page saved' : 'Start page is Google'); renderBrowserSet(); }
@@ -640,7 +646,7 @@ async function renderScreens() {
   box.innerHTML = `<div class="set-row scr"><span class="app-g">${SCR_ICON}</span><span class="grow"><span class="set-label">${esc(myScreen.name || 'This screen')}</span><span class="hint">${isMain ? 'Main screen' : 'Following screen'}</span></span><span class="tag ok">This screen</span></div>
     ${asks.map(a => `<div class="set-row scr ask"><span class="app-g">${SCR_ICON}</span><span class="grow"><span class="set-label">${esc(a.name)} wants to follow</span><span class="hint">${a.near ? 'This network' : 'Another network'}</span></span><div class="row-btns"><button class="btn-s" type="button" data-no="${esc(a.id)}">Not now</button><button class="btn-s hold allow" type="button" data-yes="${esc(a.id)}"><span class="fill"></span><span class="lbl">Hold to allow</span></button></div></div>`).join('')}
     ${rows.map(row).join('')}
-    ${session.watchAlong ? '<div class="set-row"><span class="grow"><span class="set-label">Tablets and phones</span><span class="hint">Watch along, with a code</span></span><button class="btn-s" type="button" data-join="1">Join</button></div>' : ''}`;
+    ${session.watchAlong ? '<div class="set-row tap"><span class="grow"><span class="set-label">Tablets and phones</span><span class="hint">Watch along, with a code</span></span><button class="btn-s" type="button" data-join="1">Join</button></div>' : ''}`;
   box.querySelectorAll('[data-yes]').forEach(b => holdButton(b, async () => { await answerFollow(b.dataset.yes, true); renderScreens(); }));
   box.onclick = async (e) => {
     const b = e.target.closest('button'); if (!b || b.disabled || b.closest('form.rename')) return;
@@ -691,6 +697,7 @@ function wireSettings() {
     const v = JSON.parse(b.dataset.v);
     pref.set(g.dataset.pref, v);
     g.querySelectorAll('button').forEach(x => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-checked', String(on)); });
+    if (g.dataset.pref === 'gameQuality') $('gq-say').textContent = GAME_SAY[v];
     if (g.dataset.pref === 'capSize') view.querySelector('.cap-preview').className = `cap-preview cap-${v}`;
   }));
   // Main or following: the page starts again in its new part (a following screen connects as one and follows).
@@ -705,7 +712,7 @@ function wireSettings() {
   view.querySelectorAll('input.switch[data-pin]').forEach(i => { i.onchange = async () => { if (!await togglePin(i.dataset.pin)) i.checked = pins().includes(i.dataset.pin); }; });
   if ($('follow-show')) $('follow-show').onclick = () => askScreenRole(true);
   if ($('reload-now')) $('reload-now').onclick = () => location.reload();
-  if ($('logout')) holdButton($('logout'), async () => { forgetHome(); await api('/api/logout', { body: {} }).catch(() => {}); showLogin(); });
+  if ($('logout')) slideOn($('logout'), async () => { forgetHome(); await api('/api/logout', { body: {} }).catch(() => {}); }, showLogin);
   view.querySelectorAll('[data-src-tab]').forEach(b => { b.onclick = () => { srcTab = b.dataset.srcTab; showSettings('sources'); }; });
   if ($('src-add')) $('src-add').onclick = addSheet;
   view.querySelectorAll('[data-renew]').forEach(b => { b.onclick = async () => {
@@ -722,17 +729,18 @@ function wireSettings() {
   const act = (name) => group.querySelector(`[data-act="${name}"]`);
   // Removed, turned off or signed out here: a notice of the service's having signed the person out goes with it.
   const ids = [sk, (serviceOfKind((sources().find(x => x.id === sk) || {}).kind) || {}).id].filter(Boolean);
-  const gone = (msg) => async () => { await api('/api/notices/clear', { body: { ids } }).catch(() => {}); toast(msg); await reloadSession(); goTo('#/settings/sources'); };
+  const tidy = async () => { forgetHome(); await api('/api/notices/clear', { body: { ids } }).catch(() => {}); await reloadSession().catch(() => {}); };
+  const leave = () => goTo('#/settings/sources');
   if (sk === 'spotify') {
-    holdButton(act('sp-signout'), async () => { forgetHome(); await api('/api/spotify/signout', { body: {} }).catch(err => toast(err.message)); await gone('Signed out of Spotify')(); });
+    slideOn(act('sp-signout'), async () => { await api('/api/spotify/signout', { body: {} }); await tidy(); }, leave);
     return;
   }
   if (sk === 'plexlive') {
-    holdButton(act('plexlive-off'), async () => { forgetHome(); await api('/api/plexlive/enable', { body: { on: false } }).catch(err => toast(err.message)); await gone('Plex Channels turned off')(); });
+    slideOn(act('plexlive-off'), async () => { await api('/api/plexlive/enable', { body: { on: false } }); await tidy(); }, leave);
     return;
   }
   if (sk === 'ytmusic') {
-    holdButton(act('ytm-off'), async () => { forgetHome(); await api('/api/yt/music', { body: { on: false } }).catch(err => toast(err.message)); await gone('YouTube Music turned off')(); });
+    slideOn(act('ytm-off'), async () => { await api('/api/yt/music', { body: { on: false } }); await tidy(); }, leave);
     return;
   }
   if (sk === 'stremio') {
@@ -754,7 +762,7 @@ function wireSettings() {
     if ($('st-friends')) $('st-friends').onchange = async (e) => {
       try { await api('/api/stremio/friend-torrents', { body: { on: e.target.checked } }); await reloadSession(); } catch (err) { e.target.checked = !e.target.checked; toast(err.message); }
     };
-    holdButton(act('st-signout'), async () => { forgetHome(); await api('/api/stremio/signout', { body: {} }).catch(err => toast(err.message)); await gone('Signed out of Stremio')(); });
+    slideOn(act('st-signout'), async () => { await api('/api/stremio/signout', { body: {} }); await tidy(); }, leave);
     return;
   }
   if (sk === 'twitch') {
@@ -762,7 +770,7 @@ function wireSettings() {
       try { await api('/api/twitch/signout', { body: {} }); toast('Signed out of Twitch'); } catch (err) { toast(err.message); }
       await reloadSession(); showSettings('source', 'twitch');
     };
-    if (act('tw-remove')) holdButton(act('tw-remove'), async () => { forgetHome(); await api('/api/twitch/enable', { body: { on: false } }).catch(err => toast(err.message)); await gone('Twitch turned off')(); });
+    if (act('tw-remove')) slideOn(act('tw-remove'), async () => { await api('/api/twitch/enable', { body: { on: false } }); await tidy(); }, leave);
     return;
   }
   if (sk === 'youtube') {
@@ -770,18 +778,18 @@ function wireSettings() {
       try { await api('/api/yt/signout', { body: {} }); toast('Signed out of YouTube'); } catch (err) { toast(err.message); }
       await reloadSession(); showSettings('source', 'youtube');
     };
-    if (act('remove')) holdButton(act('remove'), async () => { forgetHome(); await api('/api/yt/enable', { body: { on: false } }).catch(err => toast(err.message)); await gone('YouTube turned off')(); });
+    if (act('remove')) slideOn(act('remove'), async () => { await api('/api/yt/enable', { body: { on: false } }); await tidy(); }, leave);
     return;
   }
-  // Stream links: each has its own hold-to-remove; the last one takes the source with it.
-  group.querySelectorAll('[data-stream]').forEach(b => holdButton(b, async () => {
-    try {
+  // Stream links: each has its own slide; the last one takes the source with it.
+  group.querySelectorAll('[data-stream]').forEach(b => {
+    let last = false;
+    slideOn(b, async () => {
       const r = await api(`/api/sources/${sk}/streams/remove`, { body: { id: b.dataset.stream } });
-      forgetHome();
-      if (r.gone) return await gone('Stream removed')();
-      toast('Stream removed'); await reloadSession(); showSettings('source', sk);
-    } catch (err) { toast(err.message); }
-  }));
+      last = !!r.gone;
+      if (last) await tidy(); else { forgetHome(); await reloadSession().catch(() => {}); }
+    }, () => (last ? leave() : showSettings('source', sk)));
+  });
   act('rename').onclick = () => {
     const row = act('rename');
     const old = $('src-name').textContent;
@@ -802,13 +810,11 @@ function wireSettings() {
     catch (err) { toast(err.message); }
     refresh.disabled = false; refresh.firstElementChild.textContent = 'Refresh lineup';
   };
-  holdButton(act('remove'), async () => {
-    try { await api(`/api/sources/${sk}/remove`, { body: {} }); forgetHome(); await gone('Source removed')(); }
-    catch (err) {
-      // Already removed (from another screen or phone): the job's done, so go back to Sources.
-      if (err.status === 404 || err.code === 'NO_SOURCE') { forgetHome(); await gone('Source removed')(); } else toast(err.message);
-    }
-  });
+  slideOn(act('remove'), async () => {
+    // (Already removed, from another screen or phone: the job's done.)
+    try { await api(`/api/sources/${sk}/remove`, { body: {} }); } catch (err) { if (err.status !== 404 && err.code !== 'NO_SOURCE') throw err; }
+    await tidy();
+  }, leave);
 }
 
 // Destructive actions need a 1.2 s press, so a bump in the road can't trigger them.

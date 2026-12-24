@@ -8,6 +8,7 @@
 // picture and sound, as it does for Netflix and YouTube TV. Prime Video plays live and in standard definition here, so
 // there is no scrubber; its sign-in says so once (the browse pages no longer carry an SD marker, 2026-12-12). Its live pages (Sports, News, Live TV with its guide) are drawn by prime-live.js: free channels and
 // included events, played the same way. Signing out is in Settings → Sources.
+import { won } from './glass.js';
 import { $, esc, enc, goTo, routeNow } from './util.js';
 import { HELD, backdrop, chrome, codeTiles } from './app.js';
 import { PLAY_DARK, api, reloadSession, session, signedOutBy, toast, view } from './core.js';
@@ -316,7 +317,7 @@ async function signIn() {
     if (!here() || !$('pv-state')) return;
     try {
       const s = await api('/api/prime/signin');
-      if (s && s.done) { await reloadSession().catch(() => {}); toast('Prime Video added. It’s in Watch now.'); return showPrime(tab); }
+      if (s && s.done) { await reloadSession().catch(() => {}); return won(() => { toast('Prime Video added. It’s in Watch now.'); return showPrime(tab); }); }
     } catch (err) { return signInError(err && err.message); } // (the code ran out, or Amazon refused: said, with a way to start again)
     timer = setTimeout(poll, 3000);
   };

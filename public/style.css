@@ -20,6 +20,7 @@
   --glass-line: rgba(255,255,255,.14);
   --blur: blur(30px) saturate(180%);
   --blue: #0A84FF;
+  --lit: #7AC0FF; /* the chosen tab's name on the bar's glass */
   --accent: #F5F5F7;
   --danger: #FF453A;
   --ok: #30D158;
@@ -48,8 +49,11 @@ h2 a { display: inline-flex; align-items: center; gap: 6px; }
 h2 a::after { content: ''; width: 10px; height: 10px; border: solid var(--fg-2); border-width: 0 2.6px 2.6px 0; transform: rotate(-45deg); margin-left: 2px; }
 .err { color: var(--danger); min-height: 1.4em; margin: 10px 0 0; }
 
+/* A panel that opens over a page: Watch and Music, the pins, sheets, sign-in and pairing. Its glass is glass.js `panel`; this is
+   its look without it. */
+.shelf, .fan, .search-drop, .ss-sheet, .sheet-card.glass:not(.tour), .fs-hop-card.glass, .setup-card.glass { background: var(--pane); border: 1px solid rgba(255,255,255,.16); backdrop-filter: blur(16px) saturate(160%); -webkit-backdrop-filter: blur(16px) saturate(160%); box-shadow: inset 0 1px 0 rgba(255,255,255,.14), 0 24px 80px rgba(0,0,0,.5); }
 .glass { background: var(--glass); border: 1px solid var(--glass-line); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); }
-body.flat .glass, body.flat .glass-btn, body.flat .dock, body.flat .search input, body.flat .t-btn, body.flat .menu, body.flat .sheet-card { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; background-color: var(--panel-2) !important; }
+body.flat .glass, body.flat .glass-btn, body.flat .dock, body.flat .search input, body.flat .t-btn, body.flat .menu, body.flat .shelf, body.flat .sheet-card { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; background-color: var(--panel-2) !important; }
 body.flat .backdrop { display: none; }
 
 /* Artwork color behind the page */
@@ -68,7 +72,7 @@ body.flat .backdrop { display: none; }
 .search input { width: 100%; height: 52px; padding: 0 20px 0 48px; border-radius: 26px; border: 1px solid var(--line); background: rgba(255,255,255,.08); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); font-weight: 500; outline: none; }
 .search input:focus { border-color: rgba(255,255,255,.3); }
 .glass-btn { position: relative; flex: 0 0 56px; width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; background: rgba(255,255,255,.08); border: 1px solid var(--line); backdrop-filter: blur(30px); -webkit-backdrop-filter: blur(30px); color: var(--fg); }
-.glass-btn.on { background: var(--fg); color: var(--bg); }
+.glass-btn.on { background: var(--fg); color: var(--bg); } body.flat .glass-btn.on { background-color: var(--fg) !important; }
 /* On a title (a film, a show, an album…): a way back to the page it was opened from, in the brand's place. */
 .back-pill { flex: 0 1 auto; min-width: 0; max-width: 320px; height: 56px; display: flex; align-items: center; gap: 8px; padding: 0 22px 0 16px; border-radius: 28px; background: rgba(255,255,255,.08); border: 1px solid var(--line); backdrop-filter: blur(30px); -webkit-backdrop-filter: blur(30px); color: var(--fg); font-size: 19px; font-weight: 600; text-decoration: none; }
 .back-pill svg { flex: 0 0 auto; }
@@ -81,15 +85,16 @@ body.flat .back-pill { backdrop-filter: none; -webkit-backdrop-filter: none; bac
 body:has(#mini:not([hidden])) .view { padding-bottom: 220px; }
 
 /* ---- Floating tab bar ----------------------------------------------------------------- */
-.dock { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 10; max-width: calc(100vw - 48px); height: 66px; padding: 4px; border-radius: 33px; background: var(--pane); border: 1px solid rgba(255,255,255,.12); backdrop-filter: blur(40px) saturate(180%); -webkit-backdrop-filter: blur(40px) saturate(180%); box-shadow: 0 20px 50px rgba(0,0,0,.55); display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
-.dock a { flex: 0 0 auto; height: 56px; padding: 0 24px; border-radius: 28px; display: flex; align-items: center; gap: 8px; font-size: 17px; font-weight: 600; color: var(--fg-on); white-space: nowrap; }
+.dock { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 10; max-width: calc(100vw - 48px); height: 72px; box-sizing: border-box; padding: 3px 7px; border-radius: 36px; background: var(--pane); border: 1px solid rgba(255,255,255,.12); backdrop-filter: blur(40px) saturate(180%); -webkit-backdrop-filter: blur(40px) saturate(180%); box-shadow: 0 20px 50px rgba(0,0,0,.55); display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
+.dock a { position: relative; flex: 0 0 auto; min-width: 88px; height: 64px; box-sizing: border-box; padding: 0 16px; border-radius: 32px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 15px; line-height: 18px; font-weight: 600; color: var(--fg); white-space: nowrap; }
+.dock a > svg:not(.mark) { width: 26px; height: 26px; }
 /* A controller in use: the letters of what turns the tabs, at either end of the dock and of a page's own tabs (nav.js). */
 body.pad-on:not(.rm) #dock::before, body.pad-on:not(.rm) #dock::after, body.pad-on:not(.rm) #view .lib-tabs::before, body.pad-on:not(.rm) #view .lib-tabs::after { content: 'LB'; flex: 0 0 auto; align-self: center; min-width: 36px; height: 27px; padding: 0 7px; box-sizing: border-box; border: 1.5px solid rgba(255,255,255,.4); border-radius: 9px; color: var(--fg); font-size: 13px; font-weight: 700; line-height: 24px; text-align: center; }
 body.pad-on:not(.rm) #dock::before { margin: 0 4px 0 8px; } body.pad-on:not(.rm) #dock::after { content: 'RB'; margin: 0 8px 0 4px; }
 body.pad-on:not(.rm) #view .lib-tabs::before { content: 'LT'; } body.pad-on:not(.rm) #view .lib-tabs::after { content: 'RT'; }
 body.pad-on.pad-ps #dock::before { content: 'L1' !important; } body.pad-on.pad-ps #dock::after { content: 'R1' !important; } body.pad-on.pad-ps #view .lib-tabs::before { content: 'L2' !important; } body.pad-on.pad-ps #view .lib-tabs::after { content: 'R2' !important; }
 .dock a small { font-weight: 500; font-size: 15px; color: var(--fg-on); }
-.dock a.on { background: rgba(255,255,255,.16); color: var(--fg); }
+.dock a.on { background: rgba(0,0,0,.34); color: var(--lit); }
 
 /* ---- Buttons ------------------------------------------------------------------------------ */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 12px; min-height: 60px; padding: 0 28px; border-radius: 30px; border: 0; background: var(--fg); color: var(--bg); font-size: 20px; font-weight: 600; }
@@ -251,9 +256,9 @@ body.scrolled:has(#bb) .bar { background: linear-gradient(var(--bg) 30%, rgba(5,
 .title-logo { display: block; max-width: min(560px, 70vw); max-height: 180px; margin: 0 0 14px; object-fit: contain; object-position: left bottom; filter: drop-shadow(0 6px 24px rgba(0,0,0,.6)); }
 .btn-sub { font-weight: 500; opacity: .6; margin-left: 4px; }
 /* ---- Dock shelf: the apps of one kind (Watch, Music), a second row the size of the dock ---- */
-.dock a .dock-up { display: grid; place-items: center; opacity: .55; margin-left: -4px; transition: transform .2s, opacity .2s; }
+.dock a .dock-up { position: absolute; right: 12px; top: 16px; display: grid; place-items: center; opacity: .7; transition: transform .2s, opacity .2s; }
 .dock a.shelf-open .dock-up { transform: rotate(180deg); opacity: 1; }
-.shelf { position: fixed; bottom: 102px; left: 50%; z-index: 12; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; padding: 6px; border-radius: 34px; background: rgba(30,30,32,.62); border: 1px solid rgba(255,255,255,.12); backdrop-filter: blur(40px) saturate(180%); -webkit-backdrop-filter: blur(40px) saturate(180%); box-shadow: 0 30px 80px rgba(0,0,0,.6); max-width: calc(100vw - 32px); box-sizing: border-box; overflow-x: auto; scrollbar-width: none; opacity: 0; transform: translate(-50%, 18px) scale(.97); transform-origin: 50% 100%; transition: opacity .18s, transform .26s cubic-bezier(.2,.8,.2,1); pointer-events: none; }
+.shelf { position: fixed; bottom: 102px; left: 50%; z-index: 12; max-width: calc(100vw - 32px); box-sizing: border-box; opacity: 0; transform: translate(-50%, 16px) scale(.4); transform-origin: var(--ox, 50%) 100%; transition: opacity .16s, transform .2s cubic-bezier(.4,0,.8,.4); pointer-events: none; }
 /* Every shelf is the same thing at a different count: cells of ONE size, four to a row (app.js sets --cols, and takes
    columns away until it fits the screen), each group ("Your libraries", "Streaming services") scrolling past three rows.
    It is as wide as its cells wherever it stands (left to itself a fixed box may only be as wide as the room to its right,
@@ -263,10 +268,11 @@ body.scrolled:has(#bb) .bar { background: linear-gradient(var(--bg) 30%, rgba(5,
    (docs/adding-a-service.md, "A service's logo"). */
 .shelf { --cellH: 64px; --cellW: 176px; --pad: 16px; --C: 20px; --lab: 18px; --ico: 22px; --edge: 8px;
   --L: calc(var(--cellH) / 2 - var(--edge)); --slotW: calc(var(--cellW) - 2 * var(--pad));
-  display: block; width: max-content; overflow: hidden; border-radius: calc(var(--cellH) / 2 + 6px); }
-.shelf-tiles { display: grid; grid-template-columns: repeat(var(--cols, 1), var(--cellW)); gap: 4px; max-height: calc(3 * var(--cellH) + 8px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+  display: block; width: max-content; overflow: hidden; padding: 12px 16px 16px; border-radius: 32px; }
+.shelf-tiles { display: grid; grid-template-columns: repeat(var(--cols, 1), var(--cellW)); gap: 8px; max-height: calc(3 * var(--cellH) + 16px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
 .shelf-tiles::-webkit-scrollbar { display: none; }
-.shelf-tiles + .shelf-sec { margin-top: 4px; }
+.shelf-tiles + .shelf-sec { margin-top: 8px; }
+.shelf > .shelf-tiles:nth-child(2) { margin-top: 4px; } /* (a shelf of one group has no heading) */
 /* Narrow (a phone, a small window): smaller cells, and each group one row that scrolls sideways. */
 @media (max-width: 1099px), (max-height: 599px) {
   .shelf { --cellH: 60px; --cellW: 172px; --pad: 20px; --C: 16px; --lab: 16px; --ico: 20px; --edge: 6px; width: calc(100vw - 32px); }
@@ -274,18 +280,20 @@ body.scrolled:has(#bb) .bar { background: linear-gradient(var(--bg) 30%, rgba(5,
   .shelf-tiles > .shelf-tile { flex: 0 0 var(--cellW); }
 }
 .shelf-tile { justify-content: center; }
-.shelf.open { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+.shelf.open { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; transition: opacity .12s, transform .5s linear(0,.16,.45,.72,.9,1.01,1.05,1.055,1.04,1.02,1.007,1,.997,.998,1); }
+.shelf > :is(.shelf-tiles, .shelf-sec, .shelf-head) { opacity: 0; transition: opacity .1s; }
+.shelf.open > :is(.shelf-tiles, .shelf-sec, .shelf-head) { opacity: 1; transition: opacity .2s .12s; }
 .shelf[hidden] { display: none; }
-.shelf-tile { position: relative; flex: 0 0 auto; min-width: 0; height: var(--cellH); padding: 0 var(--pad); border-radius: calc(var(--cellH) / 2); display: flex; align-items: center; gap: 12px; font-size: var(--lab); font-weight: 600; color: var(--fg); text-decoration: none; white-space: nowrap; transition: transform .15s, background .15s; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+.shelf-tile { position: relative; flex: 0 0 auto; min-width: 0; height: var(--cellH); padding: 0 var(--pad); border-radius: 16px; background: rgba(255,255,255,.08); display: flex; align-items: center; gap: 12px; font-size: var(--lab); font-weight: 600; color: var(--fg); text-decoration: none; white-space: nowrap; transition: transform .15s, background .15s; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
 .shelf-tile:active { transform: scale(.97); background: rgba(255,255,255,.16); }
 .shelf-tile svg { flex: none; width: var(--ico); height: var(--ico); color: var(--fg-2); }
 .shelf-tile b { font-weight: 600; }
-.shelf-tile small { font-size: 14px; font-weight: 500; color: var(--fg-2); }
+.shelf-tile small { font-size: 15px; font-weight: 500; color: var(--fg-on); }
 /* A library: its mark and its name, which wraps to a second line and then ends in "…". */
 .shelf-tile .lbl { min-width: 0; line-height: 1.08; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .shelf-tile .lbl small { display: block; margin-top: 2px; }
-/* Pinned to the dock: a dot in the corner. */
-.shelf-tile.pinned::after { content: ''; position: absolute; right: calc(var(--cellH) * .22); top: calc(var(--cellH) * .18); width: 7px; height: 7px; border-radius: 50%; background: var(--fg); }
+/* Pinned to the dock: a pin in the corner. */
+.shelf-tile .pin-mark { position: absolute; right: 6px; top: 6px; width: 16px; height: 16px; color: var(--fg-on); }
 /* A service's logo (icons.js LOGOS, class "mark"): every one looks the same size, whatever its shape. It is drawn C × f
    tall (f blends equal lettering with equal area), no taller than 1.6 × C, no wider than the slot (the cell less its
    padding), then moved so its lettering's centre line (mid) is the cell's: a part that hangs below or rises above uses
@@ -303,7 +311,7 @@ body.scrolled:has(#bb) .bar { background: linear-gradient(var(--bg) 30%, rgba(5,
 .dock a { --C: 16px; --L: 24px; --slotW: 120px; } /* (a pinned logo in the dock: lettering the height of the tabs' names) */
 /* A service whose sign-in ended keeps its place: its logo dimmed and raised, "Sign in" under it in amber (the colour of
    its row in Settings → Sources). */
-.shelf-tile.has-mark small { position: absolute; left: 0; right: 0; bottom: calc(var(--cellH) * .1); text-align: center; font-size: 13px; font-weight: 600; }
+.shelf-tile.has-mark small { position: absolute; left: 0; right: 0; bottom: calc(var(--cellH) * .1); text-align: center; font-size: 15px; line-height: 16px; font-weight: 600; }
 .shelf-tile.out svg.mark { opacity: .42; margin-top: calc(var(--C) * -.9); }
 .shelf-tile.out small { color: #FFB340; font-weight: 700; }
 .kind svg.mark { width: 80%; height: 80%; }
@@ -316,7 +324,7 @@ body.scrolled:has(#bb) .bar { background: linear-gradient(var(--bg) 30%, rgba(5,
 .wv-pg-at { min-width: 70px; text-align: center; opacity: .8; }
 .wv-paged .card[hidden] { display: none; }
 .wv .nfh-grid:has(> .card:not(.wide)) { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
-.shelf-sec { padding: 8px var(--pad) 4px; color: var(--fg-2); font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+.shelf-sec { padding: 4px 4px 8px; color: var(--fg-on); font-size: 15px; line-height: 20px; font-weight: 600; }
 @media (max-width: 1100px) { .shelf { bottom: 96px; } }
 /* An app's mark: on shelf tiles, pins and Settings. */
 .app-g { flex: 0 0 auto; width: 48px; height: 48px; border-radius: 13px; display: grid; place-items: center; color: #fff; background: #3a3a40; }
@@ -327,7 +335,7 @@ body.scrolled:has(#bb) .bar { background: linear-gradient(var(--bg) 30%, rgba(5,
 @media (max-width: 900px) { .dock a.dock-pin { padding: 0 14px; } .dock a.dock-pin .pin-name { display: none; } }
 .set-row .app-g { width: 40px; height: 40px; border-radius: 11px; } .set-row .app-g svg { width: 22px; height: 22px; }
 .set-row.pin-row { justify-content: flex-start; } .set-row.pin-row .switch { margin-left: auto; }
-@media (prefers-reduced-motion: reduce) { .shelf, .shelf-tile, .dock a .dock-up { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .shelf, .shelf-tile, .dock a .dock-up { transition: none; } .shelf, .shelf.open { transform: translate(-50%, 0); transition: opacity .15s; } }
 /* ---- Music ---- */
 .mz-row { gap: 22px; }
 .mz-card { flex: 0 0 200px; width: 200px; min-width: 0; display: flex; flex-direction: column; gap: 6px; color: var(--fg); }
@@ -357,17 +365,17 @@ body.scrolled:has(#bb) .bar { background: linear-gradient(var(--bg) 30%, rgba(5,
 .mz-track .tt span { color: var(--fg-2); font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mz-track .d { color: var(--fg-2); font-variant-numeric: tabular-nums; }
 /* the mini player above the dock */
-.mini { position: fixed; left: 50%; transform: translateX(-50%); bottom: 100px; z-index: 11; width: min(760px, calc(100% - 48px)); height: 76px; border-radius: 24px; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 10px; box-sizing: border-box; overflow: hidden; }
+.mini { position: fixed; left: 50%; transform: translateX(-50%); bottom: 100px; z-index: 11; width: min(760px, calc(100% - 48px)); height: 100px; border-radius: 24px; display: flex; align-items: center; gap: 8px; padding: 0 12px 26px; box-sizing: border-box; overflow: hidden; }
 /* The mini bar holding an episode's video: the picture, small and live. */
 /* …as a small player of its own in the bottom corner: the picture on top, its name and Pause and Stop under it. */
-.mini.pip { left: auto; right: 24px; transform: none; bottom: 108px; width: 460px; max-width: calc(100% - 48px); height: auto; display: block; padding: 0; border-radius: 22px; }
+.mini.pip { left: auto; right: 24px; transform: none; bottom: 108px; width: 460px; max-width: calc(100% - 48px); height: auto; display: block; padding: 0; border-radius: 24px; }
 .player.swiping { transition: none; transform-origin: 85% 90%; }
 .player { touch-action: none; }
 .mini.pip { transform-origin: 0 0; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; overflow: visible; }
-.mini.pip .pip-open { border-radius: 22px 22px 0 0; overflow: hidden; }
+.mini.pip .pip-open { border-radius: 24px 24px 0 0; overflow: hidden; }
 /* The line along the bottom is cut to the card's own corners. (A corner radius can't do it:
    on a line 3px high it shrinks to 3px, and the line's ends stick out past the card.) */
-.mini.pip .mini-bar { clip-path: inset(-18px 0 0 0 round 0 0 21px 21px); }
+
 /* The arc to drag for a new size: just outside the card's inner corner (the one across from
    where it is docked), so it covers neither the picture nor the buttons. */
 .pip-size { position: absolute; width: 44px; height: 44px; touch-action: none; filter: drop-shadow(0 1px 4px rgba(0,0,0,.55)); transition: transform .2s cubic-bezier(.34, 1.56, .64, 1); }
@@ -395,7 +403,7 @@ body.flat .pip-bin.on.hot { background-color: var(--danger) !important; }
 .player:not(.swiping) { transition: transform .2s ease, opacity .2s ease; } /* (a swipe let go early eases back) */
 .mini.pip .pip-open { display: block; width: 100%; padding: 0; border: 0; background: #000; cursor: pointer; }
 .mini.pip .mini-pip { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; border-radius: 0; }
-.mini.pip .pip-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px 9px 16px; }
+.mini.pip .pip-row { display: flex; align-items: center; gap: 8px; padding: 8px 12px 36px 16px; }
 .mini.pip .pip-row .mini-open { height: auto; padding: 0; }
 .mini-pip { height: 60px; width: auto; aspect-ratio: 16 / 9; border-radius: 10px; background: #000; flex: 0 0 auto; }
 .p-poster { position: absolute; inset: 0; margin: auto; max-width: min(60vh, 70vw); max-height: 60vh; border-radius: 22px; box-shadow: 0 30px 80px rgba(0,0,0,.6); z-index: 1; }
@@ -405,28 +413,29 @@ body.flat .pip-bin.on.hot { background-color: var(--danger) !important; }
 .mini-txt b, .mini-txt span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mini-txt b { font-size: 17px; }
 .mini-txt span { color: var(--fg-2); font-size: 15px; }
-.mini-ctl { display: flex; gap: 2px; }
+.mini-ctl { display: flex; gap: 8px; }
 .mini-ctl .skip svg, body:not(.rm) .np-ctl .skip svg { width: 36px; height: 36px; max-width: none; }
 .mini.pip .mini-ctl button { width: 48px; height: 48px; }
 .mini.pip .mini-ctl .skip svg { width: 32px; height: 32px; }
-.mini-ctl button { width: 56px; height: 56px; border-radius: 50%; border: 0; background: transparent; color: var(--fg); display: grid; place-items: center; cursor: pointer; }
-.mini-ctl button:active { background: rgba(255,255,255,.12); }
-.mini-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(255,255,255,.12); }
-.mini-bar i { display: block; height: 100%; width: 0; background: var(--fg); }
+.mini-ctl button { width: 56px; height: 56px; border-radius: 50%; border: 0; background: rgba(255,255,255,.08); color: var(--fg); display: grid; place-items: center; cursor: pointer; }
+.mini-ctl button:active { background: rgba(255,255,255,.16); }
+/* The line you move through it by: the player's own bar, inside the card (public/glass.js seekBar draws over it). */
+.mini-bar { position: absolute; left: 16px; right: 16px; bottom: 14px; height: 6px; border-radius: 3px; overflow: hidden; background: rgba(255,255,255,.22); }
+.mini-bar i { display: block; height: 100%; width: 0; border-radius: 3px; background: var(--fg); }
 /* The music mini player's line is also where you move through the song: a strip along the bottom
    edge takes the press (its buttons stay above it); held, the line lifts into a track with a knob. */
-.mini-seek { position: absolute; left: 0; right: 0; bottom: 0; height: 24px; z-index: 1; touch-action: none; cursor: pointer; }
+.mini-seek { position: absolute; left: 16px; right: 16px; bottom: 0; height: 34px; z-index: 1; touch-action: none; cursor: pointer; }
 .mini > .mini-ctl, .mini.pip .pip-row .mini-ctl { position: relative; z-index: 2; } /* (the small video player's buttons too: its line is moved through the same way, public/playback.js wireMiniSeek) */
-.mini.pip .mini-seek { height: 18px; cursor: pointer; } /* (no higher: a tap on the title above it opens the player) */
-.mini-seek .mini-bar { transition: left .16s ease, right .16s ease, bottom .16s ease, height .16s ease, border-radius .16s ease; }
+
+.mini-seek .mini-bar { left: 0; right: 0; overflow: visible; transition: background .16s ease; }
 .mini-seek .mini-bar i { position: relative; }
 .mini-knob { position: absolute; right: -7px; top: 50%; width: 14px; height: 14px; margin-top: -7px; border-radius: 50%; background: var(--fg); box-shadow: 0 2px 8px rgba(0,0,0,.5); transform: scale(0); transition: transform .16s ease; }
-.mini.seeking .mini-seek .mini-bar { left: 18px; right: 18px; bottom: 4px; height: 5px; border-radius: 3px; background: rgba(255,255,255,.22); }
-.mini.seeking .mini-seek .mini-bar i { border-radius: 3px; }
+.mini-seek.liquid .mini-bar { visibility: hidden; }
+
 .mini.seeking .mini-knob { transform: scale(1); }
 .mini.seeking .mini-txt span { color: var(--fg); font-variant-numeric: tabular-nums; }
 .mini-seek:focus-visible { outline: none; }
-.mini-seek:focus-visible .mini-bar { height: 5px; background: rgba(255,255,255,.3); }
+.mini-seek:focus-visible .mini-bar { outline: 2px solid var(--fg); outline-offset: 4px; }
 @media (prefers-reduced-motion: reduce) { .mini-seek .mini-bar, .mini-knob { transition: none; } }
 /* Now Playing */
 /* (body:not(.rm): the phone remote loads this file too and has its own .np card.) */
@@ -490,6 +499,12 @@ body:not(.rm) .np-q .d { color: var(--fg-2); }
   body:not(.rm) .np-t h1 { font-size: 30px; }
   .mz-head { flex-direction: column; align-items: flex-start; }
   .mini { bottom: 92px; }
+}
+/* A phone: the small player as wide as the bar under it, and the song's name gets the room (Previous and the thumbs are on the full player). */
+@media (max-width: 640px) {
+  .mini:not(.pip) { width: calc(100% - 24px); }
+  .mini:not(.pip) .mini-ctl :is([data-m="prev"], [data-m="like"], .mz-rate) { display: none; }
+  .mini:not(.pip) .mini-ctl button { width: 48px; height: 48px; }
 }
 /* A tablet upright: Up next has room under the controls (the cover a little smaller, the column as wide as the list wants). */
 @media (max-width: 1000px) and (min-height: 1100px) { body:not(.rm) .np-queue { display: block; } body:not(.rm) .np-cover { width: min(30vh, 80vw); } body:not(.rm) .np-main { width: min(560px, 100%); flex: none; } }
@@ -629,9 +644,9 @@ body:has(#yt-body)::after { content: ''; position: fixed; inset: 0; z-index: -1;
 
 /* ---- Settings ------------------------------------------------------------------------------------------- */
 .settings { display: grid; grid-template-columns: 300px 1fr; gap: 28px; max-width: 1240px; margin: 0 auto; align-items: start; }
-.set-nav { position: sticky; top: 100px; border-radius: 26px; padding: 8px; display: flex; flex-direction: column; gap: 2px; }
+.set-nav { position: sticky; top: 100px; border-radius: 24px; padding: 8px; display: flex; flex-direction: column; gap: 2px; }
 .set-nav a { display: flex; align-items: center; gap: 14px; min-height: 56px; padding: 0 14px; border-radius: 16px; font-weight: 600; font-size: 18px; }
-.set-nav a.on { background: rgba(255,255,255,.14); }
+.set-nav a.on { background: rgba(0,0,0,.34); color: var(--lit); }
 /* Who's watching: the first row, with the profile's picture. */
 .set-nav a.set-who { margin-bottom: 6px; padding-bottom: 8px; padding-top: 8px; border-bottom: 1px solid rgba(255,255,255,.1); border-radius: 16px 16px 0 0; }
 .set-ico.set-who-av { border-radius: 50%; overflow: hidden; padding: 0; }
@@ -703,11 +718,11 @@ button.add-row { width: 100%; background: none; border: 0; font: inherit; font-w
 
 /* ---- Sheet, toast ----------------------------------------------------------------------------------------- */
 .sheet { position: fixed; inset: 0; z-index: 40; background: rgba(0,0,0,.55); display: grid; place-items: center; padding: 24px; }
-.sheet-card { width: min(1000px, 100%); border-radius: 36px; padding: 36px; background: var(--glass-strong); box-shadow: 0 30px 90px rgba(0,0,0,.6); }
+.sheet-card { width: min(1000px, 100%); border-radius: 32px; padding: 32px; }
 .toast-act { flex: 0 0 auto; min-height: 48px; padding: 0 24px; border: 0; border-radius: 24px; background: var(--fg); color: var(--bg); font: inherit; font-weight: 700; cursor: pointer; }
 .toast-act.quiet { background: rgba(255,255,255,.14); color: var(--fg); } .toast-act + .toast-act { margin-left: -8px; }
 /* Watched / unwatched (app.js openItemSheet): a compact sheet in the game menu's style */
-.sheet-card.compact { width: min(520px, 100%); padding: 24px; background: var(--glass); } /* the same glass as the game menu and dock */
+.sheet-card.compact { width: min(520px, 100%); padding: 24px; }
 .sheet:has(.sheet-card.compact) { background: rgba(0,0,0,.3); }
 .item-sheet { display: flex; flex-direction: column; gap: 10px; }
 .item-sheet .btn.block { margin-top: 0; }
@@ -871,6 +886,7 @@ body.flat .toast { backdrop-filter: none; -webkit-backdrop-filter: none; backgro
 .mv-knob { position: absolute; left: var(--pct); top: 50%; width: 20px; height: 20px; margin: -10px 0 0 -10px; border-radius: 50%; background: var(--fg); box-shadow: 0 2px 8px rgba(0,0,0,.5); transition: transform .12s; }
 .mv-seek.held .mv-knob { transform: scale(1.3); }
 .mv-seek:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; border-radius: 8px; }
+.mv-seek.liquid::before, .mv-seek.liquid :is(.mv-fill, .mv-knob) { display: none; }
 .mv-tile:not(.sel) :is(.mv-ctl, .mv-time) { display: none; }
 .mv-spk, .mv-ctl, .mv-time { transition: opacity .2s cubic-bezier(.2,.8,.2,1); }
 .controls.hide ~ .mv-layer :is(.mv-spk, .mv-ctl, .mv-time, .mv-mark), .mv-layer.dragging :is(.mv-spk, .mv-ctl, .mv-time, .mv-mark) { opacity: 0; pointer-events: none; }
@@ -911,15 +927,16 @@ body.flat .mv-layer.dragging ~ .mv-bin.hot { background-color: var(--danger) !im
 #player:not(.multi) > .screen { transition: height .3s cubic-bezier(.2,.8,.2,1); }
 #player:not(.multi) > .controls { transition: opacity .25s, bottom .3s cubic-bezier(.2,.8,.2,1); }
 .p-tools :is(#p-sc, #p-rep).on { background: var(--fg); color: var(--bg); }
-/* Autoplay (YouTube): a small switch, its knob a play mark when on and a pause mark when off. */
-.p-tools .cap.icon.ap-sw { width: 64px; }
-.ap-trk { position: relative; width: 40px; height: 22px; border-radius: 11px; background: rgba(255,255,255,.28); transition: background .2s; pointer-events: none; }
-.ap-kn { position: absolute; top: -2px; left: -2px; width: 26px; height: 26px; border-radius: 50%; background: #e9e9ea; color: #1c1c1e; display: flex; align-items: center; justify-content: center; box-shadow: 0 1px 3px rgba(0,0,0,.4); transition: transform .2s cubic-bezier(.2,.8,.2,1), background .2s; }
-.ap-sw.on .ap-trk { background: rgba(255,255,255,.85); }
-.ap-sw.on .ap-kn { transform: translateX(18px); background: #fff; }
-.ap-sw .ap-on, .ap-sw.on .ap-off { display: none; }
-.ap-sw.on .ap-on { display: block; }
-@media (prefers-reduced-motion: reduce) { .ap-trk, .ap-kn { transition: none; } }
+/* Autoplay (YouTube): its mark and the switch. The switches drawn in a button share one look (public/glass.js toggle draws over it). */
+.p-tools .cap.icon.ap-sw { width: auto; padding: 0 12px; gap: 10px; display: flex; align-items: center; }
+.p-tools .cap.icon.ap-sw[hidden] { display: none; }
+.ap-trk, .game-sw .sw, .ps-switch i { position: relative; inset: auto; display: block; flex: 0 0 64px; width: 64px; height: 28px; border-radius: 14px; background: rgba(120,120,128,.36); transform: none; opacity: 1; transition: background-color .2s; pointer-events: none; }
+:is(.ap-trk, .game-sw .sw, .ps-switch i)::after { content: ''; position: absolute; top: 2px; left: 2px; width: 38px; height: 24px; border-radius: 12px; background: #fff; transition: transform .2s cubic-bezier(.2,.8,.2,1); }
+:is(.ap-sw.on .ap-trk, .game-sw .sw.on, .ps-switch.on i) { background: var(--ok); }
+:is(.ap-sw.on .ap-trk, .game-sw .sw.on, .ps-switch.on i)::after { transform: translateX(22px); }
+:is(.ap-trk, .game-sw .sw, .ps-switch i).liquid { background: none; }
+:is(.ap-trk, .game-sw .sw, .ps-switch i).liquid::after { display: none; }
+@media (prefers-reduced-motion: reduce) { :is(.ap-trk, .game-sw .sw, .ps-switch i), :is(.ap-trk, .game-sw .sw, .ps-switch i)::after { transition: none; } }
 #player:has(#p-upnext:not([hidden])) #p-next { display: none; } /* (the card says what is next: the pill would say it twice) */
 .mv-rule:has(+ #mv-sc[hidden]) { display: none; } /* (no Scores for this person: no line over nothing in the pill) */
 .sc-strip { position: absolute; left: 0; right: 0; bottom: 0; height: var(--sc); z-index: 6; box-sizing: border-box; display: flex; align-items: stretch; overflow: hidden; font-size: clamp(16px, 1.2vw, 23px); line-height: 1.2; background: #141416; border-top: 1px solid rgba(255,255,255,.1); touch-action: none; -webkit-user-select: none; user-select: none; }
@@ -1150,7 +1167,7 @@ button.live-badge { border: 0; font-family: inherit; }
    and phone (≤ 640 px). Safe areas keep clear of notches and home bars. */
 .search { min-width: 0; }
 .bar { padding-top: max(18px, env(safe-area-inset-top)); }
-.dock { bottom: max(22px, env(safe-area-inset-bottom)); }
+.dock { bottom: max(18px, env(safe-area-inset-bottom)); }
 
 @media (max-width: 1000px) {
   .bar { padding-left: 24px; padding-right: 24px; gap: 10px; }
@@ -1234,8 +1251,8 @@ button.live-badge { border: 0; font-family: inherit; }
 
   /* Settings */
   .settings { grid-template-columns: 1fr; gap: 14px; }
-  .set-nav { position: static; flex-direction: row; overflow-x: auto; padding: 6px; border-radius: 20px; scrollbar-width: none; }
-  .set-nav a { white-space: nowrap; min-height: 46px; font-size: 15px; gap: 8px; padding: 0 10px; }
+  .set-nav { position: static; flex-direction: row; overflow-x: auto; padding: 8px; border-radius: 24px; scrollbar-width: none; }
+  .set-nav a { white-space: nowrap; min-height: 48px; font-size: 15px; gap: 8px; padding: 0 10px; }
   .set-ico { width: 28px; height: 28px; }
   .set-main h1 { font-size: 28px; }
   .set-row { flex-wrap: wrap; padding: 12px 14px; }
@@ -1321,7 +1338,7 @@ button.live-badge { border: 0; font-family: inherit; }
 .sb-step.cur .sb-dot { background: var(--fg); color: #000; }
 .sb-line { width: 48px; height: 2px; border-radius: 1px; background: rgba(255,255,255,.18); }
 .sb-line.on { background: rgba(255,255,255,.55); }
-.setup-card { position: relative; width: min(980px, 100%); padding: 48px; border-radius: 40px; display: flex; gap: 56px; align-items: center; background: rgba(30,30,32,.72); box-shadow: 0 40px 120px rgba(0,0,0,.55); }
+.setup-card { position: relative; width: min(980px, 100%); padding: 48px; border-radius: 32px; display: flex; gap: 56px; align-items: center; }
 .setup-card.narrow { width: min(760px, 100%); justify-content: center; }
 .sc-close, .sc-back { position: absolute; top: 24px; }
 .sc-close { right: 24px; }
@@ -1375,6 +1392,13 @@ button.live-badge { border: 0; font-family: inherit; }
 @media (prefers-reduced-motion: reduce) { .sc-dev.joined::after, .sc-dev.joined .bt-ico { animation: none; } .sc-dev.watch .bt-o { width: 72px; height: 52px; } .sc-dev.watch .bt-cam { transform: scaleX(.5); } .sc-dev.watch .bt-home { transform: scaleX(2); } }
 .sc-count { margin: 0; display: flex; align-items: center; gap: 10px; font-size: 18px; color: #D1D1D6; }
 .sc-count .dot.ok { box-shadow: 0 0 8px rgba(48,209,88,.7); }
+.sc-here { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+.sc-here[hidden] { display: none; }
+.sc-here .btn { min-height: 56px; }
+.sc-here p { margin: 0; font-size: 17px; line-height: 22px; color: var(--fg-on); overflow-wrap: anywhere; }
+.sc-here b { color: var(--fg); font-weight: 600; }
+.sc-here b.mono { white-space: nowrap; }
+.setup-card :is(.muted, .waiting) { color: var(--fg-on); }
 .setup-foot { font-size: 16px; color: var(--fg-2); text-align: center; overflow-wrap: anywhere; }
 .setup-foot b { color: #D1D1D6; font-weight: 600; }
 .setup-foot .foot-link { color: var(--fg); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
@@ -1388,7 +1412,7 @@ button.live-badge { border: 0; font-family: inherit; }
 .sw-col img.on { opacity: 1; }
 .sw-shade { position: absolute; inset: 0; background: radial-gradient(60% 70% at 50% 50%, rgba(5,5,6,.55), rgba(5,5,6,.92)); }
 .setup.has-wall .ob-glow { display: none; }
-.setup.has-wall > .setup-foot, .setup.has-wall > .step-bar { position: relative; }
+.setup.has-wall > .setup-foot { position: relative; }
 @keyframes sw-up { from { transform: translateY(0); } to { transform: translateY(-50%); } }
 @keyframes sw-down { from { transform: translateY(-50%); } to { transform: translateY(0); } }
 @media (prefers-reduced-motion: reduce) { .sw-col { animation: none; } .sw-col img { transition: none; } }
@@ -1433,7 +1457,7 @@ body.flat .setup-card { background: var(--panel-2); }
 
 @media (max-width: 1000px) {
   .setup-card { flex-direction: column; gap: 28px; text-align: center; }
-  .setup-card .sc-body { align-items: center; }
+  .setup-card :is(.sc-body, .sc-here) { align-items: center; }
   .setup-card .sc-body:has(> .nfp-form) { align-self: stretch; } /* (a sign-in form takes the card's width, not that of its longest line) */
   .pair-sheet { flex-direction: column; gap: 24px; text-align: center; }
   .pair-sheet .sc-body { align-items: center; }
@@ -1471,11 +1495,13 @@ body.flat .group { backdrop-filter: none; -webkit-backdrop-filter: none; backgro
 .set-row.col .hint { white-space: normal; }
 button.set-row, a.set-row { width: 100%; border: 0; border-bottom: 1px solid var(--line); background: transparent; color: var(--fg); text-align: left; font: inherit; justify-content: flex-start; }
 button.set-row:last-child, a.set-row:last-child { border-bottom: 0; }
+.set-row[hidden] { display: none; }
+.set-row.tap { cursor: pointer; } .set-row.tap:active { background: rgba(255,255,255,.06); }
 .set-row .chev { flex: 0 0 auto; color: #6E6E73; }
 .set-row.act { color: var(--blue); font-weight: 600; }
-.set-row.hold { position: relative; overflow: hidden; color: var(--danger); font-weight: 600; touch-action: none; user-select: none; }
-.set-row.hold .fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: rgba(255,69,58,.22); }
-.set-row.hold .lbl { position: relative; }
+.set-row.slide-row { padding: 12px; }
+.row-btns > .slide { flex: 1 0 272px; width: auto; max-width: 360px; }
+@media (max-width: 640px) { .set-row > .slide.sm { flex: 1 0 100%; } .pair-sheet .sc-tile { display: none; } .pair-sheet .sc-body .row-btns { width: 100%; justify-content: center; margin: 0; } }
 .src-row { gap: 16px; }
 .src-row .kind, .src-title .kind { width: 48px; height: 48px; }
 .kind svg { width: 62%; height: 62%; }
@@ -1516,6 +1542,11 @@ button.set-row:last-child, a.set-row:last-child { border-bottom: 0; }
 .lib-head { display: flex; align-items: flex-end; gap: 24px; flex-wrap: wrap; margin-bottom: 8px; }
 .lib-head h1 { margin: 6px 0 0; }
 .lib-tabs { margin: 0 0 4px; }
+/* A page's own tabs: one track, the chosen one in it (their Tabs: public/glass.js tabs). */
+.lib-tabs, .pv-tabs { width: fit-content; max-width: 100%; box-sizing: border-box; padding: 4px; gap: 4px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; border-radius: 28px; background: var(--pane); }
+.lib-tabs::-webkit-scrollbar { display: none; }
+:is(.lib-tabs, .pv-tabs, .pv-head .pv-tabs) > .chip, :is(.lib-tabs, .pv-tabs, .pv-head .pv-tabs) > .chip:not(.on) { flex: none; min-height: 48px; padding: 0 18px; border: 0; border-radius: 24px; background: none; color: var(--fg); backdrop-filter: none; -webkit-backdrop-filter: none; }
+:is(.lib-tabs, .pv-tabs, .pv-head .pv-tabs) > .chip.on { border: 0; background: rgba(0,0,0,.34); color: var(--lit); }
 .lib-tools { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin: 6px 0 18px; }
 .lib-tools .chips { margin: 0; }
 .lib-tools button.chip { cursor: pointer; }
@@ -1542,9 +1573,10 @@ button.set-row:last-child, a.set-row:last-child { border-bottom: 0; }
 
 /* ---- Search dropdown ---- */
 .s-wrap > svg { z-index: 1; }
-.search-drop { position: absolute; top: calc(100% + 10px); left: 50%; transform: translateX(-50%); width: min(640px, calc(100vw - 32px)); max-height: max(260px, calc(100vh - 290px)); /* (ends above the bar at the bottom, which would lie over its last rows) */ overflow-y: auto; overscroll-behavior: contain; z-index: 30; padding: 8px; border-radius: 24px;
-  background: rgba(30,30,34,.88); border: 1px solid rgba(255,255,255,.12); backdrop-filter: blur(40px) saturate(180%); -webkit-backdrop-filter: blur(40px) saturate(180%); box-shadow: 0 30px 80px rgba(0,0,0,.6); animation: sd-in .18s ease both; text-align: left; }
+.search-drop { position: absolute; top: calc(100% + 10px); left: 50%; transform: translateX(-50%); width: min(640px, calc(100vw - 32px)); max-height: max(260px, calc(100vh - 290px)); /* (ends above the bar at the bottom, which would lie over its last rows) */ display: flex; box-sizing: border-box; z-index: 30; padding: 8px; border-radius: 24px; animation: sd-in .18s ease both; text-align: left; }
 @keyframes sd-in { from { opacity: 0; } to { opacity: 1; } }
+.sd-in { flex: 1; min-width: 0; overflow-y: auto; overscroll-behavior: contain; border-radius: 16px; scrollbar-width: none; }
+.sd-in::-webkit-scrollbar { display: none; }
 body.flat .search-drop { backdrop-filter: none; -webkit-backdrop-filter: none; background: var(--panel-2); }
 .sd-head { padding: 10px 14px 8px; font-size: 18px; font-weight: 700; text-align: center; }
 .sd-sub { padding: 14px 14px 6px; font-size: 15px; font-weight: 600; color: var(--fg-2); }
@@ -1560,7 +1592,7 @@ body.flat .search-drop { backdrop-filter: none; -webkit-backdrop-filter: none; b
 .sd-txt { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .sd-txt b { font-size: 18px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sd-txt span { font-size: 15px; color: #D1D1D6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sd-txt em { font-style: normal; font-size: 14px; color: var(--fg-2); }
+.sd-txt em { font-style: normal; font-size: 15px; color: var(--fg-2); }
 .sd-play { flex: 0 0 52px; height: 52px; margin-right: 6px; border-radius: 50%; display: grid; place-items: center; color: var(--fg); }
 .sd-play:hover { background: rgba(255,255,255,.12); }
 .sd-empty { padding: 12px 14px 16px; color: var(--fg-2); text-align: center; margin: 0; }
@@ -1577,7 +1609,7 @@ body.flat .search-drop { backdrop-filter: none; -webkit-backdrop-filter: none; b
 
 /* Full screen (its icon turns inward while on: util.js drawFsBtn) */
 .fs-hop { position: fixed; inset: 0; z-index: 80; background: rgba(0,0,0,.7); display: grid; place-items: center; padding: 24px; animation: sd-in .2s ease both; }
-.fs-hop-card { max-width: 560px; border-radius: 32px; padding: 32px 36px; text-align: center; background: rgba(30,30,32,.85); }
+.fs-hop-card { max-width: 560px; border-radius: 32px; padding: 32px 36px; text-align: center; }
 .fs-hop-card h2 { justify-content: center; margin: 0 0 8px; font-size: 30px; }
 .fs-hop-card p { margin: 0 0 18px; font-size: 20px; color: #D1D1D6; }
 .fs-hop-card b { color: var(--fg); }
@@ -1719,7 +1751,7 @@ button.gl-addr:active { transform: scale(.98); }
 .gl-addr.ok .y { display: inline; stroke-width: 3; }
 /* …with the wall of games behind it (wall.js), and what the card says once the PC is linked */
 .gw-box { position: fixed; inset: 0; overflow: hidden; pointer-events: none; background: #0B0B0D; }
-.gw-box::after { content: ""; position: absolute; inset: 0; background: radial-gradient(70% 80% at 50% 50%, rgba(5,5,6,.72), rgba(5,5,6,.46)), linear-gradient(rgba(5,5,6,.6), transparent 22%, transparent 74%, rgba(5,5,6,.66)); }
+.gw-shade { position: absolute; inset: 0; background: radial-gradient(70% 80% at 50% 50%, rgba(5,5,6,.72), rgba(5,5,6,.46)), linear-gradient(rgba(5,5,6,.6), transparent 22%, transparent 74%, rgba(5,5,6,.66)); }
 .setup.has-games .ob-glow { display: none; }
 body.flat .gw-box { display: none; }
 body.flat .setup.has-games .ob-glow { display: block; }
@@ -1894,11 +1926,6 @@ body.flat .setup.has-games .ob-glow { display: block; }
 
 /* Game menu switch */
 .game-sw { display: flex; justify-content: space-between; align-items: center; }
-/* (a backdrop elsewhere is also called .sw and is tilted: none of that here) */
-.game-sw .sw { inset: auto; display: block; transform: none; opacity: 1; width: 50px; height: 30px; border-radius: 15px; background: rgba(255,255,255,.25); position: relative; flex: 0 0 50px; transition: background-color .2s; }
-.game-sw .sw i { position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; transition: transform .2s cubic-bezier(.2,.8,.2,1); }
-.game-sw .sw.on { background: var(--ok); }
-.game-sw .sw.on i { transform: translateX(20px); }
 
 /* Pull down to shrink: a handle that follows the finger */
 .game-pull { position: absolute; top: 14px; left: 50%; margin-left: -60px; width: 120px; height: 34px; display: grid; place-items: center; z-index: 3; pointer-events: none; opacity: .35; transition: opacity .2s; }
@@ -2539,7 +2566,7 @@ body:not(.rm) .follow.locked .f-np .np-ctl .np-play { background: rgba(245,245,2
 @media (min-width: 641px) and (max-width: 1000px) and (max-height: 1140px) {
   .setup { padding: 84px 24px 48px; }
   .setup-card { flex-direction: row; text-align: left; gap: 32px; padding: 32px; }
-  .setup-card .sc-body { align-items: flex-start; }
+  .setup-card :is(.sc-body, .sc-here) { align-items: flex-start; }
   .setup-card.narrow .sc-center { align-items: center; text-align: center; }
   .sc-qr .qr { width: 260px; height: 260px; padding: 16px; border-radius: 22px; }
   .sc-body h1 { font-size: 36px; }
@@ -2581,6 +2608,7 @@ body:not(.rm) .follow.locked .f-np .np-ctl .np-play { background: rgba(245,245,2
   .setup { padding: 48px 20px 16px; gap: 8px; }
   .setup-card { padding: 18px 26px; gap: 24px; border-radius: 24px; }
   .sc-qr .qr { width: 180px; height: 180px; padding: 10px; border-radius: 16px; }
+  .setup-card .sc-body > svg { display: none; }
   .sc-body { gap: 8px; }
   .sc-body h1 { font-size: 26px; }
   .sc-lede { font-size: 16px; }
@@ -3020,11 +3048,8 @@ body.scrolled:has(#atv-bb) .bar { background: linear-gradient(var(--bg) 30%, rgb
 .pv-top { position: absolute; z-index: 3; top: calc(var(--bar-h, 92px) + 4px); left: max(var(--gut), calc((100vw - var(--sbw, 0px) - 1680px) / 2 + var(--gut))); display: flex; align-items: center; gap: 22px; min-height: 48px; }
 .pv-top .atv-brand { position: static; }
 .pv-tabs { display: flex; gap: 8px; }
-.pv-tabs .chip { min-height: 48px; padding: 0 20px; background: rgba(20,20,22,.5); border-color: var(--glass-line); backdrop-filter: blur(30px); -webkit-backdrop-filter: blur(30px); color: rgba(245,245,247,.86); }
-.pv-tabs .chip.on { background: var(--fg); border-color: var(--fg); color: var(--bg); }
 .pv-head { align-items: center; }
-.pv-head .pv-tabs .chip:not(.on) { background: rgba(255,255,255,.06); border-color: var(--line); backdrop-filter: none; -webkit-backdrop-filter: none; }
-body.flat .pv-tabs .chip:not(.on), body.flat .pv-chip { backdrop-filter: none; -webkit-backdrop-filter: none; background: var(--panel-2); }
+body.flat .pv-chip { backdrop-filter: none; -webkit-backdrop-filter: none; background: var(--panel-2); }
 /* (Prime Video's logos are wide: given more width than Apple's, and less height. Its badge goes with its line under the
    name, where Prime Video's own billboard puts its "#4 in the US".) */
 .pv-bb .bb-logo { max-width: min(520px, 42vw); max-height: min(150px, 100%); }
@@ -3263,8 +3288,8 @@ body:has(> .game) .toast { z-index: 61; } /* (who chose the game, over it: level
   .dock a, .dock .dock-fan { flex: 1 1 0; min-width: 44px; height: 56px; padding: 0; margin: 0; border: 0; border-radius: 28px; background: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font: 600 13px/16px var(--font); color: var(--fg-on); cursor: pointer; transition: transform .18s cubic-bezier(.2,.8,.2,1), background-color .2s, color .2s; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
   .dock a > svg:not(.mark), .dock .dock-fan > svg { flex: none; width: 24px; height: 24px; }
   .dock .dl, .dock a.dock-pin .pin-name:not(.sr-only) { display: block; max-width: 100%; padding: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .dock a.on, .dock .dock-fan.on { color: var(--fg); background: rgba(255,255,255,.16); }
-  .dock a.shelf-open, .dock .dock-fan[aria-expanded="true"] { color: var(--fg); background: rgba(255,255,255,.24); }
+  .dock a.on, .dock .dock-fan.on { color: var(--lit); background: rgba(0,0,0,.34); }
+  .dock a.shelf-open, .dock .dock-fan[aria-expanded="true"] { color: var(--lit); background: rgba(0,0,0,.34); }
   .dock a:active, .dock .dock-fan:active { transform: scale(.96); }
   .dock a .dock-up, .dock .dock-sep, .dock.fanned a.dock-pin { display: none; }
   .dock .dock-fan { display: flex; }
@@ -3278,16 +3303,16 @@ body:has(> .game) .toast { z-index: 61; } /* (who chose the game, over it: level
   /* Watch and Music: a sheet from the bottom over a dimmed page, its apps two to a row under their groups' names. */
   .shelf-scrim { display: block; position: fixed; inset: 0; z-index: 11; background: rgba(0,0,0,.45); opacity: 0; transition: opacity .18s; }
   .shelf-scrim.open { opacity: 1; }
-  .shelf { --cellH: 60px; --pad: 16px; --C: 16px; --lab: 16px; --ico: 20px; --edge: 6px; --slotW: calc((100vw - 32px) / 2 - 32px);
+  .shelf { --cellH: 60px; --pad: 16px; --C: 16px; --lab: 16px; --ico: 20px; --edge: 6px; --slotW: calc((100vw - 56px) / 2 - 32px);
     left: 8px; right: 8px; bottom: calc(var(--dock-b) + 72px); width: auto; max-width: none; max-height: calc(100vh - max(6px, env(safe-area-inset-top, 0px)) - 150px); max-height: calc(100svh - max(6px, env(safe-area-inset-top, 0px)) - 150px);
-    overflow: hidden auto; overscroll-behavior: contain; padding: 4px 6px 8px; border-radius: 34px; transform: translateY(18px) scale(.97); scrollbar-width: none; }
+    overflow: hidden auto; overscroll-behavior: contain; padding: 4px 16px 16px; border-radius: 32px; transform: translateY(16px) scale(.6); scrollbar-width: none; }
   .shelf::-webkit-scrollbar { display: none; }
   .shelf.open { transform: none; }
   .shelf.dragging { transition: none; }
   .shelf-head { display: block; touch-action: none; cursor: grab; }
   .shelf-grab { width: 36px; height: 5px; margin: 6px auto 2px; border-radius: 3px; background: rgba(255,255,255,.3); }
-  .shelf-head h2 { display: block; margin: 4px 14px 0; font-size: 20px; line-height: 28px; font-weight: 700; letter-spacing: -.02em; }
-  .shelf-sec { padding: 10px 14px 2px; font-size: 15px; font-weight: 500; letter-spacing: 0; text-transform: none; }
+  .shelf-head h2 { display: block; margin: 4px 4px 0; font-size: 20px; line-height: 28px; font-weight: 700; letter-spacing: -.02em; }
+  .shelf-sec { padding: 8px 4px; }
   .shelf-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); max-height: none; overflow: visible; -webkit-mask-image: none; mask-image: none; }
   .shelf-tiles + .shelf-sec { margin-top: 0; }
   .shelf-tiles > .shelf-tile { flex: none; }
@@ -3297,10 +3322,10 @@ body:has(> .game) .toast { z-index: 61; } /* (who chose the game, over it: level
   .shelf-tile small, .shelf-tile.has-mark small { font-size: 15px; }
 
   /* The pins' fan: a short column of pills over the bar's "Pinned". */
-  .fan { display: flex; position: fixed; z-index: 14; right: 12px; bottom: calc(var(--dock-b) + 72px); flex-direction: column; gap: 2px; padding: 4px; border-radius: 26px; background: rgba(30,30,32,.62); border: 1px solid rgba(255,255,255,.12); backdrop-filter: blur(40px) saturate(180%); -webkit-backdrop-filter: blur(40px) saturate(180%); box-shadow: 0 30px 80px rgba(0,0,0,.6);
-    opacity: 0; transform: translateY(18px) scale(.97); transform-origin: 85% 100%; pointer-events: none; transition: opacity .18s, transform .26s cubic-bezier(.2,.8,.2,1); }
-  .fan.open { opacity: 1; transform: none; pointer-events: auto; }
-  .fan-pill { --C: 16px; --L: 20px; --slotW: 168px; min-width: 200px; height: 52px; padding: 0 16px; border-radius: 26px; display: flex; align-items: center; gap: 8px; color: var(--fg-2); font-size: 16px; font-weight: 600; white-space: nowrap; transition: transform .15s, background-color .15s; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+  .fan { display: flex; position: fixed; z-index: 14; right: 12px; bottom: calc(var(--dock-b) + 72px); flex-direction: column; gap: 8px; padding: 16px; border-radius: 32px;
+    opacity: 0; transform: translateY(16px) scale(.6); transform-origin: 85% 100%; pointer-events: none; transition: opacity .16s, transform .2s cubic-bezier(.4,0,.8,.4); }
+  .fan.open { opacity: 1; transform: none; pointer-events: auto; transition: opacity .12s, transform .5s linear(0,.16,.45,.72,.9,1.01,1.05,1.055,1.04,1.02,1.007,1,.997,.998,1); }
+  .fan-pill { --C: 16px; --L: 20px; --slotW: 168px; min-width: 200px; height: 52px; padding: 0 16px; border-radius: 26px; display: flex; align-items: center; gap: 8px; color: var(--fg-on); font-size: 16px; font-weight: 600; white-space: nowrap; transition: transform .15s, background-color .15s; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
   .fan-pill > svg:not(.mark) { flex: none; width: 22px; height: 22px; }
   .fan-pill svg.mark { flex: none; }
   .fan-pill.on { color: var(--fg); background: rgba(255,255,255,.16); }
@@ -3427,7 +3452,7 @@ body:has(> .game) .toast { z-index: 61; } /* (who chose the game, over it: level
   .ss-scrim { display: block; position: fixed; inset: 0; z-index: 14; background: rgba(0,0,0,.45); opacity: 0; pointer-events: none; transition: opacity .18s; }
   .ss-scrim.open { opacity: 1; pointer-events: auto; }
   .ss-sheet { display: block; position: fixed; z-index: 15; left: 8px; right: 8px; bottom: calc(var(--dock-b) + 72px); max-height: calc(100vh - max(6px, env(safe-area-inset-top, 0px)) - 150px); max-height: calc(100svh - max(6px, env(safe-area-inset-top, 0px)) - 150px);
-    overflow: hidden auto; overscroll-behavior: contain; padding: 4px 6px 8px; border-radius: 34px; background: rgba(30,30,32,.62); border: 1px solid rgba(255,255,255,.12); backdrop-filter: blur(40px) saturate(180%); -webkit-backdrop-filter: blur(40px) saturate(180%); box-shadow: 0 30px 80px rgba(0,0,0,.6);
+    overflow: hidden auto; overscroll-behavior: contain; padding: 4px 16px 16px; border-radius: 32px;
     visibility: hidden; opacity: 0; transform: translateY(18px) scale(.97); transform-origin: 50% 100%; pointer-events: none; transition: opacity .18s, transform .26s cubic-bezier(.2,.8,.2,1), visibility 0s .26s; scrollbar-width: none; }
   .ss-sheet::-webkit-scrollbar { display: none; }
   .ss-sheet.open { visibility: visible; opacity: 1; transform: none; pointer-events: auto; transition-delay: 0s; }
@@ -3645,6 +3670,7 @@ body.flat.mv-adding :is(.card, .ep) > .art::after { backdrop-filter: none; -webk
 .ps-prog.held .ps-track::after, .ps-prog:focus-visible .ps-track::after { transform: none; }
 .ps-prog b { position: absolute; left: 0; right: 0; bottom: 34px; text-align: center; font-size: 22px; font-variant-numeric: tabular-nums; opacity: 0; transition: opacity .2s; }
 .ps-prog.held b { opacity: 1; }
+.ps-prog.liquid .ps-track { visibility: hidden; } .ps-prog.liquid b { bottom: 48px; }
 .ps-cap { transition: opacity .2s; }
 .ps-cap:has(~ .ps-prog.held) > * { opacity: .15; }
 .ps-cap > * { transition: opacity .2s; }
@@ -3679,10 +3705,6 @@ body.flat.mv-adding :is(.card, .ep) > .art::after { backdrop-filter: none; -webk
 .ps-follow { position: absolute; top: 14px; right: 14px; height: 36px; padding: 0 16px; border-radius: 18px; border: 1px solid rgba(255,255,255,.2); background: rgba(0,0,0,.45); color: #fff; font: 700 14px var(--font); pointer-events: auto; touch-action: manipulation; }
 .ps-follow.on { background: rgba(255,255,255,.16); }
 .ps-switch { position: absolute; right: 32px; top: 28px; height: 52px; padding: 0 10px 0 18px; border-radius: 26px; border: 1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.12); color: var(--fg); font: 600 15px var(--font); align-items: center; gap: 12px; pointer-events: auto; touch-action: manipulation; }
-.ps-switch i { position: relative; width: 46px; height: 28px; border-radius: 14px; background: rgba(255,255,255,.25); transition: background .2s; }
-.ps-switch i::after { content: ""; position: absolute; left: 3px; top: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; transition: transform .2s; }
-.ps-switch.on i { background: #30D158; }
-.ps-switch.on i::after { transform: translateX(18px); }
 /* A wide video over the whole screen (public/playback.js psShape): its buttons and words on the picture, gone while it plays. */
 #player.ps-over :is(#screen, .ps-peek), #player.ps-over .ps-cap { border-radius: 0; }
 #player.ps-over .ps-cap { padding: 110px 290px 34px 32px; }

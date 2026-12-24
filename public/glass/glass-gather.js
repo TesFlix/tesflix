@@ -338,7 +338,8 @@ function play(
   const from = running?.gather ?? 0
   running?.end()
   // A picture of the page, the field alone, as it is now.
-  const skip = (el) => el.hasAttribute('data-glass-skip') || !!options.skip?.(el)
+  // TesFlix: cards and the player's controls keep out of each other's glass, but they are part of the page that turns.
+  const skip = (el) => (el.hasAttribute('data-glass-skip') && !el.matches('.gl-panel, .gl-osd')) || !!options.skip?.(el)
   /** An icon or an image was not ready when the picture was taken, and has loaded since. */
   let stale = false
   const onStale = () => {

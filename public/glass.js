@@ -1,5 +1,5 @@
 // Liquid glass on the controls TesFlix already has: seek bars, the tall sliders, switches, choices in
-// a row, the dock, the player's buttons and menus, notices, and the sweep from "Who's watching?" to Home. The glass itself, its springs and its light are liquid-glass's (public/glass/,
+// a row, the dock, the player's buttons and menus, notices, the panels that open over a page, and the sweep from "Who's watching?" to Home. The glass itself, its springs and its light are liquid-glass's (public/glass/,
 // MIT), turned from React into plain modules; this file puts it on the page. Every control works as it did without it: the
 // input, the button or the menu underneath is the same one. Nothing is drawn while nothing moves.
 // Off with "Reduce glass effects" (Settings, Display), and without WebGL 2 on a real graphics chip:
@@ -49,8 +49,12 @@ const U = 12 / TRACK; // (their middle size: a 12 px bar)
 const THUMB = 18; // half the input's own handle: where a finger on the bar lands is measured from it
 
 function seekBar(input) {
+  // (The small players' strip is a div with a fill, not an input: the same bar, its place read off the fill.)
+  const fill = input.matches('.mini-seek') && input.querySelector('.mini-bar i');
+  // (A Short's line and a multi-view tile's are a div too: how far along is a number in their style.)
+  const own = input.matches('.ps-prog') ? [input.closest('.player'), '--sp'] : input.matches('.mv-seek') ? [input, '--pct'] : null;
   const wrap = input.parentElement, canvas = canvasAfter(input), aborter = new AbortController(), { signal } = aborter;
-  wrap.classList.add('gl-in');
+  if (!fill && !own) wrap.classList.add('gl-in'); // (the small player places itself)
   let w = 0, shown = -1, screen = null, room = ROOM.x; // (room: beside the bar, for the lens past its ends; never past the screen's edge)
   const s = { value: { x: 0, v: 0 }, press: { x: 0, v: 0 }, stretch: 0, held: false, fresh: true };
   const place = () => {
@@ -58,7 +62,7 @@ function seekBar(input) {
     const r = input.getBoundingClientRect(); room = Math.max(0, Math.min(ROOM.x, Math.min(r.left, innerWidth - r.right) / U));
     Object.assign(canvas.style, { left: `${input.offsetLeft - room * U}px`, top: `${input.offsetTop + input.offsetHeight / 2 - ROOM.top * U}px`, width: `${w + 2 * room * U}px`, height: `${(ROOM.top + ROOM.bottom) * U}px` });
   };
-  const at = () => { const min = Number(input.min || 0), span = Number(input.max) - min || 1; return w ? (THUMB + (Number(input.value) - min) / span * (w - 2 * THUMB)) / w : 0; };
+  const at = () => { if (own) return (parseFloat(own[0].style.getPropertyValue(own[1])) || 0) / 100; if (fill) return w ? (18 + (parseFloat(fill.style.width) || 0) / 100 * (w - 36)) / w : 0; const min = Number(input.min || 0), span = Number(input.max) - min || 1; return w ? (THUMB + (Number(input.value) - min) / span * (w - 2 * THUMB)) / w : 0; };
   // The film under the held lens, as it is on the screen behind it (dimmed as the player's shade dims it).
   const film = (bg, cx, y, lens) => {
     const r = screen.getBoundingClientRect(), c = canvas.getBoundingClientRect(), sw = screen.width, sh = screen.height;
@@ -112,6 +116,8 @@ function seekBar(input) {
   const mo = new MutationObserver(redraw), box = input.closest('.controls');
   mo.observe(input, { attributes: true, attributeFilter: ['style', 'class', 'disabled', 'hidden'] });
   if (box) mo.observe(box, { attributes: true, attributeFilter: ['class'] });
+  if (own && own[0] !== input) mo.observe(own[0], { attributes: true, attributeFilter: ['style'] });
+  if (fill) mo.observe(fill, { attributes: true, attributeFilter: ['style'] });
   const ro = new ResizeObserver(() => { place(); s.fresh = true; view.wake(); }); ro.observe(input); ro.observe(wrap);
   place();
   return () => { aborter.abort(); mo.disconnect(); ro.disconnect(); view.off(); wrap.classList.remove('gl-in'); };
@@ -204,6 +210,35 @@ function round(el) {
   return () => { clearTimeout(end); aborter.abort(); mo.disconnect(); layer.dispose(); el.classList.remove('liquid', 'gl-held'); };
 }
 
+// ---- The controls over a film: their Button Group, and a Button where one stands alone ------------------------------------------
+// One body of glass for the group: it swells under a finger and lights where it is touched. The film moves behind it, so while the
+// controls show, its picture is taken again five times a second (OSD), each control in its turn.
+const OSD = 200;
+let turn = 0;
+function osd(el) {
+  let layer = null, timer = 0, start = 0;
+  const box = el.closest('.controls'), scrolls = () => /auto|scroll/.test(getComputedStyle(el).overflowX);
+  const off = () => { if (layer) layer.dispose(); layer = null; el.classList.remove('gl-osd', 'gl-in'); el.removeAttribute('data-glass-ready'); };
+  const put = () => {
+    if (!el.offsetWidth || scrolls()) return off(); // (an upright phone's bar scrolls: the browser's look)
+    if (getComputedStyle(el).position === 'static') el.classList.add('gl-in'); // (there the parts stand in a column)
+    if (layer) { if (!layer.canvas.isConnected) el.prepend(layer.canvas); return; } // (the app puts another picture in the play button)
+    el.classList.add('gl-osd'); el.setAttribute('data-glass-skip', '');
+    layer = kit.mountLayer(el, { material: 'clear', surface: 'hybrid', backdrop: () => el.closest('.player') || document.body });
+    if (!layer.on) off();
+  };
+  put();
+  const tick = () => {
+    if (!layer || document.hidden || (box && box.classList.contains('hide'))) return;
+    const d = dimmed(el); layer.canvas.style.filter = d ? `brightness(${1 - .7 * d})` : '';
+    layer.setLive(true); requestAnimationFrame(() => { if (layer) layer.setLive(false); });
+  };
+  start = setTimeout(() => { tick(); timer = setInterval(tick, OSD); }, (turn++ % 5) * OSD / 5);
+  const mo = new MutationObserver(put); mo.observe(el, { childList: true });
+  const ro = new ResizeObserver(put); ro.observe(el);
+  return () => { clearTimeout(start); clearInterval(timer); mo.disconnect(); ro.disconnect(); off(); el.removeAttribute('data-glass-skip'); };
+}
+
 // ---- Notices (their Toast) --------------------------------------------------------------------------------------------------
 // Their glass, spring and leave; the page stays still as one arrives. core.js's toast() says when one is up, by `hidden`.
 const PANE = { bendMode: 'radial', frame: true, borderColor: '#000000', borderAlpha: 0, borderWidth: .3, frostMix: .89, frostEdge: 1.15, saturation: 1.5, refraction: 1, bendDepth: .7, bendCurve: 12, dispersion: 0, magnify: 0, light: 0, cursorLight: false, shadow: 0, dark: { tintColor: '#1c1c20', borderColor: '#ffffff', borderAlpha: 0 } };
@@ -260,11 +295,14 @@ const SW = { w: 137, h: 60 }, KNOB = { w: 81, h: 51 }, SPAD = (SW.h - KNOB.h) / 
 const SU = 28 / SW.h, TRAVEL = SW.w - KNOB.w - SPAD * 2, SWELL = 1.55;
 const checked = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'checked');
 
+// (Three are drawn in a button that is the switch: the game menu's, X's "Next by itself" and Autoplay. The button is pressed as
+// before; the glass shows how it stands, read off its `on`.)
 function toggle(input) {
+  const real = input.matches('input'), press = real ? input : input.closest('button');
   const wrap = input.parentElement, canvas = canvasAfter(input), aborter = new AbortController(), { signal } = aborter;
   const made = getComputedStyle(wrap).position === 'static';
   if (made) wrap.classList.add('gl-in');
-  const isOn = () => checked.get.call(input), s = { pos: { x: isOn() ? 1 : 0, v: 0 }, press: { x: 0, v: 0 }, held: false, drag: null };
+  const isOn = () => real ? checked.get.call(input) : !!input.closest('.on'), s = { pos: { x: isOn() ? 1 : 0, v: 0 }, press: { x: 0, v: 0 }, held: false, drag: null };
   let d = null, swallow = false;
   const place = () => Object.assign(canvas.style, { left: `${input.offsetLeft + (input.offsetWidth - SW.w * SU) / 2 - SROOM.x * SU}px`, top: `${input.offsetTop + (input.offsetHeight - SW.h * SU) / 2 - SROOM.top * SU}px`, width: `${(SW.w + SROOM.x * 2) * SU}px`, height: `${(SW.h + SROOM.top + SROOM.bottom) * SU}px` });
   const green = getComputedStyle(input).getPropertyValue('--ok').trim() || '#30d158';
@@ -283,6 +321,14 @@ function toggle(input) {
       return { ...kit.pressedLens(s.press.x, KNOB, { w: KNOB.w * SWELL, h: KNOB.h * SWELL }, 1, optics), x: SROOM.x + SPAD + KNOB.w / 2 + s.pos.x * TRAVEL, y: SROOM.top + SW.h / 2, stretchX: 1, stretchY: 1, shiftX: 0, frostCenter: '#ffffff', frostEdge: '#e9ebef' };
     },
   });
+  if (!real) {
+    press.addEventListener('pointerdown', () => { s.held = true; view.wake(); }, { signal });
+    for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) press.addEventListener(ev, () => { if (s.held) { s.held = false; view.wake(); } }, { signal });
+    const mo = new MutationObserver(view.wake); mo.observe(press, { subtree: true, attributes: true, attributeFilter: ['class', 'hidden'] });
+    const ro = new ResizeObserver(() => { place(); view.wake(); }); ro.observe(wrap); ro.observe(input);
+    place();
+    return () => { aborter.abort(); mo.disconnect(); ro.disconnect(); view.off(); if (made) wrap.classList.remove('gl-in'); };
+  }
   const xOf = (e) => e.clientX - input.getBoundingClientRect().left;
   input.addEventListener('pointerdown', (e) => {
     if (input.disabled || e.button || d) return;
@@ -339,32 +385,109 @@ function choices(root) {
   return () => { mo.disconnect(); off(); };
 }
 
+// ---- Tabs that turn the page: Settings and a service's own (their Tabs) ---------------------------------------------------------
+// The app draws the whole page again on a press, its tabs with it: the lens starts from the tab that was chosen before, so it still travels.
+const wasOn = new Map(); // a row's name -> { key, at }
+function tabs(root) {
+  const keyOf = (b) => b.getAttribute('href') || b.textContent.trim(), name = root.getAttribute('aria-label') || root.className;
+  const items = [...root.querySelectorAll(':scope > :is(a, button):not(.set-who)')], upright = getComputedStyle(root).flexDirection === 'column';
+  if (items.length < 2) return () => {};
+  const mark = document.createElement('span'); mark.setAttribute('data-glass-highlight', ''); mark.setAttribute('aria-hidden', 'true');
+  const chosen = () => items.find(b => b.classList.contains('on')), put = (b) => { if (b) b.prepend(mark); else mark.remove(); };
+  // More than fit: they scroll, with style.css's look.
+  const fits = () => { if (upright) return true; const a = items[0].getBoundingClientRect(), b = items[items.length - 1].getBoundingClientRect(); return b.right - a.left + 7 <= root.parentElement.clientWidth; };
+  let layer = null, lens = null;
+  const off = () => { if (lens) lens.dispose(); if (layer) layer.dispose(); lens = layer = null; mark.remove(); root.classList.remove('gl-tabs'); for (const b of items) b.removeAttribute('data-glass-option'); };
+  const mount = () => {
+    if (!fits()) return layer ? off() : undefined;
+    if (layer) return;
+    for (const b of items) b.setAttribute('data-glass-option', '');
+    const last = wasOn.get(name), now = chosen(), from = last && now && performance.now() - last.at < 4000 && items.find(b => keyOf(b) === last.key);
+    put(from || now);
+    root.classList.add('gl-tabs');
+    layer = kit.mountLayer(root, { material: 'clear', surface: 'hybrid', swell: false, optics: { pointerLight: false }, backdrop: behind });
+    lens = kit.mountLens(root, { surface: 'hybrid', orientation: upright ? 'vertical' : 'horizontal' });
+    if (!layer.on || !lens.on) return off();
+    if (from && from !== now) requestAnimationFrame(() => { put(now); if (lens) lens.sync(true); });
+    keep();
+  };
+  const keep = () => { const b = chosen(); if (b) wasOn.set(name, { key: keyOf(b), at: performance.now() }); };
+  mount();
+  root.addEventListener('click', keep, { capture: true });
+  const mo = new MutationObserver(() => { const b = chosen(); if (lens && b && mark.parentElement !== b) { put(b); lens.sync(true); } });
+  mo.observe(root, { subtree: true, attributes: true, attributeFilter: ['class'] });
+  const again = () => mount(); addEventListener('resize', again);
+  return () => { mo.disconnect(); removeEventListener('resize', again); root.removeEventListener('click', keep, { capture: true }); off(); };
+}
+
+// ---- Buttons (their Button) ---------------------------------------------------------------------------------------------------
+// Clear glass, or its own color where it has one (the white main button, the red one). Only what is on the screen wears it.
+// What lies behind the clear ones changes by itself (Home's big picture): each in its turn is given a new picture, one every 80 ms.
+const clearOnes = new Set();
+let nextOne = 0;
+// (A game fills the screen: nothing under it is drawn, and its own buttons show their color, not a page nobody sees.)
+const inGame = () => !!document.querySelector('.game:not(.pip)');
+setInterval(() => {
+  if (!clearOnes.size || document.hidden || behind() !== document.body || inGame()) return; // (the viewer is over them)
+  const list = [...clearOnes], l = list[nextOne++ % list.length];
+  l.setLive(true); requestAnimationFrame(() => l.setLive(false));
+}, 80);
+function button(el) {
+  let layer = null, was = false;
+  const lit = () => el.classList.contains('on');
+  const solid = () => { const m = /rgba?\(([^)]+)\)/.exec(getComputedStyle(el).backgroundColor), a = m ? m[1].split(/[,/ ]+/).filter(Boolean)[3] : 0; return a === undefined || Number(a) > .6; };
+  const off = () => { if (!layer) return; const l = layer; layer = null; clearOnes.delete(l); l.dispose(); el.classList.remove('gl-btn'); el.removeAttribute('data-glass-ready'); };
+  const put = () => {
+    if (layer && lit() !== was) off(); // (it is on now, or off: another color)
+    if (layer) { if (!layer.canvas.isConnected) el.prepend(layer.canvas); return; }
+    const own = solid() || !!el.closest('.game'); was = lit();
+    el.classList.add('gl-btn');
+    layer = kit.mountLayer(el, own ? { material: 'tinted', surface: 'hybrid', pull: true } : { material: 'clear', surface: 'hybrid', pull: true, backdrop: behind });
+    if (!layer.on) off(); else if (!own) clearOnes.add(layer);
+  };
+  const io = new IntersectionObserver((list) => { if (list[list.length - 1].isIntersecting) put(); else off(); }, { rootMargin: '80px' }); io.observe(el);
+  const mo = new MutationObserver(() => { if (layer) put(); }); mo.observe(el, { childList: true, attributes: true, attributeFilter: ['class'] });
+  return () => { io.disconnect(); mo.disconnect(); off(); };
+}
+const BUTTONS = ':is(.btn, .btn-s, .glass-btn, .back-pill, .mini-ctl button):not(.hold, #remote-btn, .btn-plex, .p-close, .toast *, .menu *, .controls *, .f-sheet.full .fs-acts *)';
+
 // ---- The dock (their TabBar) ------------------------------------------------------------------------------------------------
+// Their Card, under all that opens over a page. (`hybrid`, as the bar: over a white page words on their `frosted` are 2.3:1, on this 5:1.)
+// Their Tab Bar, under the dock. Both are made of the numbers they ship with (glass/glass-surface.js): nothing is tuned here.
+const card = (el) => kit.mountLayer(el, { material: 'clear', surface: 'hybrid', swell: false, slack: { x: 64, y: 64, fixedWidth: true }, optics: { bendMode: 'radial', pointerLight: false }, backdrop: behind });
+const tabBar = (el) => kit.mountLayer(el, { material: 'clear', surface: 'hybrid', floating: true, swell: false, flash: kit.FLASH, slack: { x: 40, y: 40, fixedWidth: true }, optics: kit.OPTICS, backdrop: behind });
+
 function dock(el) {
-  const pill = document.createElement('span'), canvas = document.createElement('canvas'), mine = (n) => n === pill || n === canvas;
+  const pill = document.createElement('span'), canvas = document.createElement('canvas'), mine = (n) => n === pill || n === canvas || (layer && n === layer.canvas);
+  let layer = null;
   pill.className = 'gl-pill'; canvas.className = 'gl-lens';
   for (const x of [pill, canvas]) x.setAttribute('aria-hidden', 'true');
   let bar = null;
-  const off = () => { if (bar) bar.dispose(); bar = null; pill.remove(); canvas.remove(); el.classList.remove('liquid'); };
+  const bare = () => { if (layer) layer.dispose(); layer = null; el.removeAttribute('data-glass-ready'); };
+  const off = () => { bare(); if (bar) bar.dispose(); bar = null; pill.remove(); canvas.remove(); el.classList.remove('liquid'); };
+  const over = () => parseFloat(getComputedStyle(el).paddingLeft) - 3; // (the pill's room beside its tab, as theirs)
   const spills = () => [...el.children].some(c => !mine(c) && c.offsetWidth && c.offsetLeft + c.offsetWidth > el.clientWidth + 1);
   // The app draws the dock again on every page: the pill and the lens go back in before that is shown.
   const put = () => {
     if (el.hidden || !el.offsetWidth) return;
     if (spills()) return off(); // (more tabs than fit: it scrolls, and keeps the browser's look)
     if (!pill.isConnected) el.append(pill, canvas);
+    if (layer && !layer.canvas.isConnected) el.prepend(layer.canvas);
+    if (!layer) { layer = tabBar(el); if (!layer.on) bare(); }
     el.classList.add('liquid');
     const t = [...el.querySelectorAll(':scope > .on')].find(x => x.offsetWidth);
     pill.classList.toggle('none', !t);
-    if (t) { pill.style.setProperty('--gl-x', `${t.offsetLeft - 4}px`); pill.style.setProperty('--gl-w', `${t.offsetWidth + 8}px`); }
+    if (t) { pill.style.setProperty('--gl-x', `${t.offsetLeft - over()}px`); pill.style.setProperty('--gl-w', `${t.offsetWidth + 2 * over()}px`); pill.style.setProperty('--gl-r', `${Math.max(0, parseFloat(getComputedStyle(el).borderTopLeftRadius) - 4)}px`); } // (4 px inside the bar on every side, and its corner 4 px less)
     if (bar) return bar.select();
-    bar = kit.mountTabBar(el, pill, canvas, { lens: 'frosted' });
+    bar = kit.mountTabBar(el, pill, canvas, { lens: 'frosted', over: over() });
     if (!bar.on) off();
   };
   put();
   const mo = new MutationObserver((list) => { if (list.some(m => m.type === 'attributes' || [...m.addedNodes].some(n => !mine(n)))) put(); });
   mo.observe(el, { childList: true, attributes: true, attributeFilter: ['hidden'] });
   const ro = new ResizeObserver(put); ro.observe(el);
-  return () => { mo.disconnect(); ro.disconnect(); off(); };
+  el.addEventListener('dock-lit', put); // (app.js: a tab whose menu is up is the lit one)
+  return () => { mo.disconnect(); ro.disconnect(); el.removeEventListener('dock-lit', put); off(); };
 }
 
 // ---- The player's menus (their Popup) ---------------------------------------------------------------------------------------
@@ -464,18 +587,61 @@ function followBar(el) {
   return () => { clearInterval(timer); if (stop) stop(); if (mo) mo.disconnect(); if (ro) ro.disconnect(); if (bar) bar.dispose(); pill.remove(); canvas.remove(); el.classList.remove('liquid'); layer.dispose(); el.removeAttribute('data-glass-skip'); };
 }
 
+// ---- Panels that open over a page: Watch and Music, the pins, sheets, sign-in and pairing ---------------------------------------
+// Their Card (card). One that scrolls keeps style.css's look.
+function panel(el) {
+  let layer = null, stop = null, timer = 0, gone = 0;
+  const mine = (n) => layer && n === layer.canvas;
+  // (Whether it may scroll is read without the glass, which takes that away.)
+  let scroller = false;
+  const spills = () => { if (!layer) scroller = /auto|scroll/.test(getComputedStyle(el).overflowY); return scroller && [...el.children].some(c => !mine(c) && c.offsetTop + c.offsetHeight > el.clientHeight + 1); };
+  const measure = () => el.dispatchEvent(new Event('glass-measure'));
+  // Its glass goes where the browser moves it: measured on every frame while it opens, closes or is dragged.
+  const follow = () => { if (stop) stop(); const until = performance.now() + 900; stop = kit.getGlassEngine().drive(() => { measure(); return performance.now() < until; }); };
+  const off = () => { if (!layer) return; const l = layer; layer = null; clearInterval(timer); if (stop) stop(); stop = null; l.dispose(); el.classList.remove('gl-panel'); el.removeAttribute('data-glass-skip'); };
+  const put = () => {
+    if (el.hidden || !el.offsetWidth || getComputedStyle(el).visibility === 'hidden') return off();
+    if (layer && spills()) return off();
+    if (layer) { if (!layer.canvas.isConnected) { el.prepend(layer.canvas); follow(); } return; }
+    if (spills()) return;
+    el.classList.add('gl-panel'); el.setAttribute('data-glass-skip', '');
+    layer = card(el);
+    if (!layer.on) return off();
+    follow();
+    const l = layer; timer = setInterval(() => { if (spills()) return off(); l.setLive(true); requestAnimationFrame(() => l.setLive(false)); }, el.id === 'mini' ? 1000 : behind() === document.body ? 300 : 150); // (the small player is up for hours, over a page that mostly stands still)
+  };
+  put();
+  const mo = new MutationObserver((list) => { if (list.some(m => m.type === 'attributes' || [...m.addedNodes, ...m.removedNodes].some(n => !mine(n)))) { put(); if (list.some(m => m.type === 'attributes')) { if (layer) follow(); clearTimeout(gone); gone = setTimeout(put, 400); } } }); // (a phone's seasons fade out before they are hidden)
+  mo.observe(el, { childList: true, attributes: true, attributeFilter: ['hidden', 'style', 'class'] });
+  const ro = new ResizeObserver(() => { put(); measure(); }); ro.observe(el);
+  return () => { clearTimeout(gone); mo.disconnect(); ro.disconnect(); off(); };
+}
+
 // ---- The sweep --------------------------------------------------------------------------------------------------------------
 /** Turns the page behind their wave, out of what was pressed: `work` is waited for, then `change` turns the page. False: nothing plays, and the caller turns it. */
-export function sweep(from, work, change) {
+export function sweep(from, work, change, colors) {
   if (!kit || !on() || !from || !from.isConnected) return false;
-  try { return kit.sweepPage({ ...kit.sweepFrom(from, 'center'), work, change }); } catch { return false; }
+  try { return kit.sweepPage({ ...kit.sweepFrom(from, 'center'), work, change, ...(colors && { colors }) }); } catch { return false; }
+}
+
+/** Something was linked or signed in to: `change` turns the page behind the same wave, in green, out of `from` or the page's code. Done once the new page is up. */
+const WON = ['#009646', '#35ba00', '#8ceb5a', '#c4ff78']; // (their colors for a success)
+export async function won(change, from) {
+  const at = from || [...document.querySelectorAll('.setup-card :is(.qr, .sc-tile, .ob-ico), .setup-card')].find(x => x.offsetWidth);
+  let end, fail; const over = new Promise((ok, no) => { end = ok; fail = no; });
+  const go = async () => { try { end(await change()); } catch (e) { fail(e); } };
+  if (!sweep(at, Promise.resolve(), go, WON)) go();
+  return over;
 }
 
 // ---- Putting it on the page -------------------------------------------------------------------------------------------------
 // ("Who's watching?": the sweep is made ready while the page is idle, so the press isn't kept waiting for it.)
 const who = (el) => kit.warmSweep(el, 'center');
 // (Choices in a menu or a notice keep style.css's look: it is glass itself, and glass never lies on glass.)
-const KINDS = [['input.seek', seekBar], ['input.switch', toggle], ['.seg:is([role="radiogroup"], [role="tablist"]):not(.menu *, .f-ask *)', choices], ['#dock', dock], ['#p-menu', menus], ['.vbright', tall], ['.t-btn', round], ['#toast', notice], ['.f-sheet:not(.full) > .fs-card, .f-ask', pane], ['.f-sheet.full .fs-acts', followBar], ['.who-list > :first-child > .who-p', who]];
+// ---- Slide to remove (public/slide.js draws and runs it: it is told when its thumb may be glass) ----
+function slide(el) { const say = (yes) => el.dispatchEvent(new CustomEvent('glass', { detail: yes })); say(true); return () => say(false); }
+
+const KINDS = [['.slide', slide], ['input.seek, .mini-seek, .ps-prog, .mv-seek', seekBar], ['.set-nav, .lib-tabs, .pv-tabs', tabs], [BUTTONS, button], ['input.switch, .game-sw .sw, .ps-switch i, .ap-trk', toggle], ['.seg:is([role="radiogroup"], [role="tablist"]):not(.menu *, .f-ask *)', choices], ['#dock', dock], ['#p-menu', menus], ['.vbright', tall], ['.controls :is(.p-tools, .p-close, .t-btn, .p-next, .p-more)', osd], ['.t-btn', round], ['#toast', notice], ['.f-sheet:not(.full) > .fs-card, .f-ask', pane], ['.f-sheet.full .fs-acts', followBar], ['#shelf, #fan, #search-drop, .ss-sheet, .sheet-card:not(.tour), .fs-hop-card, .setup:not(.gfn-wait) > .setup-card, #mini', panel], ['.who-list > :first-child > .who-p', who]];
 let queued = false;
 function scan() {
   queued = false;

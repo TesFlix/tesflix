@@ -21,11 +21,13 @@
 /* The dock */
 .dock.liquid { overflow: visible; touch-action: none; }
 .dock.liquid a.on, .dock.liquid .dock-fan.on { background: transparent; }
-.dock .gl-pill { position: absolute; top: 3px; bottom: 3px; left: var(--gl-x, 0px); width: var(--gl-w, 0px); border-radius: 999px; background: rgba(255,255,255,.16); color: var(--fg); pointer-events: none; }
+.dock .gl-pill { position: absolute; top: 3px; bottom: 3px; left: var(--gl-x, 0px); width: var(--gl-w, 0px); border-radius: var(--gl-r, 999px); background: rgba(0,0,0,.34); color: var(--lit); pointer-events: none; }
+.dock.liquid { isolation: isolate; }
+.dock .gl-pill { z-index: -1; }
 .dock .gl-pill.none { visibility: hidden; }
 .dock.liquid a, .dock.liquid .dock-fan { position: relative; }
 .dock.liquid a:active, .dock.liquid .dock-fan:active { transform: none; }
-.dock.liquid[data-glass-moving] a.on, .dock.liquid[data-glass-moving] .dock-fan.on { color: var(--fg-on); }
+.dock.liquid[data-glass-moving] :is(a, .dock-fan).on { color: inherit; }
 .dock .gl-lens { position: absolute; z-index: 30; max-width: none; pointer-events: none; width: 0; height: 0; opacity: 0; }
 /* The player's menus */
 .menu.liquid { padding: 0; border-color: transparent; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
@@ -38,7 +40,25 @@
 /* The tall sliders (volume, brightness): the lens comes up at the level while it is held. */
 .vbright + .gl-cv { z-index: 7; }
 /* The player's round buttons: their glass is over their own look only while one is pressed. */
-.t-btn > canvas { opacity: 0; transition: opacity .3s ease-out; }
+/* Tabs that turn the page: Settings and a service's own (glass.js tabs) */
+.gl-tabs { position: relative; isolation: isolate; }
+.set-nav.gl-tabs { position: sticky; }
+.gl-tabs[data-glass-ready] { background: none; border-color: transparent; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.gl-tabs:not(.set-nav) { overflow: visible !important; -webkit-mask-image: none !important; mask-image: none !important; }
+.gl-tabs > [data-glass-option] { position: relative; z-index: 0; background: transparent !important; }
+.gl-tabs [data-glass-highlight] { position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: rgba(0,0,0,.34); }
+.gl-tabs[data-glass-moving] [data-glass-highlight] { opacity: 0; }
+/* Buttons (glass.js button) */
+html, body { overflow-x: clip; } /* (glass reaches a little past what wears it: by the screen's edge the page must not slide sideways for it) */
+.gl-btn { isolation: isolate; overflow: visible !important; }
+.gl-btn:not(.glass-btn) { position: relative; }
+.gl-btn[data-glass-ready] { background: none; border-color: transparent; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.gl-btn:active { transform: none; }
+/* The controls over a film (glass.js osd) */
+.gl-osd { isolation: isolate; }
+.gl-osd.gl-in { position: relative; }
+.gl-osd[data-glass-ready] { background: none; border-color: transparent; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.t-btn:not(.gl-osd) > canvas { opacity: 0; transition: opacity .3s ease-out; }
 .t-btn.gl-held > canvas { opacity: 1; transition-duration: .09s; }
 .t-btn.liquid { isolation: isolate; touch-action: none; }
 @media (max-width: 640px) { .t-btn.liquid { touch-action: pan-y; } }
@@ -48,6 +68,11 @@
 .f-sheet.full .fs-acts[data-glass-ready] { background: none; backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: 0 12px 40px rgba(0,0,0,.4); }
 .fs-acts .gl-pill { position: absolute; top: 5px; bottom: 5px; left: var(--gl-x, 0px); width: var(--gl-w, 0px); border-radius: 28px; background: rgba(255,255,255,.14); color: var(--fg); pointer-events: none; }
 .fs-acts .gl-lens { position: absolute; z-index: 30; max-width: none; pointer-events: none; width: 0; height: 0; opacity: 0; }
+/* The bar is their Tab Bar, and what opens over a page their Card (glass.js bar, card). */
+.gl-panel { isolation: isolate; overflow: visible !important; }
+:is(.gl-panel, .dock)[data-glass-ready] { --fg-2: #E0E0E5; --fg-on: #E0E0E5; background: none; border-color: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.gl-panel[data-glass-ready] { box-shadow: none; } /* (their Card casts its own) */
+.dock[data-glass-ready] { box-shadow: none; }
 /* Notices: up out of nothing on their spring, off in a blur; a sideways swipe puts one away. */
 .toast.liquid[data-glass-ready] { border-color: transparent; background: none; backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: none; }
 .toast.liquid { animation: gl-toast var(--gl-time) var(--gl-spring) backwards, gl-toast-in .2s ease-out backwards; touch-action: pan-y; translate: var(--gl-dx, 0px) 0; }
@@ -60,6 +85,39 @@
 @keyframes gl-toast { from { scale: .8; } }
 @keyframes gl-toast-in { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .toast.liquid { animation: none; } .toast.liquid.gl-closing { scale: none; filter: none; } }
+
+/* Slide to remove (public/slide.js): their slide to confirm. A track, the red the thumb pulls behind it, and the thumb, which
+   is glass once the glass is here and a white disc until then or without it. */
+.slide { --h: 56px; --d: 48px; position: relative; isolation: isolate; display: block; width: 100%; height: var(--h); border-radius: 999px; font-size: 17px; font-weight: 600; white-space: nowrap; color: var(--fg-on); cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+.slide[data-state="pending"], .slide[data-state="success"] { cursor: default; }
+.slide.sm { --h: 48px; --d: 40px; flex: 0 0 auto; width: 248px; font-size: 15px; }
+.slide > input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; pointer-events: none; }
+.slide > canvas { position: absolute; z-index: 30; width: 0; height: 0; max-width: none; pointer-events: none; }
+.slide:not([data-touched]):has(:focus-visible) { outline: 3px solid var(--blue); outline-offset: 2px; }
+.slide [data-glass-slide="track"] { position: absolute; inset: 0; }
+.slide [data-glass-slide="bed"] { position: absolute; inset: -8px 0; border-radius: 999px; background: rgba(255,255,255,.1); clip-path: inset(8px 0 round 999px); }
+.slide [data-glass-slide="done"] { position: absolute; inset: 0; border-radius: 999px; opacity: 0; background: #D92D20; }
+.slide [data-glass-slide="status"] { position: absolute; top: 0; right: 100%; height: 100%; display: flex; align-items: center; padding-right: 12px; color: var(--fg); opacity: 0; }
+.slide [data-glass-slide="label"] { position: absolute; inset: 0 0 0 var(--h); display: flex; align-items: center; justify-content: center; padding: 0 8px; overflow: hidden; }
+.slide .sl-in { position: relative; }
+.slide .sl-dim { color: #B8B8BD; }
+.slide [data-glass-slide="band"] { position: absolute; inset: 0; color: #fff; transform: translateX(-75%); }
+.slide [data-glass-slide="band"] > span { position: absolute; inset: 0; transform: translateX(75%); }
+.slide [data-glass-slide="fill"] { position: absolute; top: -4px; left: 4px; width: var(--d); height: calc(var(--d) + 16px); border-radius: 999px; overflow: hidden; background: #D92D20; color: #fff; clip-path: inset(8px 0 round 999px); }
+.slide [data-glass-slide="copy"] { position: absolute; top: 4px; left: calc(var(--h) - 4px); height: var(--h); display: flex; align-items: center; justify-content: center; padding: 0 8px; box-sizing: border-box; overflow: hidden; }
+.slide [data-glass-slide="thumb"] { position: absolute; z-index: 40; top: 4px; left: 4px; width: var(--d); height: var(--d); display: flex; align-items: center; justify-content: center; color: #171717; transition: color .15s; }
+.slide[data-glass-traveling] [data-glass-slide="thumb"], .slide[data-glass-moving][data-state="idle"][data-glass-tone="dark"] [data-glass-slide="thumb"] { color: #fff; }
+.slide [data-glass-slide="disc"] { position: absolute; inset: 0; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.14), 0 3px 8px rgba(0,0,0,.12); }
+.slide[data-glass-moving] [data-glass-slide="disc"] { opacity: 0; }
+.slide [data-glass-slide="mark"], .slide [data-glass-slide="glyph"] { position: relative; display: flex; }
+.slide [data-glass-slide="spinner"], .slide [data-glass-slide="check"] { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; opacity: 0; }
+.slide [data-glass-slide="check"] { color: #fff; }
+.slide svg { width: 22px; height: 22px; flex: none; }
+.slide [data-glass-spin] { animation: slide-spin .8s linear infinite; animation-play-state: paused; }
+.slide[data-state="pending"] [data-glass-spin] { animation-play-state: running; }
+@keyframes slide-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .slide [data-glass-slide="band"] { display: none; } .slide .sl-dim { color: inherit; } .slide [data-glass-spin] { animation-duration: 2.4s; } }
+@media (max-width: 640px) { .slide { font-size: 15px; } }
 
 /* ---- liquid-glass's own: its popup ---- */
 @property --glass-ride-x{syntax:'*';inherits:false}

@@ -1,6 +1,7 @@
 // Stremio: the person's own add-ons' catalogs as rows (one app in the dock), and signing in
 // like a TV (a code approved on their phone). Titles open the usual movie and show pages; the
 // first stream that can play here plays (lib/stremio.js).
+import { won } from './glass.js';
 import { $, esc, enc } from './util.js';
 import { goTo, routeNow } from './util.js';
 import { HELD, backdrop, chrome, codeTiles } from './app.js';
@@ -52,7 +53,7 @@ export async function showStremioSignin() {
     if (routeNow() !== '#/stremio-signin') return;
     try {
       const s = await api('/api/stremio/signin');
-      if (s.state === 'done') { toast('Signed in to Stremio'); await reloadSession(); goTo('#/stremio'); return; }
+      if (s.state === 'done') { await reloadSession(); return won(() => { toast('Signed in to Stremio'); goTo('#/stremio'); }); }
       if (s.state === 'error') { $('st-state').className = 'err'; $('st-state').textContent = s.message || 'Stremio didn’t accept the sign-in.'; return; }
       if (s.state === 'none') return showStremioSignin();
     } catch {}

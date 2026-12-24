@@ -18,7 +18,7 @@ const visible = (el) => {
   const r = el.getBoundingClientRect();
   if (r.width < 4 || r.height < 4) return false;
   const s = getComputedStyle(el);
-  return s.visibility !== 'hidden' && s.display !== 'none' && s.pointerEvents !== 'none';
+  return s.visibility !== 'hidden' && s.display !== 'none' && (s.pointerEvents !== 'none' || !!el.closest('.slide')); // (a slide's own range takes keys, and leaves the finger to its thumb)
 };
 
 // What can take the focus right now: only the top layer (a sheet, a menu, the player's
@@ -152,6 +152,8 @@ export function initNav({ mode, back, player, page, pad }) {
       back();
       return true;
     }
+    // On a slide (slide.js), right moves its thumb a step along and left a step back; from the start, left moves on as anywhere.
+    if ((what === 'right' || (what === 'left' && at && Number(at.value) > 0)) && onControl && at.closest('.slide')) return at.parentElement.dispatchEvent(new CustomEvent('slide-by', { detail: what === 'right' ? 10 : -10 }));
     const moved = move(what);
     // Up with nothing above, at the top of a page: the page is pulled to refresh (public/pullrefresh.js).
     if (!moved && what === 'up' && layer() === document.body && scrollY <= 0 && page.refresh) page.refresh();

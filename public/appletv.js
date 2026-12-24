@@ -8,6 +8,7 @@
 // picture and sound, as it does for Prime Video. Apple TV plays live and in standard definition here, so there is no
 // scrubber; its sign-in says so once (the browse pages no longer carry an SD marker).
 // Signing out is in Settings → Sources.
+import { won } from './glass.js';
 import { $, esc, enc, goTo, isTesla, leaveOnClose, routeNow } from './util.js';
 import { HELD, backdrop, chrome } from './app.js';
 import { PLAY_DARK, api, hooks, reloadSession, session, signedOutBy, toast, view } from './core.js';
@@ -289,8 +290,7 @@ async function signedOut() {
   clearTimeout(timer); timer = setTimeout(poll, 3000);
 }
 function signedInNow() {
-  toast('Apple TV added. It’s in Watch now.');
-  reloadSession().catch(() => {}).then(() => { if (here()) showAppleTv(); });
+  reloadSession().catch(() => {}).then(() => { if (here()) won(() => { toast('Apple TV added. It’s in Watch now.'); return showAppleTv(); }); });
 }
 
 // Apple's own sign-in dialog, live from the person's tab on the server, and nothing else of Apple's site: the

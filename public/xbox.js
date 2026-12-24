@@ -1,5 +1,6 @@
 // Xbox: signing in, how the account stands with Cloud Gaming, and the consoles it lists
 // (Settings → Sources → Games). The games and the consoles are on the Games page (games.js).
+import { won } from './glass.js';
 import { $, esc } from './util.js';
 import { routeNow } from './util.js';
 import { HELD, backdrop, chrome, codeTiles } from './app.js';
@@ -50,7 +51,7 @@ export async function showXbox() {
     if (routeNow() !== '#/games/xbox') return;
     try {
       const s = await api('/api/xbox/signin');
-      if (s.state === 'done') { toast('Signed in to Xbox'); await reloadSession(); return showXbox(); } // (the Games tab appears for a friend)
+      if (s.state === 'done') { await reloadSession(); return won(() => { toast('Signed in to Xbox'); return showXbox(); }); } // (the Games tab appears for a friend)
       if (s.state === 'error') { $('xb-state').className = 'err'; $('xb-state').textContent = s.message || 'Microsoft didn’t accept the sign-in.'; return; }
       if (s.state === 'none') return showXbox();
     } catch {}

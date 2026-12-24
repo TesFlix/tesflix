@@ -1688,7 +1688,7 @@ function renderVmini() {
   m.classList.add('vmini');
   const txt = `<span class="mini-txt"><b>${esc(current.title || '')}</b><span>${esc(current.subtitle || '')}</span></span>`;
   // Back 10 and on 30, as in the viewer (the same pictures): the way past an advert without opening it. Not for a live channel.
-  const skip = (v, id, label) => current.live && !liveBack() ? '' : `<button type="button" class="skip" data-v="${v}" aria-label="${label}">${$(id).innerHTML}</button>`;
+  const skip = (v, id, label) => current.live && !liveBack() ? '' : `<button type="button" class="skip" data-v="${v}" aria-label="${label}">${$(id).querySelector('svg').outerHTML}</button>`;
   const ctl = `<div class="mini-ctl">${skip('rew', 'p-rew', 'Back 10 seconds')}<button type="button" data-v="toggle" aria-label="${paused ? 'Play' : 'Pause'}">${paused ? V_PLAY : V_PAUSE}</button>${skip('fwd', 'p-fwd', 'Forward 30 seconds')}<button type="button" data-v="stop" aria-label="Stop">${V_STOP}</button></div>`;
   const back = `aria-label="Back to ${esc(current.title || 'the episode')}"`;
   // The line along the bottom: for a film, also where you move through it (pressed and dragged, as the music player's: wireMiniSeek below). A channel's and a multi-view's only shows.

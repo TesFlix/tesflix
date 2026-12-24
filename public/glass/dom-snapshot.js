@@ -696,6 +696,96 @@ export function textBehind(host) {
   return found.text
 }
 let probe
+/**
+ * TesFlix: an element with a blur of its own (the page's glow), blurred whole, so that it fades past its box as on screen
+ * and isn't cut at it. It is drawn small, which a blur this wide doesn't show, and kept until it changes.
+ */
+const soft = new WeakMap()
+function paintSoft(ctx, element, style, options) {
+  const r = element.getBoundingClientRect()
+  if (r.width < 1 || r.height < 1) return
+  const px = Number(/blur\(([\d.]+)px\)/.exec(style.filter)?.[1] ?? 0)
+  const pad = 3 * px
+  const k = px > 24 ? 1 / 8 : 1
+  const inside = [...element.querySelectorAll('*')].map((el) => `${el.currentSrc ?? ''}${el.complete ?? ''}${getComputedStyle(el).opacity}`).join('|')
+  const key = `${r.width}|${r.height}|${style.opacity}|${style.filter}|${inside}`
+  let kept = soft.get(element)
+  if (kept?.key !== key) {
+    const [sharp, blurred] = [0, 1].map(() => {
+      const c = document.createElement('canvas')
+      c.width = Math.ceil((r.width + 2 * pad) * k)
+      c.height = Math.ceil((r.height + 2 * pad) * k)
+      return c.getContext('2d')
+    })
+    kept = { key, canvas: blurred.canvas }
+    sharp.scale(k, k)
+    drawDom(sharp, element, {
+      ...options,
+      origin: { left: r.left - pad, top: r.top - pad },
+      region: undefined,
+      found: undefined,
+      skip: undefined,
+      onStale: () => {
+        soft.delete(element)
+        options.onStale?.()
+      },
+    })
+    if (style.filter !== 'none') blurred.filter = style.filter.replace(/blur\([\d.]+px\)/, `blur(${px * k}px)`)
+    blurred.drawImage(sharp.canvas, 0, 0)
+    soft.set(element, kept)
+  }
+  ctx.imageSmoothingQuality = 'high'
+  ctx.globalAlpha = 1
+  ctx.drawImage(kept.canvas, r.left - pad - options.origin.left, r.top - pad - options.origin.top, r.width + 2 * pad, r.height + 2 * pad)
+}
+/**
+ * TesFlix: a wall that fills the screen under the page (`data-glass-under`), which may be tilted: painted under what follows
+ * it, its tilt taken off while its pieces are measured. Kept until another picture is up on it.
+ */
+const under = new WeakMap()
+function paintUnder(ctx, element, options) {
+  const r = element.getBoundingClientRect()
+  if (r.width < 1 || r.height < 1) return
+  const moves = element.dataset.glassUnder === 'moves' // (posters that drift: again four times a second, at half the size)
+  const k = moves ? 0.5 : 1
+  const key = `${r.width}|${r.height}|${element.querySelectorAll('*').length}|${element.querySelectorAll('.in, .on').length}${moves ? `|${Math.floor(performance.now() / 250)}` : ''}`
+  let kept = under.get(element)
+  if (kept?.key !== key) {
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.ceil(r.width * k)
+    canvas.height = Math.ceil(r.height * k)
+    const c = canvas.getContext('2d')
+    c.fillStyle = getComputedStyle(element).backgroundColor
+    c.fillRect(0, 0, canvas.width, canvas.height)
+    c.scale(k, k)
+    kept = { key, canvas }
+    let again = 0
+    const onStale = () => {
+      again ||= setTimeout(() => {
+        under.delete(element)
+        options.onStale?.()
+      }, 200)
+    }
+    for (const child of element.children) {
+      const turned = getComputedStyle(child).transform
+      child.style.transform = 'none'
+      const box = child.getBoundingClientRect()
+      c.save()
+      c.translate(box.left - r.left + box.width / 2, box.top - r.top + box.height / 2)
+      if (turned !== 'none') {
+        const m = new DOMMatrix(turned)
+        c.transform(m.a, m.b, m.c, m.d, m.e, m.f)
+      }
+      c.translate(-box.width / 2, -box.height / 2)
+      drawDom(c, child, { origin: { left: box.left, top: box.top }, onStale })
+      child.style.transform = ''
+      c.restore()
+    }
+    under.set(element, kept)
+  }
+  ctx.globalAlpha = 1
+  ctx.drawImage(kept.canvas, r.left - options.origin.left, r.top - options.origin.top, r.width, r.height)
+}
 export function drawDom(ctx, root, options) {
   const { origin, region, pinnedIn, skip, onStale, cacheKey = document.documentElement.className, found } = options
   const originX = origin.left
@@ -712,11 +802,11 @@ export function drawDom(ctx, root, options) {
     const opacity = parentOpacity * Number(style.opacity)
     if (opacity < 0.01) return
     const position = isDeferred || element === root ? '' : style.position
+    if (position === 'fixed' && element.hasAttribute('data-glass-under')) return paintUnder(ctx, element, options)
     // TesFlix: what is fixed behind the page (its blurred backdrop) is painted where it lies, first and blurred, not on top.
     if (position === 'fixed' && Number(style.zIndex) < 0) {
       ctx.save()
-      if (style.filter !== 'none') ctx.filter = style.filter.replace(/blur\(([\d.]+)px\)/, (_, px) => `blur(${px * ctx.getTransform().a}px)`)
-      walk(element, parentOpacity, true, style)
+      paintSoft(ctx, element, style, options)
       ctx.restore()
       return
     }

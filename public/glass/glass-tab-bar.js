@@ -60,7 +60,7 @@ const PAD = { x: 32, top: 20, bottom: 44 }
 /** From here on the lens covers what is under it, and the tabs read as unchosen around it. */
 const COVERS = 0.25
 /** Runs the lens and the bar's stretch on the host (the tab list). `select(i)`: the choice changed. */
-export function mountTabBar(host, pillEl, canvasEl, { live = false, lens: lensGlass = 'frosted' } = {}) {
+export function mountTabBar(host, pillEl, canvasEl, { live = false, lens: lensGlass = 'frosted', over = PILL_OVER } = {}) {
   const pillRef = { current: pillEl }
   const canvasRef = { current: canvasEl }
   const liveRef = { current: live }
@@ -78,7 +78,7 @@ export function mountTabBar(host, pillEl, canvasEl, { live = false, lens: lensGl
     const measure = () => ({
       w: host.offsetWidth,
       h: host.offsetHeight,
-      slots: tabs().map((el) => ({ x: el.offsetLeft + el.offsetWidth / 2, w: el.offsetWidth + 2 * PILL_OVER, off: el.matches(':disabled, [aria-disabled="true"]') })),
+      slots: tabs().map((el) => ({ x: el.offsetLeft + el.offsetWidth / 2, w: el.offsetWidth + 2 * over, off: el.matches(':disabled, [aria-disabled="true"]') })),
     })
     let size = measure()
     const motion = createTabBarMotion(size, Math.max(0, chosen()))
@@ -274,7 +274,9 @@ export function mountTabBar(host, pillEl, canvasEl, { live = false, lens: lensGl
               back.translate(-w / 2, -tall / 2)
               back.drawImage(page.canvas, -bar.x - PAD.x - ROOM, -bar.y - PAD.bottom - ROOM, w + 2 * (PAD.x + ROOM), tall + 2 * (PAD.bottom + ROOM))
               back.restore()
-              back.drawImage(barPic, 0, 0, w, tall)
+              const own = host.querySelector(':scope > canvas')
+              if (own && own !== canvas && own.width > 1) back.drawImage(own, parseFloat(own.style.left), parseFloat(own.style.top), parseFloat(own.style.width), parseFloat(own.style.height))
+              else back.drawImage(barPic, 0, 0, w, tall)
               if (up < 1) {
                 back.globalAlpha = 1 - up
                 back.fillStyle = pillColor

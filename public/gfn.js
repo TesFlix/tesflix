@@ -1,6 +1,7 @@
 // GeForce NOW: signing in and how the account stands (Settings → Sources → Games), and the
 // wait for a rig once a game is asked for on the Games page (the queue and, on the free
 // membership, its advertisements). The games themselves are on the Games page (games.js).
+import { won } from './glass.js';
 import { $, autoGameLevel, esc, goTo, routeNow } from './util.js';
 import { HELD, backdrop, chrome, codeTiles, pageBefore } from './app.js';
 import { nameCard, endCard, onQuiet, quietNow, setQuiet, soundBtn } from './gamesound.js';
@@ -54,7 +55,7 @@ export async function showGfn() {
     if (routeNow() !== '#/games/gfn') return;
     try {
       const s = await api('/api/gfn/signin');
-      if (s.state === 'done') { toast('Signed in to GeForce NOW'); await reloadSession(); return showGfn(); } // (the Games tab appears for a friend)
+      if (s.state === 'done') { await reloadSession(); return won(() => { toast('Signed in to GeForce NOW'); return showGfn(); }); } // (the Games tab appears for a friend)
       if (s.state === 'error') { $('gfn-state').className = 'err'; $('gfn-state').textContent = s.message || 'NVIDIA didn’t accept the sign-in.'; return; }
       if (s.state === 'none') return showGfn();
     } catch {}

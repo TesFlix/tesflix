@@ -1,5 +1,6 @@
 // YouTube TV (lib/youtubetv.js): signing in with a code, then its three pages: Home (what it picks), Live (the guide,
 // a week ahead) and Library. Each person signs in to their own account; one with no plan is told so.
+import { won } from './glass.js';
 import { $, esc } from './util.js';
 import { goTo, routeNow } from './util.js';
 import { HELD, backdrop, chrome, codeTiles } from './app.js';
@@ -57,7 +58,7 @@ async function signIn() {
     if (!here() || !$('ytv-state')) return;
     try {
       const s = await api('/api/ytv/signin');
-      if (s.state === 'done') { await reloadSession().catch(() => {}); if (s.plan) toast('YouTube TV added. It’s in Watch now.'); return showYtv(); }
+      if (s.state === 'done') { await reloadSession().catch(() => {}); return won(() => { if (s.plan) toast('YouTube TV added. It’s in Watch now.'); return showYtv(); }); }
       if (s.state === 'error') { $('ytv-state').className = 'err'; $('ytv-state').textContent = s.message || 'Google didn’t accept the sign-in.'; return; }
       if (s.state === 'none') return signIn(); // (the code ran out: a new one)
     } catch {}

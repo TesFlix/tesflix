@@ -9,7 +9,7 @@ import { api, myBuild, pref, session, sized, toast, undoable } from './core.js';
 import { ICONS } from './icons.js';
 import { PHONE_SVG, noCamera, waitLine } from './setup.js';
 import { curTrack, music, musicFrom, musicPlaying, nextTrack, playMusic, prevTrack, queueTrack, renderMusic, setShuffle, startTrack, stopMusic, toggleMusic } from './music.js';
-import { holdButton } from './settings.js';
+import { slideHtml, slideOn } from './slide.js';
 import { channelStep, current, hasChannels, listOn, openHanded, pickOn, ytPick, openQueued, player, qualities, renderRepeat, setAudio, setFav, setQuality, setSub, shortsMore, shortsNext, showControls } from './playback.js';
 import { closeGame, game, gameInfo, inPip, openGame } from './games.js';
 import { askEnded, askRearSignin, askScreenRole, chosenBy as followChosen, follow,followAsk, followAsked, followConn, offerFront, pointed, resumeFollow, serverNow, setLevel, setMyName, syncClock, update as followUpdate } from './follow.js';
@@ -131,6 +131,8 @@ export function renderRemoteCount() {
   comeGo($('remote-count'), !!remoteCount, 260); // (scale and fade, as the (i))
   const text = remoteCount ? `${remoteCount} phone${remoteCount > 1 ? 's' : ''} connected` : 'No phones connected';
   document.querySelectorAll('.live-count').forEach(el => { el.textContent = text; });
+  // (Settings → Devices: nobody to disconnect, no row; one whose slide is still telling how it went stays till it has.)
+  const on = $('rm-on'); if (on && (remoteCount || on.querySelector('.slide').dataset.state === 'idle')) on.hidden = !remoteCount;
   // Green only when a phone is actually connected.
   document.querySelectorAll('.sc-count .dot').forEach(el => { el.className = 'dot ' + (remoteCount ? 'ok' : 'na'); });
 }
@@ -439,14 +441,14 @@ export async function showRemotePair(side = 'remote') {
         ${allowRow(PHONE_LEVELS, phoneJoin, 'pjoins', PHONE_SAY)}
         <p class="sc-count"><span class="dot ${remoteCount ? 'ok' : 'na'}"></span><span class="live-count"></span></p>
         <div class="group pair-phones" id="rm-phones" hidden></div>
-        <div class="row-btns"><button class="btn" id="sheet-close">Done</button><button class="btn ghost hold" id="remote-kick"><span class="fill"></span><span class="lbl">Hold to disconnect all</span></button></div>
+        <div class="row-btns"><button class="btn" id="sheet-close">Done</button>${slideHtml('Slide to disconnect all', 'Disconnecting', 'Disconnected', { at: 'id="remote-kick"' })}</div>
       </div>
     </div>
     <p class="sheet-foot">${footOf('remote', r)}</p>`;
   renderRemoteCount();
   renderPhones();
   $('sheet-close').onclick = closeSheet;
-  holdButton($('remote-kick'), async () => { await disconnectRemotes(); closeSheet(); });
+  slideOn($('remote-kick'), async () => { if (!await disconnectRemotes(true)) throw new Error(); }, closeSheet);
 }
 // A side's code, at its level now; and the line under the sheet for it.
 const codeFor = (side) => side === 'watch' ? api('/api/car/watch-code', { body: { car: carId, level: joinLevel } }) : api('/api/car/remote-code', { body: { car: carId, level: phoneJoin } });
@@ -530,13 +532,13 @@ async function showWatchCode(me) {
         <p class="sc-lede">Scan on a tablet or phone in the vehicle.</p>
         ${allowRow(['watch', 'control', 'choose'], joinLevel, 'joins', LEVEL_SAY)}
         <p class="sc-count"><span class="dot na wa-dot"></span><span class="wa-live"></span></p>
-        <div class="row-btns"><button class="btn" id="sheet-close">Done</button><button class="btn ghost hold" id="watch-kick"><span class="fill"></span><span class="lbl">Hold to remove all</span></button></div>
+        <div class="row-btns"><button class="btn" id="sheet-close">Done</button>${slideHtml('Slide to remove all', 'Removing', 'Removed', { at: 'id="watch-kick"' })}</div>
       </div>
     </div>
     <p class="sheet-foot">${footOf('watch', r)}</p>`;
   renderWatchers();
   $('sheet-close').onclick = closeSheet;
-  holdButton($('watch-kick'), async () => { try { const x = await api('/api/car/watchers/remove', { body: { car: carId, all: true } }); toast(x.removed ? 'Removed. They’ll need a new code.' : 'Nobody to remove'); } catch (err) { toast(err.message); } closeSheet(); });
+  slideOn($('watch-kick'), () => api('/api/car/watchers/remove', { body: { car: carId, all: true } }), closeSheet);
   refreshWatchCode(me, r);
 }
 // A new code a little before this one runs out (swapped in place).

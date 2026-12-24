@@ -1,6 +1,7 @@
 // Twitch: following, what's live, categories, a channel's page, search, and signing in.
 // It works signed out, except Following, which is the person's own Twitch follows: those show
 // once they sign in like a TV (a code at twitch.tv/activate), and streams then play as them.
+import { won } from './glass.js';
 import { $, esc, enc } from './util.js';
 import { goTo, routeNow } from './util.js';
 import { HELD, backdrop, chrome, codeTiles } from './app.js';
@@ -93,7 +94,7 @@ export async function showTwitchSignin() {
     if (routeNow() !== '#/twitch-signin') return;
     try {
       const s = await api('/api/twitch/signin');
-      if (s.state === 'done') { toast('Signed in to Twitch'); await reloadSession(); goTo('#/twitch'); return; }
+      if (s.state === 'done') { await reloadSession(); return won(() => { toast('Signed in to Twitch'); goTo('#/twitch'); }); }
       if (s.state === 'error') { $('tw-state').className = 'err'; $('tw-state').textContent = s.message || 'Twitch didn’t accept the sign-in.'; return; }
       if (s.state === 'none') return showTwitchSignin();
     } catch {}

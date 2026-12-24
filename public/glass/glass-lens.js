@@ -211,7 +211,7 @@ export function mountLens(root, { orientation, surface: glass = 'liquid', overPa
       mx.v = my.v = mw.v = mh.v = mr.v = 0
     }
     const options = () =>
-      [...root.querySelectorAll('[role="radio"], [role="tab"]')].map((el) => {
+      [...root.querySelectorAll('[role="radio"], [role="tab"], [data-glass-option]')].map((el) => {
         const a = root.getBoundingClientRect()
         const b = el.getBoundingClientRect()
         return { el, x: b.left - a.left + b.width / 2, y: b.top - a.top + b.height / 2, w: b.width, h: b.height }
@@ -608,7 +608,7 @@ export function mountLens(root, { orientation, surface: glass = 'liquid', overPa
     const onDown = (e) => {
       byKey = false
       if (e.button !== 0 || finger !== -1 || reduced.matches || !target || !view.visible) return
-      const option = e.target instanceof Element ? e.target.closest('[role="radio"], [role="tab"]') : null
+      const option = e.target instanceof Element ? e.target.closest('[role="radio"], [role="tab"], [data-glass-option]') : null
       if (!option) return
       clearTimeout(holdTimer)
       clearTimeout(graceTimer)

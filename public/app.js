@@ -55,6 +55,7 @@ const KIND_NAME = { watch: 'Watch', music: 'Music' };
 const kindIcon = (t) => t === 'show' ? ICONS.show : t === 'music' ? MUSIC_ICON : ICONS.movie;
 const WATCH_ICON = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"></rect><path d="M10.5 9.5v5l4.2-2.5z" fill="currentColor"></path></svg>';
 const UP_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"></path></svg>';
+const PIN_MARK = '<svg class="pin-mark" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 3h8a1 1 0 0 1 .6 1.8L15.500 5.700V10l2.700 2.600a1 1 0 0 1 .3.700V14a1 1 0 0 1-1 1H13v5.500a1 1 0 0 1-2 0V15H6.500a1 1 0 0 1-1-1v-.700a1 1 0 0 1 .3-.700L8.500 10V5.700L7.400 4.800A1 1 0 0 1 8 3z"></path></svg>';
 const PINNED_ICON = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="3" width="12" height="12" rx="3"></rect><path d="M5 7.5v9A3.5 3.5 0 0 0 8.5 20h9"></path></svg>';
 // The word for the dock where it is said (a toast): on a phone it is the bar at the foot of the screen.
 const dockWord = () => (onPhone() ? 'bar' : 'dock');
@@ -135,6 +136,14 @@ export async function togglePin(id) {
 let shelfKind = null, shelfAt = 0;
 // (On a phone the shelf is a sheet over a dimmed page: the dim takes the tap that closes it, so nothing under it is pressed.)
 const scrim = (on) => { $('shelf-scrim').hidden = !on; $('shelf-scrim').classList.toggle('open', on); };
+// While a shelf (or the pins' fan) is up, its tab is the lit one: the dock's lens slides to it, and back to the page's own when it closes.
+function lightDock() {
+  const tabs = [...$('dock').querySelectorAll('a, .dock-fan')], open = tabs.find(t => t.classList.contains('shelf-open') || (fanOpen && t.matches('.dock-fan')));
+  for (const t of tabs) t.classList.toggle('on', open ? t === open : t.hasAttribute('data-here'));
+  $('dock').dispatchEvent(new Event('dock-lit'));
+}
+// How many to a row: four, or five or three where four would leave one alone on the last.
+const shelfCols = (n) => (n <= 4 ? n : [4, 5, 3].find(c => n % c !== 1 && Math.ceil(n / c) <= 3) || 4);
 function openShelf(kind, tab) {
   closeFan();
   const el = $('shelf'), list = dockApps().filter(a => a.kind === kind), phone = onPhone();
@@ -146,34 +155,39 @@ function openShelf(kind, tab) {
   // (The app whose page this is is marked: on a phone's sheet it is lit.)
   const tileOf = (a) => {
     const mark = isMark(a.icon), small = a.small ? `<small>${esc(a.small)}</small>` : '', on = a.id === chromeActive;
-    return `<a class="shelf-tile${mark ? ' has-mark' : ''}${a.out ? ' out' : ''}${pins().includes(a.id) ? ' pinned' : ''}${on ? ' on' : ''}" href="${a.href}" data-app="${esc(a.id)}" draggable="false" aria-label="${esc(a.name)}"${on ? ' aria-current="page"' : ''}>${a.icon}${mark ? `<b class="sr-only">${esc(a.name)}</b>${small}` : `<span class="lbl"><b>${esc(a.name)}</b>${small}</span>`}</a>`;
+    return `<a class="shelf-tile${mark ? ' has-mark' : ''}${a.out ? ' out' : ''}${pins().includes(a.id) ? ' pinned' : ''}${on ? ' on' : ''}" href="${a.href}" data-app="${esc(a.id)}" draggable="false" aria-label="${esc(a.name)}"${on ? ' aria-current="page"' : ''}>${a.icon}${mark ? `<b class="sr-only">${esc(a.name)}</b>${small}` : `<span class="lbl"><b>${esc(a.name)}</b>${small}</span>`}${pins().includes(a.id) ? PIN_MARK : ''}</a>`;
   };
   const tiles = (arr) => `<div class="shelf-tiles">${arr.map(tileOf).join('')}</div>`;
-  // A second row of the dock: four to a row (a dot marks a pinned one); past three rows a group scrolls. A phone's sheet
+  // A second row of the dock: shelfCols to a row (a pin marks a pinned one); past three rows a group scrolls. A phone's sheet
   // has a handle and the kind's name over it (style.css shows them only there).
   el.innerHTML = `<div class="shelf-head"><div class="shelf-grab" aria-hidden="true"></div><h2>${KIND_NAME[kind]}</h2></div>${groups.length > 1 ? groups.map(([name, arr]) => `<div class="shelf-sec">${name}</div>${tiles(arr)}`).join('') : tiles([...libs, ...sharedLibs, ...stream])}`;
   sizeMarks(el);
   el.hidden = false;
   el.style.transform = '';
-  if (phone) { el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', KIND_NAME[kind]); el.style.left = ''; el.scrollTop = 0; scrim(true); }
+  const r = tab.getBoundingClientRect(), mid = r.left + r.width / 2;
+  if (phone) { el.style.setProperty('--ox', `${mid - 8}px`); el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', KIND_NAME[kind]); el.style.left = ''; el.scrollTop = 0; scrim(true); }
   else {
     el.removeAttribute('role'); el.removeAttribute('aria-label');
-    // Four in a row; fewer columns if that is wider than the screen (a narrow screen has one sideways row a group: style.css).
-    let cols = Math.min(4, Math.max(libs.length, sharedLibs.length, stream.length));
+    // Fewer columns if that is wider than the screen (a narrow screen has one sideways row a group: style.css).
+    let cols = shelfCols(Math.max(libs.length, sharedLibs.length, stream.length));
     el.style.setProperty('--cols', String(cols));
     while (cols > 1 && el.offsetWidth > innerWidth - 32) el.style.setProperty('--cols', String(--cols));
-    const r = tab.getBoundingClientRect(), w = el.offsetWidth;
-    el.style.left = `${Math.min(innerWidth - w / 2 - 16, Math.max(w / 2 + 16, r.left + r.width / 2))}px`;
+    // Over its tab, but within the dock's two ends; a shelf wider than the dock has the dock's middle. It grows out of the tab (--ox).
+    const d = $('dock').getBoundingClientRect(), w = el.offsetWidth, x = w >= d.width ? d.left + d.width / 2 : Math.min(d.right - w / 2, Math.max(d.left + w / 2, mid));
+    const left = Math.min(innerWidth - w / 2 - 16, Math.max(w / 2 + 16, x));
+    el.style.left = `${left}px`; el.style.setProperty('--ox', `${mid - left + w / 2}px`);
   }
   requestAnimationFrame(() => el.classList.add('open'));
   $('dock').querySelectorAll('[data-kind]').forEach(a => { a.classList.toggle('shelf-open', a.dataset.kind === kind); a.setAttribute('aria-expanded', String(a.dataset.kind === kind)); });
+  lightDock();
 }
-function closeShelf() {
+function closeShelf(going) {
   if (!shelfKind) return;
   shelfKind = null;
   $('shelf').classList.remove('open');
   $('shelf').style.transform = '';
   $('dock').querySelectorAll('[data-kind]').forEach(a => { a.classList.remove('shelf-open'); a.setAttribute('aria-expanded', 'false'); });
+  if (going) setTimeout(() => { if (!shelfKind) lightDock(); }, 600); else lightDock(); // (on to another page: that page lights its own tab)
   if (!fanOpen) scrim(false);
   setTimeout(() => { if (!shelfKind) $('shelf').hidden = true; }, 250);
 }
@@ -200,14 +214,16 @@ function openFan(btn) {
   fanOpen = true;
   scrim(true);
   btn.setAttribute('aria-expanded', 'true');
+  lightDock();
   requestAnimationFrame(() => el.classList.add('open'));
 }
-function closeFan() {
+function closeFan(going) {
   if (!fanOpen) return;
   fanOpen = false;
   $('fan').classList.remove('open');
   const b = $('dock').querySelector('.dock-fan');
   if (b) b.setAttribute('aria-expanded', 'false');
+  if (going) setTimeout(() => { if (!shelfKind && !fanOpen) lightDock(); }, 600); else lightDock();
   if (!shelfKind) scrim(false);
   setTimeout(() => { if (!fanOpen) $('fan').hidden = true; }, 250);
 }
@@ -239,8 +255,8 @@ $('dock').addEventListener('click', (e) => {
 // A press anywhere else closes them (on a phone the dim area is pressed, and closes them itself: the press goes no further).
 document.addEventListener('pointerdown', (e) => { if (e.target.closest('#shelf, #dock, #fan, #shelf-scrim')) return; closeShelf(); closeFan(); }, true);
 $('shelf-scrim').addEventListener('click', (e) => { e.preventDefault(); closeShelf(); closeFan(); });
-$('shelf').addEventListener('click', (e) => { if (e.target.closest('.shelf-tile')) closeShelf(); });
-$('fan').addEventListener('click', (e) => { if (e.target.closest('.fan-pill')) closeFan(); });
+$('shelf').addEventListener('click', (e) => { if (e.target.closest('.shelf-tile')) closeShelf(true); });
+$('fan').addEventListener('click', (e) => { if (e.target.closest('.fan-pill')) closeFan(true); });
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && (shelfKind || fanOpen)) { closeShelf(); closeFan(); } });
 window.addEventListener('scroll', () => { if (shelfKind && !onPhone() && Date.now() - shelfAt > 700) closeShelf(); }, { passive: true });
 // (Turned from a phone's width to a wider one, or back: what is open was drawn for the other, so it closes.)
@@ -280,6 +296,8 @@ export function chrome(show, active) {
   if (pinned.length > 1) tabs.push(`<button class="dock-fan${nowPinned ? ' on' : ''}" type="button" aria-haspopup="menu" aria-controls="fan" aria-expanded="${fanOpen}">${PINNED_ICON}<span class="dl">Pinned</span></button>`);
   if (fanOpen && pinned.length < 2) closeFan();
   $('dock').innerHTML = tabs.join('');
+  for (const t of $('dock').querySelectorAll('.on')) t.dataset.here = '';
+  if (shelfKind || fanOpen) lightDock();
   $('dock').classList.toggle('fanned', pinned.length > 1);
   sizeMarks($('dock'));
   // The page's name, in the header's row on a phone (style.css shows it only there): the app's, else the tab's.
@@ -521,7 +539,7 @@ export async function boot() {
     return;
   }
   if (CHOOSE) { startGlass(); return startGuest(route, settingsChangedElsewhere); }
-  if (!session.authed) return showLogin();
+  if (!session.authed) { startGlass(); return showLogin(); }
   start();
 }
 // Signed in: a friend may still be waiting to be let in; an account with Plex
@@ -616,6 +634,7 @@ function rowNav(row, chips = false) {
   box.querySelector('.rw-btn.r').onclick = () => page(1);
   // (Scrolling reads three numbers and flips two classes; the sizes are measured only when the page changes.)
   const edges = () => {
+    if (row.classList.contains('gl-tabs')) return box.classList.remove('more-l', 'more-r'); // (as glass it fits: public/glass.js tabs)
     box.classList.toggle('more-l', row.scrollLeft > 4);
     box.classList.toggle('more-r', row.scrollLeft + row.clientWidth < row.scrollWidth - 4);
   };
@@ -859,12 +878,14 @@ async function showDrop(q) {
     const gm = games.slice(0, 3).map(gameDropRow);
     const gameGroup = gm.length ? `<div class="sd-sub">Games</div>${gm.join('')}` : '';
     const gameFirst = games.length && games[0].exact; // typed a game's exact name
-    drop.innerHTML = `<div class="sd-head">${only ? `On ${scopeName(only)}` : 'Top results'} for “${esc(q)}”</div>
+    const at = drop.firstElementChild ? drop.firstElementChild.scrollTop : 0; // (more arrives as it is read)
+    drop.innerHTML = `<div class="sd-in"><div class="sd-head">${only ? `On ${scopeName(only)}` : 'Top results'} for “${esc(q)}”</div>
       ${gameFirst ? gameGroup : ''}${rows.join('')}${gameFirst ? '' : gameGroup}${mz.length ? `<div class="sd-sub">Music</div>${mz.join('')}` : ''}${sp.length ? `${only ? '' : '<div class="sd-sub">Spotify</div>'}${sp.join('')}` : ''}${ym.length ? `${only ? '' : '<div class="sd-sub">YouTube Music</div>'}${ym.join('')}` : ''}${yt.length ? `${only ? '' : '<div class="sd-sub">YouTube</div>'}${yt.join('')}` : ''}
       ${!rows.length && !yt.length && !sp.length && !ym.length && !gm.length && !mz.length && !left ? '<p class="sd-empty">No matches.</p>' : ''}
       ${left ? '<p class="waiting sd-wait">Searching…</p>' : ''}
-      ${rows.length || yt.length || sp.length || ym.length || gm.length || mz.length ? `<div class="sd-foot"><a class="btn sd-more" href="#/search/${only ? `@${only}/` : ''}${enc(q)}">View more results</a></div>` : ''}`;
+      ${rows.length || yt.length || sp.length || ym.length || gm.length || mz.length ? `<div class="sd-foot"><a class="btn sd-more" href="#/search/${only ? `@${only}/` : ''}${enc(q)}">View more results</a></div>` : ''}</div>`;
     drop.hidden = false;
+    drop.querySelector('.sd-in').scrollTop = at;
     $('search').setAttribute('aria-expanded', 'true');
   };
   draw();

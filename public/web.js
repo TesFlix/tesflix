@@ -3,6 +3,7 @@
 // signing in on the live picture here; a screen with a keyboard of its own gets that form in the card instead. Signed in: the service's rows in TesFlix's own design, and the service's
 // own page (a live picture of it, in a Chrome on the server) for anything they don't cover. A film that starts
 // is handed to the vehicle's own player.
+import { won } from './glass.js';
 import { $, esc, goTo, isTesla, leaveOnClose as watchClose, routeNow } from './util.js';
 import { HELD, backdrop, chrome } from './app.js';
 import { api, dropHome, hooks, refreshing, reloadSession, signedOutBy, toast, view as page } from './core.js';
@@ -34,8 +35,7 @@ export function closeWeb() { clearTimeout(timer); if (view) { view.close(); view
 async function signedInNow() {
   closeWeb();
   await reloadSession().catch(() => {});
-  toast(`Signed in to ${nameOf(svc)}. It’s in Watch now.`);
-  goTo('#/settings/sources');
+  await won(() => { toast(`Signed in to ${nameOf(svc)}. It’s in Watch now.`); goTo('#/settings/sources'); });
 }
 
 export async function showWeb(id, onScreen) {

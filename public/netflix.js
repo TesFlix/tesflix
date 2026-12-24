@@ -4,6 +4,7 @@
 // Signed in: a live picture of this person's Netflix, running in a Chrome on the server, to
 // look around and pick something. When a film is playing, "Watch here" hands it to the
 // vehicle's own player (a clean recording of Netflix's player, which plays in Drive too).
+import { won } from './glass.js';
 import { $, esc, goTo, isTesla, leaveOnClose, routeNow } from './util.js';
 import { HELD, backdrop, chrome } from './app.js';
 import { api, hooks, refreshing, reloadSession, signedOutBy, toast, view as page } from './core.js';
@@ -26,8 +27,7 @@ const here = () => routeNow() === '#/netflix';
 async function signedInNow() {
   closeNetflix();
   await reloadSession().catch(() => {});
-  toast('Signed in to Netflix. It’s in Watch now.');
-  goTo('#/settings/sources');
+  await won(() => { toast('Signed in to Netflix. It’s in Watch now.'); goTo('#/settings/sources'); });
 }
 const opts = { close: '#/settings/sources' };
 

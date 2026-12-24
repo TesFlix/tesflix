@@ -1,5 +1,6 @@
 // First run and signing in: the setup pages' frame, the sign-in screen, adding a source
 // and choosing which libraries show.
+import { won } from './glass.js';
 import { $, esc, enc } from './util.js';
 import { isRear } from './phones.js';
 import { goTo, routeNow } from './util.js';
@@ -77,12 +78,13 @@ export async function showLogin(note) {
     <div class="sc-body">
       ${LOGO_SVG}
       <h1>Sign in</h1>
-      <p class="sc-lede">${isRear ? 'Allow it on the main screen,<br>or scan with your phone.' : 'Scan with your phone.<br>Sign in with Plex.'}</p>
+      <p class="sc-lede">${isRear ? 'Allow it on the main screen,<br>or scan with your phone.' : 'Scan with your phone and<br>use your Plex account.'}</p>
       ${isRear ? '<p class="rear-code mono" id="rear-code"></p>' : ''}
-      ${flags.claimable ? '' : '<p class="muted sc-guest">A guest? Use the Plex account this server is shared with. Its owner lets you in.</p>'}
+      ${flags.claimable ? '' : '<p class="muted sc-guest">Guests: use the Plex account this server is shared with.</p>'}
       ${waitLine('Waiting for your phone…', 'signin-wait')}
       <p class="err" id="signin-err">${esc(note || '')}</p>
       ${flags.claimable ? `<p class="sc-badge">${CROWN_SVG}First sign-in becomes the owner</p>` : ''}
+      <div class="sc-here" id="signin-here" hidden></div>
       ${flags.accessCode ? '<button class="btn ghost" id="use-code">Use the access code</button>' : ''}
     </div>`, { step: flags.claimable ? 0 : null });
   if ($('use-code')) $('use-code').onclick = showCodeLogin;
@@ -97,13 +99,14 @@ export async function showLogin(note) {
   if ($('rear-code')) $('rear-code').textContent = d.pretty; // (the front's prompt shows the same code)
   // Signing in on this same device (a phone, or the car's own browser): a new tab signs in
   // with Plex while this page keeps waiting.
-  $('setup-foot').innerHTML = `${noCamera(`${d.host}/signin.html#c=${d.code}`)} · <a class="foot-link" href="/signin.html#c=${enc(d.code)}&here=1" target="_blank" rel="noopener">Sign in on this device</a>`;
+  $('signin-here').innerHTML = `<a class="btn ghost" href="/signin.html#c=${enc(d.code)}&here=1" target="_blank" rel="noopener">Sign in on this device</a><p>${noCamera(`${d.host}/signin`, d.pretty)}</p>`;
+  $('signin-here').hidden = false;
   const started = Date.now();
   const poll = async () => {
     if (!document.body.contains($('signin-qr'))) return;
     try {
       const r = await (await fetch(`/api/auth/device/${d.code}?s=${enc(d.secret)}`, { credentials: 'same-origin' })).json();
-      if (r.state === 'approved') { toast(`Signed in as ${r.user}`); return boot(); }
+      if (r.state === 'approved') { return won(() => { toast(`Signed in as ${r.user}`); return boot(); }); }
       if (r.state === 'denied') return showLogin(r.message);
       if (r.state === 'expired' || Date.now() - started > 9.5 * 60e3) return showLogin();
     } catch {}
@@ -126,7 +129,7 @@ async function signinWall() {
     html += `<div class="sw-col${c % 2 ? ' up' : ''}">${[...items, ...items].map(s => `<img src="${esc(s)}" alt="" decoding="async">`).join('')}</div>`;
   }
   setup.classList.add('has-wall');
-  setup.insertAdjacentHTML('afterbegin', `<div class="sw-box" aria-hidden="true"><div class="sw">${html}</div><div class="sw-shade"></div></div>`);
+  setup.insertAdjacentHTML('afterbegin', `<div class="sw-box" data-glass-under="moves" aria-hidden="true"><div class="sw">${html}</div><div class="sw-shade"></div></div>`);
   setup.querySelectorAll('.sw img').forEach(i => {
     const on = () => { if (i.naturalWidth > i.naturalHeight) i.remove(); else i.classList.add('on'); };
     if (i.complete && i.naturalWidth) on(); else { i.onload = on; i.onerror = () => i.remove(); }
@@ -192,10 +195,12 @@ export async function pairInto(done, kind) {
 
 async function sourceAdded(name, where) {
   forgetHome();
-  toast(`${name || 'Source'} added`);
   await reloadSession();
-  if (where === 'tv') return goTo('#/tv/My%20streams'); // (a stream link is a channel: straight to it, in its group)
-  if (routeNow() === '#/' || routeNow() === '') route(); else goTo('#/');
+  await won(() => {
+    toast(`${name || 'Source'} added`);
+    if (where === 'tv') return goTo('#/tv/My%20streams'); // (a stream link is a channel: straight to it, in its group)
+    if (routeNow() === '#/' || routeNow() === '') route(); else goTo('#/');
+  });
 }
 
 const pairBody = (title, extra = '') => `<div class="sc-qr" id="pair-qr"><div class="qr qr-wait"></div></div>

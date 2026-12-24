@@ -1,4 +1,5 @@
 // YouTube: Home, subscriptions, history, playlists and search, and signing in.
+import { won } from './glass.js';
 import { $, esc, enc, CHOOSE } from './util.js';
 import { GUEST_YT } from './guest.js';
 import { goTo, routeNow } from './util.js';
@@ -193,7 +194,7 @@ export async function showYtSignin() {
     if (routeNow() !== '#/yt-signin') return;
     try {
       const s = await api('/api/yt/signin');
-      if (s.state === 'done') { toast('Signed in to YouTube'); await reloadSession(); goTo('#/yt'); return; }
+      if (s.state === 'done') { await reloadSession(); return won(() => { toast('Signed in to YouTube'); goTo('#/yt'); }); }
       if (s.state === 'error') { $('yt-state').className = 'err'; $('yt-state').textContent = s.message || 'Google didn’t accept the sign-in.'; return; }
       if (s.state === 'none') return showYtSignin();
     } catch {}

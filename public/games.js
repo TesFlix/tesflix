@@ -1,5 +1,6 @@
 // Games: the Games page and a game's page, adding a PlayStation or a PC, and playing a
 // PS5 or PC game full screen (the stream itself is game.js).
+import { won } from './glass.js';
 import { gfnSocket } from './gfn-stream.js';
 import { askWhere } from './follow.js';
 import { $, autoGameLevel, enc, esc, GAME_STEPS } from './util.js';
@@ -621,8 +622,7 @@ export async function showPsAdd() {
     $('ps-err').textContent = 'Linking…';
     try {
       const c = await api('/api/games/ps/register', { body: { ip: con.ip, pin: input.value } });
-      toast(`${c.name} linked`);
-      goTo('#/games');
+      await won(() => { toast(`${c.name} linked`); goTo('#/games'); }, $('ps-link'));
     } catch (err) {
       $('ps-err').textContent = err.message;
       $('ps-link').disabled = false;
@@ -635,7 +635,7 @@ export let game = null, gameTouch = null, gameInput = null;
 let gameAutoSince = 0; // when this game last started or stepped down on Auto quality (0: not on Auto)
 export let gameInfo = null; // {kind, name, where} of the game on screen, for the phones
 export const GAME_LEVELS = [['auto', 'Auto'], ['high', 'Best'], ['balanced', 'Balanced'], ['data', 'Data saver']]; // (core.js GAME_QUALITY; Settings → Playback too)
-const SWITCH = (on) => `<span class="sw${on ? ' on' : ''}" aria-hidden="true"><i></i></span>`;
+const SWITCH = (on) => `<span class="sw${on ? ' on' : ''}" aria-hidden="true"></span>`;
 export const inPip = () => !!($('game') && $('game').classList.contains('pip'));
 
 // kind 'ps': id is the console. kind 'pc': id is "<pc id>:<game key>", name the
@@ -927,7 +927,7 @@ export function showPcAdd() {
   // Behind the card, drawings; once the PC is linked, its games turn up in their places, the ones around the card first.
   const setup = document.querySelector('.setup');
   setup.classList.add('has-games');
-  setup.insertAdjacentHTML('afterbegin', '<div class="gw-box" aria-hidden="true"><div class="g-wall"></div></div>');
+  setup.insertAdjacentHTML('afterbegin', '<div class="gw-box" data-glass-under aria-hidden="true"><div class="g-wall"></div><div class="gw-shade"></div></div>');
   const show = gameWall(setup.querySelector('.g-wall'), (x, y) => (x < 0.06 || x > 0.94 || y < 0.12 || y > 0.88 ? -1 : 0) - Math.abs(Math.max(Math.abs(x - 0.5), Math.abs(y - 0.5)) - 0.36));
   // A new PC can only register while this page is open (and for 10 minutes after).
   const keepOpen = () => { if (!$('pc-form')) return clearInterval(openTimer); api('/api/games/pc/window', { body: {} }).catch(() => {}); };
@@ -956,9 +956,11 @@ export function showPcAdd() {
     try {
       const { pc } = await api('/api/games/link', { body: { code: input.value } });
       if (!$('pc-form')) return; // (left the page meanwhile)
+      await won(() => {
       document.querySelector('.setup-card .gl').outerHTML = `<div class="gl gl-linked" role="status"><span class="gl-ok">${OK_SVG}</span><h1>${esc(pc.name)}</h1><p>${gameCount(pc)} in your vehicle</p><a class="btn" id="pc-go" href="#/games">See your games</a></div>`;
       $('pc-go').focus({ preventScroll: true });
       show(pc.games.map(x => x.art));
+      }, $('pc-link'));
     } catch (err) {
       $('pc-err').textContent = err.message;
       $('pc-link').disabled = false;
