@@ -231,7 +231,7 @@ ok((await req('POST', '/api/tips/seen', { tip: 'other', names: [] })).status ===
     ...svc('/api/spotify', ['ready', 'liked/:id'], ['pair', 'liked', 'speed', 'seek', 'picture', 'release', 'signout']),
     ...svc('/api/gfn', ['status', 'signin', 'games', 'session'], ['signin', 'signout', 'session', 'ad']), 'DELETE /api/gfn/session',
     ...svc('/api/xbox', ['status', 'signin', 'games', 'consoles', 'consoles/:id/status'], ['signin', 'consoles/:id/wake', 'signout']),
-    ...svc('/api/stremio', ['signin', 'streams/:id'], ['signin', 'signout', 'stream']),
+    ...svc('/api/stremio', ['signin', 'streams/:id'], ['signin', 'signout', 'stream', 'addons/remove']),
     ...svc('/api/twitch', ['status', 'signin', 'top', 'categories', 'category/:name', 'search', 'following', 'channel/:login'], ['enable', 'signin', 'signout', 'follow']),
     'GET /api/games/art', 'GET /api/remote/games', 'POST /api/xfile/warm', 'POST /api/ps/pair', 'GET /api/ps/psn', 'GET /api/ps/psn/:id/status', 'POST /api/ps/signout',
     'POST /api/multi', 'GET /api/multi/:id', 'DELETE /api/multi/:id', 'GET /api/multi/:id/stream', 'GET /api/multi/:id/events', // (a multi-view of their own, on their own screen)

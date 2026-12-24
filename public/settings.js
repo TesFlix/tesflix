@@ -210,9 +210,11 @@ export async function showSettings(section = 'sources', arg) {
       ? `${s.signedIn ? '' : '<a class="set-row act" href="#/yt-signin">Sign in to YouTube</a>'}
          <button class="set-row hold" data-act="ytm-off"><span class="fill"></span><span class="lbl">Hold to turn off YouTube Music</span></button>`
       : s.kind === 'stremio'
-      ? `${s.server !== undefined ? `<button class="set-row" data-act="st-server"><span class="set-label grow">Streaming server</span><span class="hint" id="st-server">${esc(s.server ? s.server.replace(/^https?:\/\//, '') : 'Not set')}</span>${CHEVRON}</button>
+      ? `${(s.addons || []).map(a => `<div class="set-row"><span class="grow"><span class="set-label">${esc(a.name)}</span><span class="hint">${esc(a.host)}</span></span><button class="btn-s hold" data-addon="${esc(a.id)}" aria-label="Hold to remove ${esc(a.name)}"><span class="fill"></span><span class="lbl">Hold to remove</span></button></div>`).join('')}
+         <a class="set-row act" href="#/add/stremio">Add an add-on by link</a>
+         ${s.server !== undefined ? `<button class="set-row" data-act="st-server"><span class="set-label grow">Streaming server</span><span class="hint" id="st-server">${esc(s.server ? s.server.replace(/^https?:\/\//, '') : 'Not set')}</span>${CHEVRON}</button>
            <label class="set-row"><span class="grow"><span class="set-label">Friends’ torrents</span><span class="hint">Play through your streaming server</span></span><input type="checkbox" class="switch" id="st-friends" ${s.friendTorrents ? 'checked' : ''}></label>` : ''}
-         <button class="set-row hold" data-act="st-signout"><span class="fill"></span><span class="lbl">Hold to sign out of Stremio</span></button>`
+         ${s.signedIn ? '<button class="set-row hold" data-act="st-signout"><span class="fill"></span><span class="lbl">Hold to sign out of Stremio</span></button>' : '<a class="set-row act" href="#/stremio-signin">Sign in to Stremio</a>'}`
       : s.kind === 'twitch'
       ? `${s.signedIn ? '<button class="set-row act" data-act="tw-signout">Sign out of Twitch</button>' : '<a class="set-row act" href="#/twitch-signin">Sign in to Twitch</a>'}
          <button class="set-row hold" data-act="tw-remove"><span class="fill"></span><span class="lbl">Hold to turn off Twitch</span></button>`
@@ -765,7 +767,13 @@ function wireSettings() {
     if ($('st-friends')) $('st-friends').onchange = async (e) => {
       try { await api('/api/stremio/friend-torrents', { body: { on: e.target.checked } }); await reloadSession(); } catch (err) { e.target.checked = !e.target.checked; toast(err.message); }
     };
-    holdButton(act('st-signout'), async () => { forgetHome(); await api('/api/stremio/signout', { body: {} }).catch(err => toast(err.message)); await gone('Signed out of Stremio')(); });
+    group.querySelectorAll('[data-addon]').forEach(b => holdButton(b, async () => {
+      forgetHome();
+      try { await api('/api/stremio/addons/remove', { body: { id: b.dataset.addon } }); toast('Add-on removed'); } catch (err) { toast(err.message); }
+      await reloadSession();
+      if (sources().some(x => x.id === 'stremio')) showSettings('source', 'stremio'); else goTo('#/settings/sources');
+    }));
+    if (act('st-signout')) holdButton(act('st-signout'), async () => { forgetHome(); await api('/api/stremio/signout', { body: {} }).catch(err => toast(err.message)); await gone('Signed out of Stremio')(); });
     return;
   }
   if (sk === 'twitch') {

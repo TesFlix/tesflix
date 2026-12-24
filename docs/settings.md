@@ -323,11 +323,13 @@ Add it under Settings → Sources → Watch and scan the code with your phone. E
 
 ## Stremio
 
-Add it under Settings → Sources → Watch and sign in with the code at **link.stremio.com**. Each person uses their own Stremio account, friends too.
+Add it under Settings → Sources → Watch and sign in with the code at **link.stremio.com**, or add an add-on by its link. Each person uses their own account and add-ons, friends too.
 
 - **The Stremio app** in the dock: Continue, then your add-ons' catalogs as rows. What you left partway also shows on Home.
 - **Search** searches your add-ons that can search.
-- **Playing:** the first stream from your add-ons that plays here. What you watch is saved to your Stremio library, so your other Stremio apps carry on from the same place.
+- **Add-ons by link:** in Settings → Sources → Stremio, choose **Add an add-on by link**, scan the code and paste the add-on's manifest link. TesFlix keeps the link in its own settings and doesn't send it to Stremio. Yours can be on your home network; a friend's has to be on the internet. If an add-on builds its stream links from an address you give it, use one TesFlix can reach.
+- **Without a Stremio account:** titles come from Cinemeta, Stremio's public catalog. Continue and watched status need the account.
+- **Playing:** the first stream that plays here, from add-ons you added by link, then your account's. What you watch is saved to your Stremio library, so your other Stremio apps carry on from the same place.
 - **Captions** come from your subtitle add-ons and from the file itself.
 - **Torrents** play through your Stremio streaming server, so your home connection joins them. Yours do; a friend's only if you switch on **Friends' torrents** in Settings → Sources → Stremio. With it off, friends still play their add-ons' other streams.
 

@@ -127,7 +127,7 @@ app.use('/api', (req, res, next) => {
 }); // (a page left open across an update sees it has an old copy of the app: public/core.js)
 app.use((req, res, next) => req.path === '/api/pc/games' || req.path === '/api/car/front' || req.path === '/api/car/state' ? next() : smallJson(req, res, next)); // the games list, a rear screen's list of songs, and a screen's report (its music queue) have their own limits
 // Changes to sources, libraries, access, friends, YouTube or games: screens and phones refresh.
-const SETTINGS_POST = /^\/api\/(browse\/(enable|remove)|sources\/[^/]+(\/(libraries|refresh|remove|streams\/remove))?|plex\/link|access\/\w+|friends\/[^/]+(\/decline)?|yt\/(signout|enable|music)|twitch\/(enable|signout)|ytv\/signout|stremio\/(signout|server|friend-torrents)|pins|xbox\/signout|gfn\/signout|games\/(ps\/register|ps\/[^/]+\/remove|link|pc\/[^/]+\/remove)|pc\/(games|remove))$/;
+const SETTINGS_POST = /^\/api\/(browse\/(enable|remove)|sources\/[^/]+(\/(libraries|refresh|remove|streams\/remove))?|plex\/link|access\/\w+|friends\/[^/]+(\/decline)?|yt\/(signout|enable|music)|twitch\/(enable|signout)|ytv\/signout|stremio\/(signout|server|friend-torrents|addons\/remove)|pins|xbox\/signout|gfn\/signout|games\/(ps\/register|ps\/[^/]+\/remove|link|pc\/[^/]+\/remove)|pc\/(games|remove))$/;
 // Whose screens a change reaches. A person's own sign-ins, pins and sources are theirs alone, the owner's included.
 // The owner's Plex is everybody's (the link, and which libraries show), as is Stremio's server and its friends' switch;
 // switching a friend on or off is the owner's and that friend's. null: everyone.
@@ -185,7 +185,7 @@ app.get(['/gfn-ads', '/gfn-ads.js', '/gfn-ads.css'], (req, res) => {
 // The files' own contents are part of it too: files changed under the same build (copied in by hand) are a new address as well.
 const publicPrint = () => { const h = crypto.createHash('sha1'); const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (/\.(js|css|html|svg)$/.test(e.name)) h.update(e.name).update(fs.readFileSync(p)); } }; try { walk(path.join(here, 'public')); } catch {} return h.digest('hex').slice(0, 8); };
 const ASSETS = BUILD !== 'dev' ? `${BUILD}-${publicPrint()}` : Date.now().toString(36);
-const PAGES = { '/': 'index.html', '/index.html': 'index.html', '/connect.html': 'connect.html', '/remote.html': 'remote.html', '/signin.html': 'signin.html', '/pc': 'pc.html', '/psn.html': 'psn.html', '/spotify.html': 'spotify.html', '/tv': 'connect.html', '/netflix.html': 'netflix.html', '/web.html': 'web.html', '/admin': 'admin.html', '/admin.html': 'admin.html', '/watch': 'watch.html', '/watch.html': 'watch.html' };
+const PAGES = { '/': 'index.html', '/index.html': 'index.html', '/connect.html': 'connect.html', '/remote.html': 'remote.html', '/signin.html': 'signin.html', '/pc': 'pc.html', '/psn.html': 'psn.html', '/spotify.html': 'spotify.html', '/tv': 'connect.html', '/stremio': 'connect.html', '/netflix.html': 'netflix.html', '/web.html': 'web.html', '/admin': 'admin.html', '/admin.html': 'admin.html', '/watch': 'watch.html', '/watch.html': 'watch.html' };
 // The admin page is the owner's: anyone else asking for it by its address gets nothing (signed out: the front page, to sign in).
 app.use((req, res, next) => {
   if (req.path !== '/admin' && !req.path.endsWith('/admin.html')) return next();
@@ -375,9 +375,9 @@ function pairOf(req) {
   return p;
 }
 
-async function finish(req, res, fields, { add = sources.add, where } = {}) {
+async function finish(req, res, fields, { add = sources.add, where, message = 'Loading the library…' } = {}) {
   const p = pairing.get(req.params.code);
-  pairing.set(req.params.code, { state: 'working', message: 'Loading the library…' });
+  pairing.set(req.params.code, { state: 'working', message });
   try {
     const src = await add(fields);
     pairing.set(req.params.code, { state: 'done', message: '', sourceId: src.id, sourceName: src.name, where });
@@ -389,23 +389,24 @@ async function finish(req, res, fields, { add = sources.add, where } = {}) {
   }
 }
 
-// Live TV: the code is the owner's own "Add a source", or one made from Live TV by a person for themselves
-// (a friend can make one). It adds Live TV as that person and nothing else.
-const tvPairOf = (req) => {
+// The code is the owner's own "Add a source", or one made by a person for themselves (a friend can make one), from
+// Live TV ('tv') or for a Stremio add-on ('stremio'). Such a code adds that one thing as that person and nothing else.
+const ownPairOf = (req, ...only) => {
   const p = pairing.tooManyMisses(ipOf(req)) ? null : pairing.get(req.params.code);
-  if (!p || !p.data || p.data.only !== 'tv') { pairOf(req); return who.OWNER; }
+  if (!p || !p.data || !only.includes(p.data.only)) { pairOf(req); return who.OWNER; }
   if (p.state === 'done') throw Object.assign(new Error('That code was already used. Add the source again on the vehicle for a new one.'), { status: 410, code: 'USED_CODE' });
   // (A friend switched off since making the code adds nothing with it.)
   if (p.data.who.role === 'friend' && !(friends.get(p.data.who.uid) || {}).on) throw Object.assign(new Error('That code didn’t work. Scan the code on the vehicle again.'), { status: 404, code: 'BAD_CODE' });
   return p.data.who;
 };
+const tvPairOf = (req) => ownPairOf(req, 'tv');
 // A friend's provider is fetched from inside the owner's home, so its addresses must be on the internet.
 const publicOnly = (as, ...urls) => {
   if (as.role !== 'friend') return;
   for (const u of urls) if (u && !webUrl(u, { login: true })) throw Object.assign(new Error('That address is on a home network. It has to be one on the internet.'), { status: 400 });
 };
 
-app.get('/api/pair/:code', wrap(async (req, res) => { tvPairOf(req); res.json({ ok: true }); }));
+app.get('/api/pair/:code', wrap(async (req, res) => { ownPairOf(req, 'tv', 'stremio'); res.json({ ok: true }); }));
 
 // PlayStation: the phone signs in to Sony and pastes the page it ends on.
 // The code is the owner's own (adding a console at home), or one made for a person's own PlayStation sign-in
@@ -462,6 +463,13 @@ app.post('/api/pair/:code/m3u', wrap(async (req, res) => {
     if (err.code === 'IS_STREAM') return addStreamLink(req, res, { name: '' }, url); // (a playlist's name isn't a channel's)
     throw Object.assign(err, { message: err.status === 400 ? err.message : `Couldn’t load that playlist: ${err.message}`, status: err.status === 400 ? 400 : 502 });
   }));
+}));
+
+// A Stremio add-on, by its manifest link (lib/stremio.js addAddon: a friend's must be on the internet).
+app.post('/api/pair/:code/stremio', wrap(async (req, res) => {
+  const as = ownPairOf(req, 'stremio');
+  await who.run(as, () => finish(req, res, str((req.body || {}).url, 8000), { where: 'stremio', message: 'Asking the add-on…',
+    add: async (link) => { const a = await stremio.addAddon(link); sources.homeChanged('stremio'); return a; } }));
 }));
 
 app.post('/api/pair/:code/stream', wrap(async (req, res) => {
@@ -946,7 +954,7 @@ const needRemote = (req, res) => {
 // `noSearch`: not searched as the phone types (Netflix searches by driving the person's Netflix page). `noWatched`: nothing
 // to mark watched here (the service keeps its own place).
 // (A phone gets what it needs to browse, not whose account each is or where the owner's servers are.)
-const forPhone = ({ detail, server, streams, ...rest }) => rest;
+const forPhone = ({ detail, server, streams, addons, ...rest }) => rest;
 const phoneSources = () => [...sources.all().map(sources.publicInfo).map(forPhone),
   ...(netflix.enabled() && netflix.kept() ? [{ id: 'netflix', kind: 'netflix', name: 'Netflix', noSearch: true, noWatched: true, slow: true }] : []),
   ...(prime.enabled() ? [{ id: 'prime', kind: 'prime', name: 'Prime Video', noWatched: true, slow: true }] : []),
@@ -1292,12 +1300,12 @@ app.post('/api/watch/cmd', (req, res) => { watch.command(req.watcher, req.body);
 app.post('/api/watch/leave', (req, res) => { watch.remove(req.watcher.id); res.clearCookie(watch.COOKIE, { path: '/' }); res.json({ ok: true }); });
 
 app.post('/api/pair', wrap(async (req, res) => {
-  const tv = (req.body || {}).for === 'tv';
-  if (req.who.role === 'friend' && !tv) return res.status(403).json({ error: 'That’s only for the owner', code: 'FRIEND_DENIED' });
+  const only = ['tv', 'stremio'].find(k => k === (req.body || {}).for);
+  if (req.who.role === 'friend' && !only) return res.status(403).json({ error: 'That’s only for the owner', code: 'FRIEND_DENIED' });
   const p = pairing.create();
-  if (tv) pairing.set(p.code, { data: { only: 'tv', who: { ...req.who } } }); // (Live TV is each person's own: the phone adds it as whoever made the code)
+  if (only) pairing.set(p.code, { data: { only, who: { ...req.who } } }); // (Live TV and Stremio's add-ons are each person's own: the phone adds them as whoever made the code)
   const page = (req.body || {}).for === 'psn' ? 'psn.html' : 'connect.html';
-  const url = `${origin(req)}/${page}#c=${p.code}${tv ? '&t=iptv' : ''}`; // (asked for from Live TV: the phone opens on its form)
+  const url = `${origin(req)}/${page}#c=${p.code}${only ? `&t=${only === 'tv' ? 'iptv' : only}` : ''}`; // (the phone opens on that form)
   const qr = await QRCode.toString(url, { type: 'svg', margin: 1, errorCorrectionLevel: 'M', color: { dark: '#000000', light: '#ffffff' } });
   res.json({ code: p.code, pretty: p.pretty, expiresIn: p.expiresIn, url, host: hostOf(req), qr });
 }));
@@ -1817,6 +1825,7 @@ app.post('/api/stremio/signin', wrap(async (req, res) => {
 }));
 app.get('/api/stremio/signin', wrap(async (req, res) => res.json(await stremio.signInStatus())));
 app.post('/api/stremio/signout', wrap(async (req, res) => { await stremio.signOut(); sources.homeChanged('stremio'); res.json({ ok: true }); }));
+app.post('/api/stremio/addons/remove', wrap(async (req, res) => { stremio.removeAddon(str((req.body || {}).id, 20)); sources.homeChanged('stremio'); res.json({ ok: true }); }));
 app.get('/api/stremio/server', wrap(async (req, res) => { if (who.isFriend()) return res.status(403).json({ error: 'Only the owner sets this' }); res.json({ server: stremio.server() }); }));
 // Whether friends' torrents may play through the owner's streaming server (off unless the owner says so).
 app.post('/api/stremio/friend-torrents', wrap(async (req, res) => {
@@ -1827,7 +1836,7 @@ app.post('/api/stremio/server', wrap(async (req, res) => {
   if (who.isFriend()) return res.status(403).json({ error: 'Only the owner sets this' });
   res.json({ server: await stremio.setServer(str((req.body || {}).server, 200)) });
 }));
-const stremioOn = (fn) => wrap(async (req, res) => { if (!stremio.signedIn()) return res.status(404).json({ error: 'Sign in to Stremio first', code: 'NO_SOURCE' }); res.json(await fn(req)); });
+const stremioOn = (fn) => wrap(async (req, res) => { if (!stremio.inUse()) return res.status(404).json({ error: 'Sign in to Stremio first', code: 'NO_SOURCE' }); res.json(await fn(req)); });
 // The streams for one video, and which plays (the player's "Streams" sheet).
 app.get('/api/stremio/streams/:id', stremioOn((req) => stremio.streamChoices(str(req.params.id, 700))));
 app.post('/api/stremio/stream', stremioOn(async (req) => { const { id, key } = req.body || {}; stremio.choose(str(id, 700), str(key, 120)); return { ok: true }; }));

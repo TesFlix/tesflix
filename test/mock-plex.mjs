@@ -48,6 +48,11 @@ let nextUser = null;
 // A playlist of channels, for the friends test's Live TV checks (it has no other provider to hand), and an
 // address that sends whoever asks on to this machine's port 9, which stands for the owner's home network there.
 app.get('/iptv/list.m3u', (req, res) => res.type('audio/x-mpegurl').send('#EXTM3U\n#EXTINF:-1 tvg-id="one.mock" group-title="News",Friend News\nhttp://tv.invalid/live/1.ts\n#EXTINF:-1 group-title="Sports",Friend Sports\nhttp://tv.invalid/live/2.ts\n'));
+// A Stremio add-on, with one that sends the server on to the home network.
+app.get('/addon/s3cret/manifest.json', (req, res) => res.json({ id: 'mock.addon', name: 'Mock add-on', version: '1.0.0', description: '', resources: ['stream', 'catalog', 'meta'], types: ['movie'], catalogs: [{ type: 'movie', id: 'all', name: 'All' }] }));
+app.get('/addon/s3cret/catalog/movie/all.json', (req, res) => res.json({ metas: [{ id: 'mk1', type: 'movie', name: 'Mock film', poster: `http://${req.get('host')}/addon/s3cret/p.png` }] }));
+app.get('/addon/s3cret/stream/movie/:id', (req, res) => res.json({ streams: [{ name: 'Mock 1080p', url: 'http://10.0.0.5/film.mkv' }] }));
+app.get('/addon/away/manifest.json', (req, res) => res.redirect(302, 'http://127.0.0.1:9/manifest.json'));
 app.get('/iptv/away', (req, res) => res.redirect(302, 'http://127.0.0.1:9/router'));
 app.post('/_nextUser',(req, res) => { nextUser = String(req.query.u || '') || null; res.json({ ok: true }); });
 app.post('/tv/api/v2/pins', (req, res) => {

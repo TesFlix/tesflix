@@ -175,7 +175,7 @@ export async function pairInto(done, kind) {
   const p = await api(kind === 'spotify' ? '/api/spotify/pair' : kind === 'psnme' ? '/api/ps/pair' : '/api/pair', { body: kind ? { for: kind } : {} });
   if (!$('pair-qr')) return;
   $('pair-qr').innerHTML = `<div class="qr">${p.qr}</div>`;
-  $('setup-foot').innerHTML = noCamera(`${p.host}/${kind === 'psn' || kind === 'psnme' ? 'psn.html' : kind === 'spotify' ? 'spotify.html' : kind === 'tv' ? 'tv' : 'connect.html'}`, p.pretty);
+  $('setup-foot').innerHTML = noCamera(`${p.host}/${kind === 'psn' || kind === 'psnme' ? 'psn.html' : kind === 'spotify' ? 'spotify.html' : kind === 'tv' || kind === 'stremio' ? kind : 'connect.html'}`, p.pretty);
   const started = Date.now();
   const poll = async () => {
     if (!$('pair-qr')) return;
@@ -195,6 +195,7 @@ async function sourceAdded(name, where) {
   toast(`${name || 'Source'} added`);
   await reloadSession();
   if (where === 'tv') return goTo('#/tv/My%20streams'); // (a stream link is a channel: straight to it, in its group)
+  if (where === 'stremio') return goTo('#/stremio');
   if (routeNow() === '#/' || routeNow() === '') route(); else goTo('#/');
 }
 
@@ -234,19 +235,20 @@ async function skipSetup() {
   } catch (err) { toast(err.message); }
 }
 
-// what: 'tv' when asked for from Live TV (the phone then opens on its form: a login, a playlist or a stream link).
+// what: 'tv' when asked for from Live TV (the phone then opens on its form: a login, a playlist or a stream link), 'stremio'
+// for a Stremio add-on by its link.
 export async function showAdd(what) {
   await allSections().catch(() => {});
   chrome(false);
-  const tv = what === 'tv';
-  setupPage(tv ? `<div class="sc-qr" id="pair-qr"><div class="qr qr-wait"></div></div>
+  const one = { tv: ['iptv', BRAND.iptv, 'Add Live TV', 'Scan with your phone.'], stremio: ['kind-stremio', BRAND.stremio, 'Add a Stremio add‑on', 'Scan with your phone and paste its manifest link.'] }[what];
+  setupPage(one ? `<div class="sc-qr" id="pair-qr"><div class="qr qr-wait"></div></div>
     <div class="sc-body">
-      <span class="ob-ico iptv big">${BRAND.iptv}</span>
-      <h1>Add Live TV</h1>
-      <p class="sc-lede">Scan with your phone.</p>
+      <span class="ob-ico ${one[0]} big">${one[1]}</span>
+      <h1>${one[2]}</h1>
+      <p class="sc-lede">${one[3]}</p>
       ${waitLine('Waiting for your phone…', 'pair-state')}
-    </div>` : pairBody('Add a source', '<a class="btn ghost" href="#/add/plex">Link Plex on this screen</a>'), { close: hasMedia() ? '#/settings/sources' : '#/' });
-  await pairInto(sourceAdded, tv ? 'tv' : undefined);
+    </div>` : pairBody('Add a source', '<a class="btn ghost" href="#/add/plex">Link Plex on this screen</a>'), { close: what === 'stremio' && sources().some(x => x.kind === 'stremio') ? '#/settings/source/stremio' : hasMedia() || what === 'stremio' ? '#/settings/sources' : '#/' });
+  await pairInto(sourceAdded, one ? what : undefined);
 }
 
 // Spotify: each person signs in to their own account, on their phone.
