@@ -173,8 +173,11 @@ body.scrolled:has(#bb) .bar { background: linear-gradient(var(--bg) 30%, rgba(5,
 @media (max-width: 1000px) {
   :root { --gut: 24px; }
   .bb { height: 600px; margin-bottom: -150px; }
-  .bb-text { bottom: 225px; }
-  .bb-text h1 { font-size: 60px; }
+  /* (the words start under the header, and a tall logo gives way for it) */
+  .bb-text { top: calc(var(--bar-h, 92px) + 4px); bottom: 225px; justify-content: flex-end; gap: 8px; }
+  .bb-text > * { flex-shrink: 0; }
+  .bb-text > .bb-logo { flex-shrink: 1; min-height: 0; }
+  .bb-text h1 { font-size: 48px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .bb-ticks { bottom: 176px; }
 }
 @media (max-width: 640px) {
@@ -325,6 +328,17 @@ body.scrolled:has(#bb) .bar { background: linear-gradient(var(--bg) 30%, rgba(5,
 /* A pin reads like a tab: its icon and name (the icon alone when there's little room). No app has a color of its own. */
 .dock a.dock-pin { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
 @media (max-width: 900px) { .dock a.dock-pin { padding: 0 14px; } .dock a.dock-pin .pin-name { display: none; } }
+/* More tabs and pins than the row holds (app.js fitDock): each icon over its name, as on a phone, so all of them show. */
+@media (min-width: 641px) {
+  .dock.snug { gap: 2px; }
+  .dock.snug a, .dock.snug a.dock-pin { flex: 0 1 auto; width: 88px; min-width: 60px; padding: 0 6px; flex-direction: column; justify-content: center; gap: 3px; font-size: 13px; line-height: 16px; }
+  .dock.snug a > svg:not(.mark) { flex: none; width: 24px; height: 24px; }
+  .dock.snug .dl, .dock.snug a.dock-pin .pin-name:not(.sr-only) { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  .dock.snug a.dock-pin:has(svg.mark) { width: auto; }
+  .dock.snug a.dock-pin svg.mark { --C: 14px; --slotW: 84px; }
+  .dock.snug .dock-up { display: none; }
+  .dock.snug .dock-sep { margin: 12px 2px; }
+}
 .set-row .app-g { width: 40px; height: 40px; border-radius: 11px; } .set-row .app-g svg { width: 22px; height: 22px; }
 .set-row.pin-row { justify-content: flex-start; } .set-row.pin-row .switch { margin-left: auto; }
 @media (prefers-reduced-motion: reduce) { .shelf, .shelf-tile, .dock a .dock-up { transition: none; } }
@@ -702,7 +716,7 @@ button.add-row { width: 100%; background: none; border: 0; font: inherit; font-w
 
 /* ---- Sheet, toast ----------------------------------------------------------------------------------------- */
 .sheet { position: fixed; inset: 0; z-index: 40; background: rgba(0,0,0,.55); display: grid; place-items: center; padding: 24px; }
-.sheet-card { width: min(1000px, 100%); border-radius: 36px; padding: 36px; background: var(--glass-strong); box-shadow: 0 30px 90px rgba(0,0,0,.6); }
+.sheet-card { width: min(1000px, 100%); border-radius: 36px; padding: 36px; background: var(--glass-strong); box-shadow: 0 30px 90px rgba(0,0,0,.6); max-height: calc(100vh - 48px); max-height: calc(100dvh - 48px); overflow-y: auto; }
 .toast-act { flex: 0 0 auto; min-height: 52px; padding: 0 24px; border: 0; border-radius: 26px; background: var(--fg); color: var(--bg); font: inherit; font-weight: 700; cursor: pointer; }
 .toast-act.quiet { background: rgba(255,255,255,.14); color: var(--fg); } .toast-act + .toast-act { margin-left: -8px; }
 /* Watched / unwatched (app.js openItemSheet): a compact sheet in the game menu's style */
@@ -753,7 +767,8 @@ body.has-news #view:not(:has(.bb)) { padding-top: 84px; } /* (Home without the b
 .tour-btns { display: flex; flex-wrap: wrap; gap: 12px; }
 .tour-back { min-height: 60px; padding: 0 22px; border: 0; border-radius: 30px; background: none; color: var(--fg-2); font-size: 19px; font-weight: 600; cursor: pointer; }
 @keyframes tour-in { from { opacity: 0; transform: translateY(6px); } }
-@media (max-width: 900px) { .sheet-card.tour { grid-template-columns: minmax(0, 1fr); min-height: 0; } .tour-art { padding: 24px; } .tour-body { padding: 24px; } .tour-body h2 { font-size: 30px; } }
+@media (max-width: 900px), (max-height: 640px) { .sheet-card.tour { min-height: 0; overflow: hidden auto; } }
+@media (max-width: 640px), (max-width: 900px) and (orientation: portrait) { .sheet-card.tour { grid-template-columns: minmax(0, 1fr); } .tour-art { padding: 24px; } .tour-body { padding: 24px; } .tour-body h2 { font-size: 30px; } }
 /* The slides' pictures (ART in news.js). */
 .ta-svcs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; width: 100%; }
 .ta-svc { display: flex; align-items: center; gap: 14px; min-width: 0; padding: 12px 14px; border-radius: 18px; background: #1C1C1F; font-size: 17px; }
@@ -2533,6 +2548,7 @@ body:not(.rm) .follow.locked .f-np .np-ctl .np-play { background: rgba(245,245,2
 .set-row.scr.ask .row-btns { margin: 0 0 0 auto; flex-wrap: nowrap; gap: 10px; }
 .set-row.scr .sk-av { width: 40px; height: 40px; border-radius: 11px; }
 @media (max-width: 640px) { .set-row.scr .seg.sm { order: 1; margin-left: 56px; flex: 1 1 calc(100% - 56px); } .set-row.scr .seg.sm button { flex: 1 1 0; padding: 0 8px; } .set-row.scr .scr-acts { margin-left: auto; } .set-row.scr .scr-acts > * { min-width: 0; padding: 0 14px; } .set-row.scr .scr-gap { display: none; } .set-row.scr .hint { white-space: normal; } } /* (narrow: the buttons beside the name, its state on as many lines as it takes, the levels under it) */
+@media (min-width: 641px) and (max-width: 1000px) { .sheet-card:has(> .news-sheet) { padding: 24px; } .svc-choices { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; } .svc-choice.mid { min-height: 92px; padding: 12px; } .svc-choice.mid b { font-size: 17px; } }
 @media (max-width: 640px) { .svc-choice { min-height: 76px; padding: 12px; gap: 12px; flex-wrap: wrap; } }
 
 /* A window narrower than 1000px stacks the card (code above, words below), which needs up to 1120px of height.
@@ -3187,6 +3203,22 @@ body.flat .lk-card { backdrop-filter: none; -webkit-backdrop-filter: none; backg
 .joins-at > .seg { justify-self: start; }
 .joins-at > .lv-say { grid-column: 2; font-size: 17px; line-height: 1.35; }
 @media (max-width: 1000px) { .joins-at { justify-content: center; } .joins-at > .lv-say { grid-column: 1 / -1; justify-items: center; text-align: center; } } /* (the sheet stacked and centred) */
+/* Between a phone and the vehicle (a small tablet, a folding phone opened): the code beside its words, and no larger than they need. */
+@media (min-width: 641px) and (max-width: 1000px) {
+  .sheet-card:has(> .pair-sheet) { width: min(700px, 100%); padding: 24px; border-radius: 32px; }
+  .pair-tabs { margin-bottom: 20px; }
+  .pair-sheet { flex-direction: row; justify-content: center; gap: 24px; text-align: left; }
+  .pair-sheet .qr { width: 220px; height: 220px; padding: 14px; border-radius: 20px; }
+  .pair-sheet .sc-body { align-items: flex-start; gap: 12px; }
+  .pair-sheet .sc-body h1 { font-size: 34px; }
+  .pair-sheet .sc-lede, .pair-sheet .sc-count { font-size: 17px; }
+  .pair-sheet .row-btns { margin: 4px 0 0; gap: 8px; }
+  .pair-sheet .btn { min-height: 48px; padding: 0 20px; font-size: 17px; }
+  .joins-at { justify-content: start; margin: 0; }
+  .joins-at > .lv-say { justify-items: start; text-align: left; }
+  .sheet-foot { margin-top: 16px; }
+}
+@media (min-width: 641px) and (max-width: 1000px) and (max-height: 600px) { .pair-sheet .sc-tile { display: none; } }
 .pair-sheet .qr, .sheet-foot { transition: opacity .15s ease; }
 .pair-sheet .qr.swapping, .sheet-foot.swapping { opacity: .35; }
 /* A row's level just set (the player's list of followers, Settings → Devices, the phones on the pairing sheet): a line under

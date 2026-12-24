@@ -248,6 +248,14 @@ onPhoneChange(() => { closeShelf(); closeFan(); });
 // Header + floating tab bar.
 let chromeActive = 'home'; // the dock tab last shown as current, to redraw the dock in place
 let dockWaiting = null;
+// Tabs and pins too wide for the screen: each icon goes over its name (style.css .dock.snug), so none is cut off.
+function fitDock() {
+  const d = $('dock');
+  d.classList.remove('snug');
+  if (!d.hidden && !onPhone() && d.scrollWidth > d.clientWidth + 1) d.classList.add('snug');
+}
+addEventListener('resize', fitDock);
+if (document.fonts) document.fonts.ready.then(fitDock);
 export function chrome(show, active) {
   if (show && active === '' && titleBack) active = titleBack.app; // (a title: its app stays the current one in the dock)
   if (show && active !== undefined) chromeActive = active;
@@ -281,6 +289,7 @@ export function chrome(show, active) {
   $('dock').innerHTML = tabs.join('');
   $('dock').classList.toggle('fanned', pinned.length > 1);
   sizeMarks($('dock'));
+  fitDock();
   // The page's name, in the header's row on a phone (style.css shows it only there): the app's, else the tab's.
   $('bar-name').textContent = now ? now.name : ({ home: 'Home', games: 'Games', settings: 'Settings', music: 'Music' })[active] || '';
   $('settings-btn').classList.toggle('on', active === 'settings');
