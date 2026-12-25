@@ -727,6 +727,11 @@ export function offerFront(info) {
 // sheet, and its picture stays the same through them: what the main screen plays now. A still, refreshed every 3 s while the
 // sheet is open; the poster until one comes; a screen drawn for one that plays nothing. Allowed, the picture grows into the
 // player.
+// Up to four on, one of them playing: the pictures fill the screen (`.full`), one whole, two a half each, three a half and two
+// quarters (the last to start has the half), four a quarter each; the whole of a picture is its button. Nothing playing: a card.
+// Five or more, however many: a card with a list that scrolls, those that play first (their own small pictures, no stills).
+const FULL_MAX = 4;
+const fullFor = (list) => list.length <= FULL_MAX && list.some(m => m.playing);
 const TV_SVG = '<svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="12" rx="2.5"></rect><path d="M9 20.5h6"></path></svg>';
 const RING_SVG = '<span class="fs-ring" aria-hidden="true"><svg width="48" height="48" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"><path d="M24 6a18 18 0 0 1 18 18"></path></svg></span>';
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -735,18 +740,23 @@ const stills = new Map(); // main screen -> its last still (an <img> can show it
 function closeFollowSheet() {
   clearInterval(sheetTimer);
   const el = sheetEl; sheetEl = null; sheetKind = ''; sheetEsc = null;
-  if (el) el.remove();
+  if (!el) return;
+  if (!el.classList.contains('full')) return el.remove();
+  el.onclick = null; el.style.pointerEvents = 'none'; // (it lifts off the page behind it)
+  el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, fill: 'forwards' }).finished.catch(() => {}).then(() => el.remove());
 }
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && sheetEl && sheetEsc) sheetEsc(); });
-/** Draws the sheet, or draws it again with something else: it comes up only once. `press(what, id)`: a button's data-a. */
-function followSheet(kind, html, press, esc_ = null) {
+/** Draws the sheet, or draws it again with something else: it comes up only once. `press(what, id)`: a button's data-a. `full`: over the whole screen. */
+function followSheet(kind, html, press, esc_ = null, full = false) {
   const fresh_ = !sheetEl;
   if (fresh_) { sheetEl = document.createElement('div'); sheetEl.innerHTML = '<div class="fs-card glass" role="dialog" aria-modal="true" aria-labelledby="fs-h" tabindex="-1"><div class="fs-in"></div></div>'; document.body.appendChild(sheetEl); }
   const el = sheetEl, box = el.querySelector('.fs-in');
   const pics = new Map([...box.querySelectorAll('[data-live]')].map(x => [x.dataset.live, x.querySelector('img')]));
-  el.className = `sheet f-sheet${html.includes('fs-two') ? ' wide' : ''}${kind === 'wait' ? ' waits' : ''}`;
+  const was = box.querySelector('.fs-list'), at = was ? was.scrollTop : 0;
+  el.className = `sheet f-sheet${full ? ' full' : ''}${html.includes('fs-two') ? ' wide' : ''}${html.includes('fs-list') ? ' many' : ''}${kind === 'wait' ? ' waits' : ''}`;
   sheetKind = kind; sheetEsc = esc_;
-  box.innerHTML = html + (kind === 'role' || kind === 'pick' ? '<button class="news-x fs-x" type="button" data-a="x" aria-label="Close">✕</button>' : '');
+  box.innerHTML = html + (kind === 'role' || kind === 'pick' ? '<button class="news-x fs-x" type="button" data-a="x" aria-label="Close">✕</button>' : '') + (full ? '<i class="fs-shade" aria-hidden="true"></i>' : '');
+  if (at && box.querySelector('.fs-list')) box.querySelector('.fs-list').scrollTop = at; // (drawn again: where it was scrolled to)
   for (const x of box.querySelectorAll('[data-live]:not(.idle) > img')) { const was = pics.get(x.parentElement.dataset.live); if (was && was.naturalWidth) x.replaceWith(was); } // (the picture that is up stays up)
   el.onclick = (e) => {
     if (e.target === el) { if (esc_) esc_(); return; }
@@ -756,8 +766,8 @@ function followSheet(kind, html, press, esc_ = null) {
 }
 const words = (h, p) => `<div class="fs-words"><h2 id="fs-h">${h}</h2>${p ? `<p>${p}</p>` : ''}</div>`;
 const acts = (html) => (html ? `<div class="fs-acts">${html}</div>` : '');
-const live = (m) => {
-  const src = !m.playing ? '' : m.art ? sized(m.art, 1920, 1080) : stills.get(m.id) || (m.thumb ? sized(m.thumb, 960, 540) : '');
+const live = (m, small) => {
+  const src = !m.playing ? '' : small ? (m.art || m.thumb ? sized(m.art || m.thumb, 480, 270) : '') : m.art ? sized(m.art, 1920, 1080) : stills.get(m.id) || (m.thumb ? sized(m.thumb, 960, 540) : '');
   return `<span class="fs-live${m.playing ? '' : ' idle'}" data-live="${esc(m.id)}">${TV_SVG}${m.playing ? '' : `<b>${esc(m.name)}</b><span>Nothing playing</span>`}${src ? `<img src="${esc(src)}" alt="">` : ''}${m.pct == null ? '' : `<span class="fs-bar"><i></i></span>`}</span>`;
 };
 const mainsNow = async () => (await api(`/api/car/mains?car=${enc(carId)}`)).mains || [];
@@ -766,6 +776,7 @@ function keepLive(kind, list, again, later) {
   clearInterval(sheetTimer);
   const el = sheetEl, on = () => sheetEl === el && sheetKind === kind;
   const pictures = () => {
+    if (list().length > FULL_MAX) return; // (the long list: no picture taken of each)
     for (const m of list()) {
       if (!m.playing || m.art) continue; // (its own wide picture is up: nothing newer to show)
       const img = new Image();
@@ -785,19 +796,24 @@ const drawnAs = (list) => JSON.stringify(list.map(m => [m.id, m.name, m.playing,
 const barsOf = (list) => { for (const m of list) { const i = sheetEl && sheetEl.querySelector(`[data-live="${CSS.escape(m.id)}"] .fs-bar i`); if (i && m.pct != null) i.style.width = `${m.pct}%`; const p = sheetEl && sheetEl.querySelector(`[data-prog="${CSS.escape(m.id)}"]`); if (p) { p.querySelector('i').style.width = `${m.pct}%`; if (m.left != null) p.querySelector('.fs-left').textContent = left(m.left); } } };
 /** The sheet for the main screens that are on, drawn again as they change; none left: it goes. `draw(list)` gives its words. */
 function mainsSheet(kind, list, draw, press, esc_) {
-  const show = () => (followSheet(kind, draw(list), (a, id) => press(a, list.find(m => m.id === id) || list[0]), esc_), barsOf(list));
+  const show = () => (followSheet(kind, draw(list), (a, id) => press(a, list.find(m => m.id === id) || list[0]), esc_, fullFor(list)), barsOf(list));
   show();
   keepLive(kind, () => list, async () => {
     const was = drawnAs(list), now = await mainsNow();
     if (sheetKind !== kind) return;
     if (!now.length) return closeFollowSheet();
-    list = now;
+    const place = new Map(list.map((m, i) => [m.id, i])), of = (m) => (place.has(m.id) ? place.get(m.id) : 1e6);
+    list = now.sort((a, b) => of(a) - of(b)); // (none moves under a finger: a new one comes last)
     if (drawnAs(now) !== was) show(); else barsOf(now);
   });
 }
 // What a main screen plays, in words: where, its name, and how far in it is.
 const nowWords = (m) => `<div class="fs-words"><p class="fs-now">${m.paused ? 'Paused' : 'Now playing'} on ${esc(m.name)}</p><h2 id="fs-h">${esc(m.title || 'Your other screen')}</h2>${m.sub ? `<p>${esc(m.sub)}</p>` : ''}${m.live ? '<p class="fs-prog">Live</p>' : m.pct == null ? '' : `<div class="fs-prog" data-prog="${esc(m.id)}"><span class="fs-bar"><i></i></span><span class="fs-left">${m.left == null ? '' : left(m.left)}</span></div>`}</div>`;
-const rowsOf = (list, joined) => `<div class="fs-two">${list.map(m => `<button class="fs-pick" type="button" data-a="go" data-id="${esc(m.id)}">${live(m)}<span class="fs-t"><b>${esc(m.name)}</b><span>${esc(m.id === joined ? 'Joined' : m.playing ? [m.title || 'Playing', m.live ? 'Live' : m.left != null ? left(m.left) : ''].filter(Boolean).join(' · ') : 'Nothing playing')}</span></span></button>`).join('')}</div>`;
+const said = (m, joined) => esc(m.id === joined ? 'Joined' : m.playing ? [m.title || 'Playing', m.live ? 'Live' : m.left != null ? left(m.left) : ''].filter(Boolean).join(' · ') : 'Nothing playing');
+const rowsOf = (list, joined) => {
+  const many = list.length > FULL_MAX, go = fullFor(list);
+  return `<div class="${many ? 'fs-list' : `fs-two n${list.length}`}">${list.map(m => `<button class="fs-pick" type="button" data-a="go" data-id="${esc(m.id)}">${live(m, many)}<span class="fs-t"><b>${esc(m.name)}</b><span>${said(m, joined)}</span></span>${go && m.id !== joined ? '<span class="fs-go">Join</span>' : ''}</button>`).join('')}</div>`;
+};
 
 // ---- Which screen to follow (the picker) ---------------------------------------------------------------------
 // Each main screen of this account that is on: its name and what it plays, with the picture. Picking one follows it, or asks.
@@ -856,7 +872,7 @@ export function pointed(d) {
 function closeAskSheet() { clearTimeout(askAgainTimer); asking = null; if (sheetKind === 'wait' || sheetKind === 'said') closeFollowSheet(); }
 const pictureOf = (m) => m ? live({ ...m, pct: null }) : '';
 function waitSheet(m, name, cancel, later) {
-  followSheet('wait', `${m && m.playing ? pictureOf(m).replace(/<\/span>$/, `${RING_SVG}</span>`) : pictureOf(m)}${words(`Waiting for ${esc(name)}`, 'Hold Allow on its screen. You only do this once.')}${acts(`<button class="btn quiet" type="button" data-a="cancel">Cancel</button>`)}`, cancel, cancel);
+  followSheet('wait', `${m && m.playing ? pictureOf(m).replace(/<\/span>$/, `${RING_SVG}</span>`) : pictureOf(m)}${words(`Waiting for ${esc(name)}`, 'Hold Allow on its screen. You only do this once.')}${acts(`<button class="btn quiet" type="button" data-a="cancel">Cancel</button>`)}`, cancel, cancel, !!(m && m.playing));
   if (m) keepLive('wait', () => [m], null, later);
 }
 export async function askFollow(id, name, quiet) {
@@ -884,7 +900,7 @@ export function askEnded(d) {
   const name = d.name || (asking && asking.name) || 'The main screen', main = (asking && asking.main) || null;
   asking = { id: d.lead, name, main };
   followSheet('said', `${pictureOf(main)}${words(d.result === 'timeout' ? `No answer from ${esc(name)}` : d.result === 'wait' ? `Can’t ask ${esc(name)} yet` : `${esc(name)} didn’t allow it`)}${acts(`<button class="btn quiet" type="button" data-a="close">Close</button><button class="btn" type="button" data-a="again"${d.result === 'timeout' ? '' : ' disabled'}>Ask again</button>`)}`,
-    (a) => { if (a === 'again') askFollow(d.lead, name); else closeAskSheet(); }, closeAskSheet);
+    (a) => { if (a === 'again') askFollow(d.lead, name); else closeAskSheet(); }, closeAskSheet, !!(main && main.playing));
   clearTimeout(askAgainTimer);
   if (d.result !== 'timeout') askAgainTimer = setTimeout(() => { const b = sheetKind === 'said' && sheetEl.querySelector('[data-a="again"]'); if (b) b.disabled = false; }, Math.max(1000, (Number(d.until) || Date.now() + 60e3) - Date.now()));
 }
@@ -1009,7 +1025,7 @@ export async function askScreenRole(show, joined) {
   let list = [];
   try { list = await mainsNow(); } catch {}
   if (!list.length || sheetEl) { roleAsked = false; if (show && !sheetEl) toast('No other main screen is on'); return; } // (only following screens are on: nothing to follow, so nothing to ask)
-  const quiet = joined ? '<button class="btn quiet" type="button" data-a="own">Leave</button>' : show ? '' : '<button class="btn quiet" type="button" data-a="own">Not now</button>';
+  const quiet = joined ? '<button class="btn quiet fs-leave" type="button" data-a="own">Leave</button>' : show ? '' : '<button class="btn quiet" type="button" data-a="own">Not now</button>';
   mainsSheet('role', list, (l) => {
     if (l.length > 1) return `${words('Join which screen?')}${rowsOf(l, joined)}${acts(quiet)}`;
     const m = l[0];

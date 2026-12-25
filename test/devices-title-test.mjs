@@ -422,12 +422,12 @@ async function following(tab) {
 // The question with the picture, by what is on: one that plays, one that doesn't, two; none asks nothing. Then waiting,
 // refused, and the main screen's own notice. Every button 48 px or more, one white one, and nothing off the screen.
 async function followSheets(tab) {
-  const z = tab.size.id, gone = 200;
+  const z = tab.size.id, gone = 550; // (the whole screen fades)
   await tab.call(() => { localStorage.removeItem('tesflix.screenRole'); document.cookie = 'tc_screen=; max-age=0; path=/'; });
   const at = async (what, scope) => {
     await wait(350); await snap(tab, `${what} ${z}`.replace(/ /g, '-'));
-    await report(tab, scope, `${what} ${z}:`);
-    const m = await tab.call((s) => { const root = document.querySelector(s), b = [...root.querySelectorAll('button')]; return { small: b.filter(x => x.getBoundingClientRect().height < 47.5).length, white: b.filter(x => x.matches('.btn:not(.quiet)')).length, text: root.innerText.replace(/\s+/g, ' ') }; }, scope);
+    await report(tab, scope, `${what} ${z}:`, (x) => x.startsWith('button.fs-pick') && / and button\.(btn|news-x)/.test(x)); // (Not now and the ✕ lie over the pictures)
+    const m = await tab.call((s) => { const root = document.querySelector(s), b = [...root.querySelectorAll('button')].filter(x => x.offsetParent); return { small: b.filter(x => x.getBoundingClientRect().height < 47.5).length, white: b.filter(x => x.matches('.btn:not(.quiet)')).length, text: root.innerText.replace(/\s+/g, ' ') }; }, scope);
     ok(!m.small && m.white <= 1, `${what} ${z}: buttons 48px or more, one main one (${JSON.stringify(m)})`);
     return m.text;
   };
@@ -441,7 +441,7 @@ async function followSheets(tab) {
   await ask([MAIN]);
   const one = await at('follow one', '.f-sheet');
   ok(/Now playing on Vehicle Low Tide Hotel.*(Not now.*Join|Join.*Not now)/.test(one), `follow ${z}: it asks about what plays (${one})`);
-  ok(await tab.call(() => { const b = document.querySelector('.fs-bar'), i = b.querySelector('i'); return Math.abs(i.getBoundingClientRect().width / b.getBoundingClientRect().width - .42) < .02; }), `follow ${z}: how far in it is`);
+  ok(await tab.call(() => { const b = document.querySelector('.f-sheet .fs-prog .fs-bar'), i = b.querySelector('i'); return Math.abs(i.getBoundingClientRect().width / b.getBoundingClientRect().width - .42) < .02; }), `follow ${z}: how far in it is`);
   await tab.press('.f-sheet [data-a="x"]', { stay: true }); await wait(gone);
   ok(!(await shown(tab, '.f-sheet')) && await tab.call(() => !localStorage.getItem('tesflix.screenRole')), `follow ${z}: closed with nothing chosen, nothing changed`);
   await ask([MAIN]); await wait(350);
@@ -450,6 +450,17 @@ async function followSheets(tab) {
   await tab.call(() => { localStorage.removeItem('tesflix.screenRole'); document.cookie = 'tc_screen=; max-age=0; path=/'; });
   await ask([MAIN, { ...MAIN, id: 'lead2', name: 'Living room', title: 'Brightwater', thumb: A('wide', 2) }]);
   ok(/Join which screen\?.*Vehicle.*Living room.*Not now/.test(await at('follow two', '.f-sheet')), `follow ${z}: two on, which one`);
+  const fills = () => tab.call(() => { const s = document.querySelector('.f-sheet'), W = innerWidth, H = innerHeight, p = [...s.querySelectorAll('.fs-pick')].map(x => x.getBoundingClientRect());
+    return { full: s.matches('.full'), n: p.length, area: Math.round(p.reduce((a, r) => a + r.width * r.height, 0) / (W * H) * 100), first: Math.round(p[0].width * p[0].height / (W * H) * 100), in: p.every(r => r.left >= -.5 && r.top >= -.5 && r.right <= W + .5 && r.bottom <= H + .5), clear: [...s.querySelectorAll('.fs-pick')].every(x => { const t = x.querySelector('.fs-t > b').getBoundingClientRect(), c = [...s.querySelectorAll('.fs-acts .btn, .fs-x')].filter(e => e.offsetParent).map(e => e.getBoundingClientRect()); const g = x.querySelector('.fs-go'), u = x.querySelector('.fs-t > span').getBoundingClientRect(), j = g && g.getBoundingClientRect(); return c.every(r => r.left >= t.right || r.right <= t.left || r.top >= t.bottom || r.bottom <= t.top) && (!j || j.top >= u.bottom); }) }; });
+  const more = (n) => Array.from({ length: n }, (_, i) => ({ ...MAIN, id: `m${i}`, name: `Windows ${i + 1}`, title: `Title ${i + 1}`, thumb: A('wide', i % 6), ...(i > 2 ? { playing: false, title: '', thumb: '', pct: null } : {}) }));
+  let g = await fills();
+  ok(g.full && g.in && g.clear && g.area >= 98, `follow ${z}: two fill the screen (${JSON.stringify(g)})`);
+  for (const n of [3, 4]) { await ask(more(n)); await at(`follow ${n}`, '.f-sheet'); g = await fills(); ok(g.full && g.n === n && g.in && g.clear && g.area >= 98 && (n !== 3 || tab.size.id === 'phone' || g.first >= 49), `follow ${z}: ${n} fill the screen (${JSON.stringify(g)})`); }
+  await ask(more(12)); await at('follow twelve', '.f-sheet');
+  g = await tab.call(async () => { const s = document.querySelector('.f-sheet'), l = s.querySelector('.fs-list'), h = s.querySelector('h2').getBoundingClientRect().top, c = s.querySelector('.fs-card').getBoundingClientRect(); l.scrollTop = 1e5; await new Promise(r => setTimeout(r, 60)); const last = l.lastElementChild.getBoundingClientRect(), b = l.getBoundingClientRect(); return { full: s.matches('.full'), rows: l.children.length, in: c.top >= 0 && c.bottom <= innerHeight, scrolls: l.scrollTop > 0, last: last.bottom <= b.bottom + 1, still: s.querySelector('h2').getBoundingClientRect().top === h }; });
+  ok(!g.full && g.rows === 12 && g.in && g.scrolls && g.last && g.still, `follow ${z}: twelve on, a list that scrolls to its last under a heading that stays (${JSON.stringify(g)})`);
+  await ask([MAIN, { ...MAIN, id: 'lead2', name: 'Living room' }]); await tab.call(() => document.querySelector('.f-sheet [data-a="x"]').click()); await wait(gone);
+  await tab.call(async () => { (await import('/follow.js')).askScreenRole(true); }); await wait(400); // (opened by the person: the ✕)
   ok(await tab.call(() => { const x = document.querySelector('.f-sheet .fs-x'), r = x.getBoundingClientRect(); return [[.5, .5], [.2, .5], [.8, .5], [.5, .2], [.5, .8]].every(([a, c]) => x.contains(document.elementFromPoint(r.left + r.width * a, r.top + r.height * c))); }), `follow ${z}: a tap on the ✕ is the ✕’s, not the picture’s under it`);
   await on([MAIN]);
   await tab.call(async () => { await (await import('/follow.js')).askFollow('lead1', 'Vehicle'); });

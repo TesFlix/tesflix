@@ -2415,12 +2415,70 @@ body .f-sheet .fs-card:focus { outline: none; }
 .fs-pick .fs-t > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 17px; line-height: 22px; font-weight: 600; }
 .fs-pick .fs-t > span { margin-top: 4px; font-size: 15px; line-height: 20px; font-weight: 400; color: var(--fg-on); }
 @media (hover: hover) { .fs-pick:hover { background: rgba(255,255,255,.13); } .fs-acts .btn.quiet:hover { background: rgba(255,255,255,.2); } }
+/* Over the whole screen (up to four on, one of them playing): the picture is the page. The dark is behind the words, bottom left
+   (a phone: the top), and a little under the buttons. */
+.f-sheet.full { padding: 0; overflow: hidden; background: #050506; }
+.f-sheet.full .fs-card { position: absolute; inset: 0; width: auto; border-radius: 0; background: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; animation: none; }
+.f-sheet.full .fs-in { position: absolute; inset: 0; display: block; padding: 0; }
+.f-sheet.full .fs-live { position: absolute; inset: 0; margin: 0; max-height: none; height: 100%; aspect-ratio: auto; border-radius: 0; }
+.f-sheet.full .fs-live > .fs-bar { display: none; }
+.f-sheet.full .fs-x { top: calc(env(safe-area-inset-top, 0px) + 24px); right: 24px; }
+.f-sheet.full .fs-shade { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse 760px 420px at 0 100%, rgba(5,5,6,.94) 0, rgba(5,5,6,.86) 45%, transparent 100%), linear-gradient(0deg, rgba(5,5,6,.44) 0, rgba(5,5,6,.4) 130px, rgba(5,5,6,.12) 320px); }
+.f-sheet.full .fs-words { position: absolute; z-index: 1; left: 40px; bottom: 40px; width: min(480px, 40%); min-height: 66px; display: flex; flex-direction: column; justify-content: center; animation: f-up .6s cubic-bezier(.2,.8,.2,1) backwards; }
+.f-sheet.full .fs-words h2 { font-size: 28px; line-height: 34px; text-wrap: balance; }
+.f-sheet.full .fs-acts { position: absolute; z-index: 1; right: 40px; bottom: max(40px, env(safe-area-inset-bottom)); height: 66px; margin: 0; padding: 5px; box-sizing: border-box; flex-direction: row; gap: 8px; border-radius: 33px; background: rgba(36,36,42,.82); box-shadow: inset 0 0 0 1px rgba(255,255,255,.16), 0 12px 40px rgba(0,0,0,.4); }
+.f-sheet.full .fs-acts .btn { flex: none; min-width: 120px; }
+.f-sheet.full .fs-acts .btn.quiet { background: none; } .f-sheet.full .fs-acts .btn:only-child.quiet { background: rgba(36,36,42,.82); }
+.f-sheet.full .fs-acts:has(> .btn:only-child) { height: 56px; padding: 0; background: none; box-shadow: none; }
+/* (Two to four: every picture has its name at the top and its Join, and the whole of it is the button.) */
+.f-sheet.full .fs-two { position: absolute; inset: 0; margin: 0; gap: 2px; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); }
+.f-sheet.full .fs-two.n3 > :first-child { grid-row: span 2; }
+.f-sheet.full .fs-pick { position: relative; padding: 0; border-radius: 0; overflow: hidden; } .f-sheet.full .fs-pick:active { scale: none; } .f-sheet.full .fs-pick:focus-visible { outline-offset: -4px; }
+.f-sheet.full .fs-pick .fs-live > span:not(.fs-bar) { display: none; }
+.f-sheet.full .fs-pick .fs-t { position: absolute; inset: 0 0 auto; padding: 32px 40px 80px; background: linear-gradient(180deg, rgba(5,5,6,.86) 0, rgba(5,5,6,.8) 96px, transparent); }
+.f-sheet.full .fs-pick .fs-t > b { font-size: 28px; line-height: 34px; font-weight: 700; } .f-sheet.full .fs-pick .fs-t > span { font-size: 17px; line-height: 22px; }
+.f-sheet.full .fs-go { position: absolute; right: 24px; bottom: max(24px, env(safe-area-inset-bottom)); min-width: 96px; height: 48px; padding: 0 20px; display: grid; place-items: center; box-sizing: border-box; border-radius: 24px; background: rgba(36,36,42,.82); box-shadow: inset 0 0 0 1px rgba(255,255,255,.16); font-size: 17px; font-weight: 600; transition: background .15s, color .15s; }
+@media (hover: hover) { .f-sheet.full .fs-pick:hover .fs-go { background: var(--fg); color: var(--bg); } }
+.f-sheet.full.wide .fs-words { width: 1px; min-height: 0; height: 1px; overflow: hidden; clip-path: inset(50%); } /* (said, not shown: the pictures ask it) */
+.f-sheet.full.wide .fs-shade { display: none; }
+/* (Not now is where the ✕ is, and does its work; Leave stands beside it. The name under them makes room.) */
+.f-sheet.full.wide .fs-acts { left: auto; right: 24px; top: calc(env(safe-area-inset-top, 0px) + 24px); bottom: auto; height: 48px; padding: 0; }
+.f-sheet.full.wide .fs-acts .btn { min-width: 0; min-height: 48px; padding: 0 20px; box-shadow: inset 0 0 0 1px rgba(255,255,255,.16); }
+.f-sheet.full.wide:has(.fs-acts):not(:has(.fs-leave)) .fs-x { display: none; }
+.f-sheet.full.wide:has(.fs-leave) .fs-acts { right: 84px; }
+.f-sheet.full { --corner: 88px; } .f-sheet.full:has(.fs-acts) { --corner: 144px; } .f-sheet.full:has(.fs-leave) { --corner: 188px; }
+.f-sheet.full .fs-two > :nth-child(2) .fs-t { padding-right: var(--corner); }
+@media (max-width: 640px) {
+  .f-sheet.full .fs-x { right: 16px; }
+  .f-sheet.full .fs-words { left: 16px; right: 16px; width: auto; top: calc(env(safe-area-inset-top, 0px) + 24px); bottom: auto; justify-content: flex-start; }
+  .f-sheet.full:has(.fs-x) .fs-words > :is(p, h2) { padding-right: 56px; }
+  .f-sheet.full .fs-shade { background: linear-gradient(180deg, rgba(5,5,6,.88) 0, rgba(5,5,6,.8) 130px, transparent 300px), linear-gradient(0deg, rgba(5,5,6,.44) 0, rgba(5,5,6,.4) 130px, transparent 280px); }
+  .f-sheet.full .fs-acts { left: 0; right: 0; width: max-content; margin: auto; bottom: max(32px, env(safe-area-inset-bottom)); }
+  .f-sheet.full .fs-two { grid-template-columns: minmax(0, 1fr); } .f-sheet.full .fs-two.n3 > :first-child { grid-row: auto; }
+  .f-sheet.full .fs-go { right: 16px; bottom: 16px; }
+  .f-sheet.full.wide .fs-acts { right: 16px; margin: 0; } .f-sheet.full.wide:has(.fs-leave) .fs-acts { right: 72px; }
+  .f-sheet.full .fs-two > :nth-child(2) .fs-t { padding-right: 16px; } .f-sheet.full .fs-two > :first-child .fs-t { padding-top: calc(env(safe-area-inset-top, 0px) + 24px); padding-right: var(--corner); }
+}
+@media (max-width: 640px), (max-height: 520px) {
+  .f-sheet.full .fs-pick .fs-t { padding: 24px 16px 32px; background: linear-gradient(180deg, rgba(5,5,6,.82) 0, rgba(5,5,6,.7) 60%, transparent); }
+  .f-sheet.full .fs-pick .fs-t > b { font-size: 22px; line-height: 28px; } .f-sheet.full .fs-pick .fs-t > span { margin-top: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .f-sheet.full .fs-words { animation: f-in .2s; } }
+/* Five or more on: a list that scrolls, its heading and the ✕ staying where they are. */
+.f-sheet.many .fs-in { display: flex; flex-direction: column; max-height: calc(100dvh - 32px); box-sizing: border-box; }
+.f-sheet.many .fs-words { flex: none; padding-right: 48px; } .f-sheet.many .fs-x { top: 14px; right: 14px; }
+.f-sheet.many .fs-acts { flex: none; margin-top: 16px; } .f-sheet.many .fs-acts .btn { flex: 1 1 0; }
+.fs-list { min-height: 0; margin: 16px -8px 0; padding: 0 8px; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 8px; }
+.fs-list .fs-pick { flex: none; display: flex; align-items: center; gap: 8px; border-radius: 20px; }
+.fs-list .fs-live { flex: none; width: 128px; border-radius: 12px; } .fs-list .fs-live > svg { width: 32px; height: 32px; } .fs-list .fs-live > .fs-bar { left: 8px; right: 8px; bottom: 8px; }
+.fs-list .fs-live > span:not(.fs-bar) { display: none; }
+.fs-list .fs-t { flex: 1; min-width: 0; padding: 0 8px; }
 /* The picture on its way from the sheet to the whole screen (over the player, which takes the touches). */
 .f-grow { position: fixed; inset: 0; z-index: 69; width: 100%; height: 100%; object-fit: contain; background: #000; pointer-events: none; }
 @keyframes f-in { from { opacity: 0; } }
 @keyframes f-up { from { opacity: 0; transform: translateY(24px) scale(.97); } }
 @media (max-width: 640px) { .fs-in { padding: 16px; } .fs-in > .fs-live { border-radius: 16px; } .fs-acts { flex-direction: column-reverse; } .fs-acts .btn { flex: none; } .fs-two { gap: 12px; } }
-@media (max-height: 520px) { .f-sheet:not(.wide) .fs-in:has(> .fs-live) { display: grid; grid-template-columns: 40% 1fr; column-gap: 24px; align-content: center; } .f-sheet:not(.wide) .fs-in > .fs-live { grid-row: 1 / 3; margin: 0; max-height: none; align-self: center; } }
+@media (max-height: 520px) { .f-sheet:not(.wide, .full) .fs-in:has(> .fs-live) { display: grid; grid-template-columns: 40% 1fr; column-gap: 24px; align-content: center; } .f-sheet:not(.wide, .full) .fs-in > .fs-live { grid-row: 1 / 3; margin: 0; max-height: none; align-self: center; } }
 @media (prefers-reduced-motion: reduce) { .fs-card { animation: f-in .2s; } .fs-acts .btn, .fs-pick { transition: none; } .fs-ring svg { animation-duration: 3s; } }
 
 /* ---- Main and following screens (public/follow.js, playback.js, settings.js; mocked 2026-12-08) ---- */

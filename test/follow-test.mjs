@@ -65,6 +65,8 @@ ok(remote.mainsFor(IPAD)[0].pct === 25, '…and how far in it is, for the bar on
   { const q = req(), r = res(); q.socket = { destroyed: true }; remote.screenStream(q, r, B, { ip: '10.2.2.2', screen: 'b', ua }); await new Promise(z => setImmediate(z)); }
   const a = open(remote, A, { ip: '10.2.2.2', screen: 'a', ua }), last = () => a.saw('mains').pop(), b = open(remote, B, { ip: '10.2.2.2', screen: 'b', ua });
   const idle = last(); ok(!a.saw('mains')[0].list.length, 'a page that left as it connected is not a screen that is on'); remote.setState(B, { view: 'player', sk: 'plex', id: '9', title: 'Sintel', time: 0, state: 'playing' });
+  const C = 'scr-casey-0003', third = (remote.claimCar(C, CASEY), open(remote, C, { ip: '10.9.9.9', screen: 'c', ua })); await new Promise(z => setTimeout(z, 5)); remote.setState(C, { view: 'player', sk: 'plex', id: '10', title: 'Later', time: 0, state: 'playing' });
+  ok(remote.mainsFor(A).map(m => m.title).join() === 'Later,Sintel', 'the picker: the last to start playing comes first'); third.q.emit('close');
   const plays = last(), n = a.saw('mains').length; remote.setState(B, { view: 'player', sk: 'plex', id: '9', title: 'Sintel', time: 5, state: 'playing' }); const same = a.saw('mains').length === n; b.q.emit('close');
   ok(idle.list.length === 1 && idle.list[0].title === '' && plays.list[0].title === 'Sintel' && plays.joined === null && same && !last().list.length, 'two main screens: each hears the other is on, what it starts playing (not its every report), and that it went off'); a.q.emit('close'); }
 { const m = () => remote.mainsFor(IPAD)[0], base = { view: 'player', sk: 'plex', id: '1', title: 'Tears of Steel', time: 100, duration: 400, state: 'playing', sync: { t: 100, playing: true, rate: 1, at: now } };

@@ -62,7 +62,7 @@ One more size: a short screen, 520 px high or less. Pages stop growing at 1360 p
 
 - A menu, dialog or notice that holds words has its own dark panel, 90% solid (`--pane`), and its second words are `--fg-on`: that is 4.5:1 even over a white film.
 - Blur is decoration. The words read the same with it off.
-- A control straight on film or art is an icon with no text.
+- A control straight on film or art is an icon with no text. One exception: the buttons of the Join pop-up when its picture fills the screen, each on a dark ground of its own.
 
 ## Color and contrast
 
