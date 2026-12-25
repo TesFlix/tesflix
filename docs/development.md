@@ -63,7 +63,7 @@ proxy_send_timeout 1h;
 | `ps/` | `tc-chiaki`, the PlayStation Remote Play helper (C, chiaki-ng) |
 | `tools/touchpad/` | Bakes the touch controller's drawing from a 3D model |
 | `THIRD-PARTY.md` | Everything that is not TesFlix's own code, where it ends up and under what terms. Keep it in step with the `Dockerfile`, `package.json` and `pc/go.mod` |
-| `docs/` | Guides for owners (`settings.md`, `playstation.md`, `xbox.md`, `pc-gaming.md`) and the rules the project follows (`principles.md`: read it before adding a source or a page; `adding-a-service.md`: the path for a new service, from its entry in `public/services.js` to the pull request; `now-playing-card.md`: what the vehicle's Now Playing card needs from a page) |
+| `docs/` | Guides for owners (`settings.md`, `playstation.md`, `xbox.md`, `pc-gaming.md`) and the rules the project follows (`principles.md`: read it before adding a source or a page; `adding-a-service.md`: the path for a new service, from its entry in `public/services.js` to the pull request; `design.md`: spacing, text sizes, touch areas and contrast; `now-playing-card.md`: what the vehicle's Now Playing card needs from a page) |
 | `unraid/tesflix.xml` | Unraid template |
 | `Dockerfile` | Builds the helpers, runs the tests (`test` target) and makes the app image (`app` target) |
 

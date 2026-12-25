@@ -1836,12 +1836,13 @@ lines
   const bb = { id: 'tt0903747', type: 'series', name: 'Breaking Bad', releaseInfo: '2008–2013', description: 'A teacher.', genres: ['Drama', 'Crime'], poster: 'https://images.test/p.jpg', background: 'https://images.test/b.jpg', logo: 'https://images.test/l.png', runtime: '49 min',
     videos: [{ id: 'tt0903747:1:2', season: 1, episode: 2, title: 'Cat’s in the Bag…', released: '2008-01-27T00:00:00.000Z', thumbnail: 'https://images.test/e2.jpg' }, { id: 'tt0903747:1:1', season: 1, episode: 1, title: 'Pilot', released: '2008-01-20T00:00:00.000Z' },
       { id: 'tt0903747:0:1', season: 0, episode: 1, title: 'Extra', released: '2009-01-01T00:00:00.000Z' }, { id: 'tt0903747:2:1', season: 2, episode: 1, name: 'Seven Thirty-Seven', released: '2009-03-08T00:00:00.000Z' }, { id: 'tt0903747:9:1', season: 9, episode: 1, title: 'Not out yet', released: '2099-01-01T00:00:00.000Z' }] };
-  const show = st.itemOf(bb);
-  check(show.id === 'series|tt0903747' && show.type === 'show' && show.year === 2008 && show.duration === 49 * 60 && show.genres.join() === 'Drama,Crime' && /^\/api\/src\/stremio\/img\?u=https%3A%2F%2Fimages\.test%2Fp\.jpg&s=[\w-]{22}$/.test(show.poster) && show.bg.includes('b.jpg') && show.logo, 'stremio: a title (its id keeps its type, the year, the length, pictures through the server)');
+  const show = st.itemOf(bb), pic = (u) => st.unseal(new URL(u, 'http://x').searchParams.get('u'));
+  check(st.itemOf(bb).poster === show.poster && st.unseal(`${new URL(show.poster, 'http://x').searchParams.get('u')}A`) === '' && st.unseal('') === '' && st.unseal(Buffer.from('https://x.test/a.jpg').toString('base64url')) === '', 'stremio: a picture’s address is the same each time, and one that isn’t ours or was changed opens to nothing');
+  check(show.id === 'series|tt0903747' && show.type === 'show' && show.year === 2008 && show.duration === 49 * 60 && show.genres.join() === 'Drama,Crime' && /^\/api\/src\/stremio\/img\?u=[\w-]+$/.test(show.poster) && pic(show.poster) === 'https://images.test/p.jpg' && pic(show.bg) === 'https://images.test/b.jpg' && show.logo, 'stremio: a title (its id keeps its type, the year, the length, pictures through the server)');
   const seasons = st.seasonsOf(bb);
   check(seasons.map(x => x.title).join() === 'Specials,Season 1,Season 2' && seasons[1].id === 'series|tt0903747|#1', 'stremio: seasons from the episodes’ numbers, ones not out yet left out');
   const eps = st.episodesOf(bb, 1);
-  check(eps.map(e => e.index).join() === '1,2' && eps[0].id === 'series|tt0903747|tt0903747:1:1' && eps[0].showId === 'series|tt0903747' && eps[0].grandparent === 'Breaking Bad' && eps[1].thumb.includes('e2.jpg') && st.episodesOf(bb, 2)[0].title === 'Seven Thirty-Seven', 'stremio: a season’s episodes in order, each knowing its show');
+  check(eps.map(e => e.index).join() === '1,2' && eps[0].id === 'series|tt0903747|tt0903747:1:1' && eps[0].showId === 'series|tt0903747' && eps[0].grandparent === 'Breaking Bad' && pic(eps[1].thumb) === 'https://images.test/e2.jpg' && st.episodesOf(bb, 2)[0].title === 'Seven Thirty-Seven', 'stremio: a season’s episodes in order, each knowing its show');
   check(st.seasonsOf({ id: 'c', type: 'channel', name: 'C', videos: [{ id: 'v1', title: 'One' }] }) === null && st.episodesOf({ id: 'c', type: 'channel', name: 'C', videos: [{ id: 'v1', title: 'One' }] }, null).length === 1, 'stremio: videos without seasons are listed as they are');
   const p = st.parseId('series|tt0903747|tt0903747:1:2'), ps = st.parseId('series|tt0903747|#2'), pm = st.parseId('movie|tt1254207');
   let refused = 0; for (const bad of ['', 'movie', 'Movie|tt1', '../x|y', `movie|${'x'.repeat(400)}`]) { try { st.parseId(bad); } catch { refused++; } }
@@ -2164,6 +2165,76 @@ lines
   st.dropStreams(id);
   const e = await st.chosenStream(id);
   check(asks === 3 && e.url === 'https://cdn.test/a.mkv?sig=3', 'stremio stale: a stream chosen on the sheet after a refusal wins over the one remembered from it');
+  globalThis.fetch = realFetch;
+  fs.rmSync(config.settings.configDir, { recursive: true, force: true }); config.settings.configDir = was;
+}
+// Add-ons added by their manifest link (lib/stremio.js addAddon): with no Stremio account, and beside one. Made-up add-ons, no network.
+{
+  const os = await import('node:os'), path = await import('node:path'), config = await import('../lib/config.js');
+  const st = await import('../lib/stremio.js'), src = await import('../lib/sources.js'), whoM = await import('../lib/who.js');
+  const was = config.settings.configDir, realFetch = globalThis.fetch;
+  config.settings.configDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tesflix-stremio-own-'));
+  config.load();
+  const refusal = async (fn) => { try { await fn(); return ''; } catch (e) { return `${e.status} ${e.message}`; } };
+  const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+  const seen = []; let down = false, apiDown = false, put = null, manifests = 0;
+  globalThis.fetch = async () => json({}); await st.signOut(); // (what the test before kept in memory goes)
+  const LINK = 'http://192.168.1.9:3000/stremio/uuid-1/s3cret/manifest.json';
+  const own = { id: 'own', name: 'Mine', resources: ['stream', { name: 'meta', types: ['movie'], idPrefixes: ['own'] }], types: ['movie'] };
+  const account = { id: 'acc', name: 'Account', resources: ['stream', 'meta'], types: ['movie'], idPrefixes: ['tt'], catalogs: [] };
+  globalThis.fetch = async (u, o) => {
+    u = String(u); seen.push(u);
+    if (u.startsWith('https://v3-cinemeta.strem.io/manifest.json')) return json({ id: 'cinemeta', name: 'Cinemeta', resources: ['catalog', 'meta'], types: ['movie'], catalogs: [{ id: 'top', type: 'movie', name: 'Popular' }] });
+    if (u.startsWith('https://v3-cinemeta.strem.io/catalog/')) return json({ metas: [{ id: 'tt7', type: 'movie', name: 'Film' }] });
+    if (u.startsWith('https://v3-cinemeta.strem.io/meta/')) return json({ meta: { id: 'tt7', type: 'movie', name: 'Film', poster: 'https://images.test/p.jpg' } });
+    if (u === LINK) { manifests++; if (down) throw new Error('down'); return json(own); }
+    if (u.startsWith(LINK.replace('manifest.json', 'stream/'))) return json({ streams: [{ name: 'Mine', url: 'http://192.168.1.9:3000/a.mkv' }] });
+    if (u.startsWith(LINK.replace('manifest.json', 'meta/'))) return json({ meta: { id: 'own1', type: 'movie', name: 'Own film', poster: LINK.replace('manifest.json', 'poster.jpg') } });
+    if (u === 'https://setup.test/manifest.json') return json({ ...own, behaviorHints: { configurationRequired: true } });
+    if (u === 'https://page.test/manifest.json') return new Response('<html>', { status: 200 });
+    if (u === 'https://gone.test/manifest.json') return json({}, 404);
+    if (u === 'https://acc.test/stream/movie/tt7.json') return json({ streams: [{ name: 'Account', url: 'https://cdn.test/b.mkv' }] });
+    if (u.startsWith('https://api.strem.io/')) {
+      if (apiDown) throw new Error('down');
+      if (u.endsWith('addonCollectionGet')) return json({ result: { addons: [{ transportUrl: 'https://acc.test/manifest.json', manifest: account }] } });
+      if (u.endsWith('datastorePut')) put = JSON.parse(o.body);
+      return json({ result: [] });
+    }
+    throw new Error(`no network in this test: ${u}`);
+  };
+  check(st.baseOf(' stremio://a.test/x/manifest.json ') === 'https://a.test/x' && st.baseOf('http://192.168.1.9:3000/manifest.json') === 'http://192.168.1.9:3000', 'stremio link: Stremio’s own stremio:// is https, and an address at home is read as it is');
+  const said = [];
+  for (const u of ['', 'a.test/manifest.json', 'file:///etc/manifest.json', 'https://a.test/stremio/configure', 'https://a.test/x', 'https://u:p@a.test/manifest.json', 'https://setup.test/manifest.json', 'https://page.test/manifest.json', 'https://gone.test/manifest.json']) said.push(await refusal(() => st.addAddon(u)));
+  check(said.every(x => x.startsWith('400 ')) && /setup page/.test(said[3]) && /isn’t set up yet/.test(said[6]) && !st.inUse(), 'stremio link: what isn’t a manifest link, an add-on not set up, a page and a 404 are refused, and nothing is kept');
+  const added = await st.addAddon(LINK);
+  const info = src.publicInfo(src.get('stremio'));
+  check(added.name === 'Mine' && st.inUse() && !st.signedIn() && src.all().some(x => x.id === 'stremio') && info.signedIn === false && info.noWatched && info.addons[0].host === '192.168.1.9:3000' && !JSON.stringify([added, info]).includes('s3cret'), 'stremio link: Stremio is a source without an account; pages get the add-on’s name and host, never its link');
+  const h = await st.home();
+  const s1 = await st.chosenStream('movie|tt7');
+  check(h.browse[0].items[0].title === 'Film' && !h.continue.length && s1.url === 'http://192.168.1.9:3000/a.mkv' && !seen.some(u => u.startsWith('https://api.strem.io/')), 'stremio link: without an account, titles come from Cinemeta, the add-on’s stream plays, and Stremio is never asked');
+  check(await refusal(() => st.progress('movie|tt7', 'stopped', 100, 1000)) === '' && /^400 Sign in/.test(await refusal(() => st.setWatched('movie|tt7', true))) && !seen.some(u => u.startsWith('https://api.strem.io/')), 'stremio link: without an account, what is watched is kept nowhere');
+  const before = manifests;
+  await whoM.withValues({ fresh: true }, () => Promise.all(Array.from({ length: 12 }, () => st.home())));
+  check(manifests === before, 'stremio link: a page of many reads doesn’t ask for the manifest again and again');
+  const friend = whoM.make('friend', '88', null);
+  check(/^400 .*home network/.test(await whoM.run(friend, () => refusal(() => st.addAddon(LINK)))) && !whoM.run(friend, () => st.inUse()), 'stremio link: a friend’s can’t be on the home network, and the owner’s aren’t a friend’s');
+  config.update({ stremio: { ...config.get().stremio, accounts: { owner: { authKey: 'key-0123456789', email: 'a@b.c' } } } });
+  const both = await st.streams('movie|tt7');
+  check(both.map(s => s.addon).join() === 'Mine,Account', 'stremio link: beside an account, streams of the add-ons added here come first');
+  await st.progress('movie|own1', 'stopped', 100, 1000);
+  check(put && put.changes[0].name === 'Own film' && !JSON.stringify(put).includes('s3cret'), 'stremio link: progress saved to Stremio doesn’t carry the add-on’s link in a picture’s address');
+  await st.signOut();
+  check(!st.signedIn() && st.inUse() && config.get().stremio.own.owner.length === 1, 'stremio link: signing out of Stremio leaves the add-ons added here');
+  config.update({ stremio: { ...config.get().stremio, accounts: { owner: { authKey: 'key-0123456789', email: 'a@b.c' } } } });
+  apiDown = true;
+  check((await st.chosenStream('movie|tt7')).addon === 'Mine', 'stremio link: with Stremio not answering, the add-ons added here still play');
+  apiDown = false;
+  for (let i = 0; i < 9; i++) config.update({ stremio: { ...config.get().stremio, own: { owner: [...config.get().stremio.own.owner, { id: `x${i}`, base: `https://x${i}.test`, name: 'X' }] } } });
+  const full = await refusal(() => st.addAddon('https://acc2.test/manifest.json'));
+  check(full.startsWith('400') && (await st.addAddon(LINK)).id === added.id && config.get().stremio.own.owner.length === 10, 'stremio link: added again, it is the same one');
+  st.removeAddon(added.id);
+  check(!config.get().stremio.own.owner.some(a => a.id === added.id), 'stremio link: one is removed');
+  st.forget('nobody');
   globalThis.fetch = realFetch;
   fs.rmSync(config.settings.configDir, { recursive: true, force: true }); config.settings.configDir = was;
 }

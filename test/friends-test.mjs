@@ -227,6 +227,22 @@ ok(/\/api\/src\/plex-friendown01x\/img/.test((h.body.continue[0] || {}).thumb ||
   const g = (await car.req('GET', `/api/src/${mine.id}/live/groups`)).body;
   ok(g.groups.map(x => x.name).join() === 'News,Sports' && (await car.req('GET', `/api/src/${mine.id}/live/channels?group=News`)).body.channels[0].name === 'Friend News', 'Jamie’s channels load');
   ok((await owner.req('GET', `/api/src/${mine.id}/live/groups`)).status === 404 && (await owner.req('POST', `/api/sources/${mine.id}/remove`, {})).status === 404, 'the owner can’t open or remove Jamie’s');
+  // A Stremio add-on by its link: each person's own too, with a code that adds nothing else.
+  {
+    let a = (await car.req('POST', '/api/pair', { for: 'stremio' })).body;
+    ok(String(a.url).endsWith('&t=stremio') && (await phone.req('GET', `/api/pair/${a.code}`)).status === 200 && (await phone.req('POST', `/api/pair/${a.code}/m3u`, { url: `${MOCK}/iptv/list.m3u` })).status === 404, 'Jamie makes a code for a Stremio add-on, which adds no Live TV');
+    const add = (url) => phone.req('POST', `/api/pair/${a.code}/stremio`, { url });
+    ok(home(await add('http://192.168.1.9:3000/manifest.json')) && home(await add(`${MOCK}/addon/away/manifest.json`)), 'Jamie’s add-on on the home network is refused, and one that sends the server on to it');
+    const got = await add(`${MOCK}/addon/s3cret/manifest.json`);
+    ok(got.status === 200 && got.body.name === 'Mock add-on' && got.body.where === 'stremio' && (await add(`${MOCK}/addon/s3cret/manifest.json`)).status === 410, '…one on the internet is added, and the code works once');
+    const src = (await car.req('GET', '/api/sources')).body.sources.find(x => x.id === 'stremio');
+    const page = (await car.req('GET', '/api/src/stremio/home')).body, sheet = (await car.req('GET', '/api/stremio/streams/movie%7Cmk1')).body;
+    ok(src && src.addons.length === 1 && page.browse.some(r => r.items[0].title === 'Mock film') && sheet.streams[0].name === 'Mock 1080p' && !JSON.stringify([src, page, sheet]).includes('s3cret'), '…its titles and streams show, and no page carries its link');
+    ok((await car.req('GET', '/api/src/stremio/item/movie%7Cmk1?play=1')).status !== 200, '…a stream of it at home isn’t played');
+    ok(!(await owner.req('GET', '/api/sources')).body.sources.some(x => x.id === 'stremio') && (await owner.req('GET', '/api/stremio/streams/movie%7Cmk1')).status === 404, '…and the owner has none of it');
+    await car.req('POST', '/api/stremio/addons/remove', { id: src.addons[0].id });
+    ok(!(await car.req('GET', '/api/sources')).body.sources.some(x => x.id === 'stremio'), '…removed, Stremio is gone from Jamie’s sources');
+  }
   p = (await owner.req('POST', '/api/pair', { for: 'tv' })).body;
   ok((await phone.req('POST', `/api/pair/${p.code}/m3u`, { url: `${MOCK}/iptv/list.m3u` })).status === 200, 'the owner adds one of their own');
   const theirs = (await owner.req('GET', '/api/sources')).body.sources.find(x => x.kind === 'm3u');

@@ -8,6 +8,8 @@
 @font-face { font-family: Inter; font-style: normal; font-weight: 100 900; font-display: swap; src: url(fonts/inter-latin-wght-normal.woff2) format('woff2');
   unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
 :root {
+  --pane: rgba(28,28,32,.9); /* the panel under a sheet that holds words */
+  --fg-on: #B8B8BE; /* second words on it: 4.5:1 with a white film behind */
   --bg: #050506;
   --fg: #F5F5F7;
   --fg-2: #9A9AA1;
@@ -171,8 +173,11 @@ body.scrolled:has(#bb) .bar { background: linear-gradient(var(--bg) 30%, rgba(5,
 @media (max-width: 1000px) {
   :root { --gut: 24px; }
   .bb { height: 600px; margin-bottom: -150px; }
-  .bb-text { bottom: 225px; }
-  .bb-text h1 { font-size: 60px; }
+  /* (the words start under the header, and a tall logo gives way for it) */
+  .bb-text { top: calc(var(--bar-h, 92px) + 4px); bottom: 225px; justify-content: flex-end; gap: 8px; }
+  .bb-text > * { flex-shrink: 0; }
+  .bb-text > .bb-logo { flex-shrink: 1; min-height: 0; }
+  .bb-text h1 { font-size: 48px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .bb-ticks { bottom: 176px; }
 }
 @media (max-width: 640px) {
@@ -323,6 +328,17 @@ body.scrolled:has(#bb) .bar { background: linear-gradient(var(--bg) 30%, rgba(5,
 /* A pin reads like a tab: its icon and name (the icon alone when there's little room). No app has a color of its own. */
 .dock a.dock-pin { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
 @media (max-width: 900px) { .dock a.dock-pin { padding: 0 14px; } .dock a.dock-pin .pin-name { display: none; } }
+/* More tabs and pins than the row holds (app.js fitDock): each icon over its name, as on a phone, so all of them show. */
+@media (min-width: 641px) {
+  .dock.snug { gap: 2px; }
+  .dock.snug a, .dock.snug a.dock-pin { flex: 0 1 auto; width: 88px; min-width: 60px; padding: 0 6px; flex-direction: column; justify-content: center; gap: 3px; font-size: 13px; line-height: 16px; }
+  .dock.snug a > svg:not(.mark) { flex: none; width: 24px; height: 24px; }
+  .dock.snug .dl, .dock.snug a.dock-pin .pin-name:not(.sr-only) { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  .dock.snug a.dock-pin:has(svg.mark) { width: auto; }
+  .dock.snug a.dock-pin svg.mark { --C: 14px; --slotW: 84px; }
+  .dock.snug .dock-up { display: none; }
+  .dock.snug .dock-sep { margin: 12px 2px; }
+}
 .set-row .app-g { width: 40px; height: 40px; border-radius: 11px; } .set-row .app-g svg { width: 22px; height: 22px; }
 .set-row.pin-row { justify-content: flex-start; } .set-row.pin-row .switch { margin-left: auto; }
 @media (prefers-reduced-motion: reduce) { .shelf, .shelf-tile, .dock a .dock-up { transition: none; } }
@@ -700,8 +716,9 @@ button.add-row { width: 100%; background: none; border: 0; font: inherit; font-w
 
 /* ---- Sheet, toast ----------------------------------------------------------------------------------------- */
 .sheet { position: fixed; inset: 0; z-index: 40; background: rgba(0,0,0,.55); display: grid; place-items: center; padding: 24px; }
-.sheet-card { width: min(1000px, 100%); border-radius: 36px; padding: 36px; background: var(--glass-strong); box-shadow: 0 30px 90px rgba(0,0,0,.6); }
+.sheet-card { width: min(1000px, 100%); border-radius: 36px; padding: 36px; background: var(--glass-strong); box-shadow: 0 30px 90px rgba(0,0,0,.6); max-height: calc(100vh - 48px); max-height: calc(100dvh - 48px); overflow-y: auto; }
 .toast-act { flex: 0 0 auto; min-height: 52px; padding: 0 24px; border: 0; border-radius: 26px; background: var(--fg); color: var(--bg); font: inherit; font-weight: 700; cursor: pointer; }
+.toast-act.quiet { background: rgba(255,255,255,.14); color: var(--fg); } .toast-act + .toast-act { margin-left: -8px; }
 /* Watched / unwatched (app.js openItemSheet): a compact sheet in the game menu's style */
 .sheet-card.compact { width: min(520px, 100%); padding: 24px; background: var(--glass); } /* the same glass as the game menu and dock */
 .sheet:has(.sheet-card.compact) { background: rgba(0,0,0,.3); }
@@ -750,7 +767,8 @@ body.has-news #view:not(:has(.bb)) { padding-top: 84px; } /* (Home without the b
 .tour-btns { display: flex; flex-wrap: wrap; gap: 12px; }
 .tour-back { min-height: 60px; padding: 0 22px; border: 0; border-radius: 30px; background: none; color: var(--fg-2); font-size: 19px; font-weight: 600; cursor: pointer; }
 @keyframes tour-in { from { opacity: 0; transform: translateY(6px); } }
-@media (max-width: 900px) { .sheet-card.tour { grid-template-columns: minmax(0, 1fr); min-height: 0; } .tour-art { padding: 24px; } .tour-body { padding: 24px; } .tour-body h2 { font-size: 30px; } }
+@media (max-width: 900px), (max-height: 640px) { .sheet-card.tour { min-height: 0; overflow: hidden auto; } }
+@media (max-width: 640px), (max-width: 900px) and (orientation: portrait) { .sheet-card.tour { grid-template-columns: minmax(0, 1fr); } .tour-art { padding: 24px; } .tour-body { padding: 24px; } .tour-body h2 { font-size: 30px; } }
 /* The slides' pictures (ART in news.js). */
 .ta-svcs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; width: 100%; }
 .ta-svc { display: flex; align-items: center; gap: 14px; min-width: 0; padding: 12px 14px; border-radius: 18px; background: #1C1C1F; font-size: 17px; }
@@ -1469,6 +1487,8 @@ button.set-row, a.set-row { width: 100%; border: 0; border-bottom: 1px solid var
 button.set-row:last-child, a.set-row:last-child { border-bottom: 0; }
 .set-row .chev { flex: 0 0 auto; color: #6E6E73; }
 .set-row.act { color: var(--blue); font-weight: 600; }
+.set-row[hidden] { display: none; }
+.set-row.tap { cursor: pointer; } .set-row.tap:active { background: rgba(255,255,255,.06); }
 .set-row.hold { position: relative; overflow: hidden; color: var(--danger); font-weight: 600; touch-action: none; user-select: none; }
 .set-row.hold .fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: rgba(255,69,58,.22); }
 .set-row.hold .lbl { position: relative; }
@@ -1932,7 +1952,7 @@ body.flat .setup.has-games .ob-glow { display: block; }
 .fw h1 { margin-bottom: 4px; }
 .fw .btn { margin-top: 18px; }
 
-/* Who's watching */
+/* Select User */
 .whos { min-height: calc(100vh - 200px); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 56px; text-align: center; }
 .whos h1 { margin: 0; font-size: 52px; letter-spacing: -.03em; }
 .who-list { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 48px; }
@@ -1943,6 +1963,15 @@ body.flat .setup.has-games .ob-glow { display: block; }
 .who-p.on .who-av { box-shadow: 0 0 0 4px var(--fg), 0 20px 50px rgba(0,0,0,.45); }
 .who-lock { position: absolute; right: 4px; bottom: 4px; width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; background: var(--glass); border: 1px solid var(--glass-line); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); }
 .who-name { font-size: 22px; font-weight: 600; }
+/* (Before one is picked there is no bar: the middle of the screen; and on a phone, either way up, all of it is seen at once.) */
+.whos.first { position: fixed; inset: 0; min-height: 0; overflow-y: auto; box-sizing: border-box; padding: max(24px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom)); justify-content: safe center; }
+.whos.first > * { flex: none; }
+@media (max-width: 640px), (max-height: 520px) {
+  .whos { gap: 36px; } .whos h1 { font-size: 40px; } .who-list { gap: 32px; } .who-av { width: 120px; height: 120px; font-size: 48px; } .who-lock { width: 40px; height: 40px; right: 0; bottom: 0; }
+  .who-ask { font-size: 17px; }
+}
+@media (max-height: 520px) { .whos { gap: 18px; } .whos.first { padding-block: 16px; } .whos h1 { font-size: 32px; } .who-av { width: 96px; height: 96px; font-size: 40px; } .who-p { gap: 8px; } .who-name { font-size: 19px; } .who-lock { width: 34px; height: 34px; } .who-lock svg { width: 15px; height: 15px; } }
+.who-join { min-width: 200px; transition: opacity .2s; } .who-join.off { opacity: 0; visibility: hidden; }
 .who-ask { display: flex; align-items: center; gap: 18px; padding: 10px 12px 10px 24px; border-radius: 30px; background: var(--glass); border: 1px solid var(--glass-line); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); color: var(--fg-2); font-size: 19px; cursor: pointer; }
 
 /* A profile's PIN */
@@ -2264,11 +2293,6 @@ body.following .toast { z-index: 61; } /* (its messages over it: level with it, 
 #p-rear { display: inline-flex; align-items: center; gap: 6px; }
 #p-rear[hidden] { display: none; }
 
-/* On its own: "Follow Tesla", while the main screen plays. */
-.follow-offer { position: fixed; left: 50%; top: calc(16px + env(safe-area-inset-top)); transform: translateX(-50%); z-index: 45; display: flex; align-items: center; gap: 12px; height: 52px; padding: 0 22px; border-radius: 999px; color: var(--fg); font: 600 16px var(--font); }
-.follow-offer[hidden] { display: none; }
-.follow-offer .fo-t { font-weight: 400; color: #D1D1D6; max-width: 36vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.follow-offer .fo-t:empty { display: none; }
 /* A main screen, asked to sign a following screen in. */
 .rear-ask { z-index: 70; }
 .rear-ask h2 { margin: 0 0 12px; font-size: 24px; }
@@ -2366,22 +2390,105 @@ h2 .un-clear { margin-left: 12px; vertical-align: middle; font-size: 15px; }
 .mini-ctl .skip-tally, .rm-mini .skip-tally { bottom: auto; top: 50%; transform: translate(-50%, -50%); padding: 3px 7px; font-size: 13px; }
 
 /* Which screen is this? (public/follow.js askScreenRole): two choices, each the vehicle from above with that screen lit. */
-.role-ask { z-index: 70; }
-.role-ask .sheet-card { width: min(600px, 100%); }
-.role-ask h2 { margin: 0; font-size: 26px; line-height: 1.2; }
-.role-ask .muted { margin: 6px 0 20px; font-size: 17px; }
-.ra-pick { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
-.ra-opt { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 22px 16px 20px; min-height: 220px; border-radius: var(--radius); border: 1px solid var(--glass-line); background: rgba(255,255,255,.06); color: var(--fg); font: inherit; text-align: center; cursor: pointer; transition: background-color .2s, border-color .2s, transform .18s cubic-bezier(.2,.8,.2,1); }
-.ra-opt:hover, .ra-opt:focus-visible { background: rgba(255,255,255,.12); border-color: rgba(255,255,255,.32); outline: none; }
-.ra-opt:active { transform: scale(.97); }
-.ra-car { width: 64px; height: 104px; margin-bottom: 10px; }
-.ra-car .ra-body { fill: rgba(255,255,255,.07); stroke: rgba(255,255,255,.32); stroke-width: 1.5; }
-.ra-car .ra-seat { fill: rgba(255,255,255,.14); }
-.ra-car .ra-screen { fill: var(--blue); filter: drop-shadow(0 0 5px rgba(10,132,255,.9)); }
-.ra-t { font-size: 19px; font-weight: 700; }
-.ra-s { font-size: 14px; line-height: 1.35; color: var(--fg-2); max-width: 24ch; }
-.ra-foot { margin: 18px 0 0; font-size: 14px; color: var(--fg-3); text-align: center; }
-@media (prefers-reduced-motion: reduce) { .ra-opt { transition: none; } }
+.f-sheet { z-index: 70; padding: 16px; overflow: auto; background: rgba(5,5,6,.66); animation: f-in .25s ease-out; }
+.fs-card { position: relative; isolation: isolate; width: min(640px, 100%); border-radius: 32px; background: var(--pane); border: 0; box-shadow: inset 0 0 0 1px rgba(255,255,255,.12), 0 24px 80px rgba(0,0,0,.5); outline: none; animation: f-up .5s cubic-bezier(.2,.8,.2,1); }
+body .f-sheet .fs-card:focus { outline: none; }
+.f-sheet.wide .fs-card { width: min(880px, 100%); }
+.fs-in { padding: 24px; }
+.fs-in h2 { margin: 0; font-size: 22px; line-height: 28px; font-weight: 700; }
+.fs-in p { margin: 4px 0 0; font-size: 17px; line-height: 22px; color: var(--fg-on); }
+/* What the main screen plays: a still, its poster, or a screen with nothing on it. */
+.fs-live { position: relative; display: grid; place-items: center; align-content: center; gap: 8px; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 16px; background: radial-gradient(90% 120% at 50% 0, #2B2B31, #121215); color: var(--fg-on); font-size: 17px; line-height: 22px; text-align: center; }
+.fs-live b { color: var(--fg); font-size: 20px; line-height: 25px; font-weight: 600; }
+.fs-live > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: filter .4s; }
+.fs-in > .fs-live { margin-bottom: 16px; border-radius: 8px; max-height: 44vh; }
+.fs-bar { position: absolute; left: 16px; right: 16px; bottom: 16px; height: 4px; border-radius: 2px; overflow: hidden; background: rgba(255,255,255,.35); box-shadow: 0 0 12px rgba(0,0,0,.5); }
+.fs-bar i { display: block; height: 100%; background: var(--fg); transition: width .4s; }
+.fs-x { position: absolute; z-index: 2; top: 32px; right: 32px; width: 48px; height: 48px; background: rgba(28,28,32,.72); }
+.f-sheet.wide .fs-x { top: 16px; right: 16px; }
+@media (max-width: 640px) { .f-sheet .fs-x { top: 24px; right: 24px; } .f-sheet.wide .fs-x { top: 6px; right: 8px; } }
+.fs-prog { display: flex; align-items: center; gap: 12px; margin-top: 12px; font-size: 15px; line-height: 20px; color: var(--fg-on); }
+.fs-prog .fs-bar { position: static; flex: 1; box-shadow: none; background: rgba(255,255,255,.22); }
+.fs-left { flex: none; font-variant-numeric: tabular-nums; } .fs-left:empty { display: none; }
+.fs-in p.fs-now { margin: 0 0 4px; font-size: 15px; line-height: 20px; }
+.f-sheet.waits .fs-live > img { filter: brightness(.4); }
+.fs-ring { position: absolute; inset: 0; display: grid; place-items: center; color: var(--fg); } .fs-ring svg { animation: spin 1.1s linear infinite; }
+.fs-acts { display: flex; gap: 12px; margin-top: 24px; }
+.fs-acts .btn { flex: 1 1 0; min-height: 56px; margin: 0; padding: 0 24px; border-radius: 28px; font-size: 17px; white-space: nowrap; transition: scale .15s cubic-bezier(.2,.8,.2,1), background .15s; }
+.fs-acts .btn.quiet { background: rgba(255,255,255,.14); color: var(--fg); }
+.fs-acts .btn:active, .fs-pick:active { scale: .97; }
+.fs-two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 24px; }
+.fs-pick { min-width: 0; padding: 8px; border: 0; border-radius: 24px; background: rgba(255,255,255,.07); color: var(--fg); font: inherit; text-align: left; cursor: pointer; transition: scale .15s cubic-bezier(.2,.8,.2,1), background .15s; }
+.fs-pick .fs-live > :is(b, b + span) { display: none; } /* (its name is under the picture) */
+.fs-pick .fs-t { display: block; padding: 12px 8px 8px; }
+.fs-pick .fs-t > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 17px; line-height: 22px; font-weight: 600; }
+.fs-pick .fs-t > span { margin-top: 4px; font-size: 15px; line-height: 20px; font-weight: 400; color: var(--fg-on); }
+@media (hover: hover) { .fs-pick:hover { background: rgba(255,255,255,.13); } .fs-acts .btn.quiet:hover { background: rgba(255,255,255,.2); } }
+/* Over the whole screen (up to four on, one of them playing): the picture is the page. The dark is behind the words, bottom left
+   (a phone: the top), and a little under the buttons. */
+.f-sheet.full { padding: 0; overflow: hidden; background: #050506; }
+.f-sheet.full .fs-card { position: absolute; inset: 0; width: auto; border-radius: 0; background: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; animation: none; }
+.f-sheet.full .fs-in { position: absolute; inset: 0; display: block; padding: 0; }
+.f-sheet.full .fs-live { position: absolute; inset: 0; margin: 0; max-height: none; height: 100%; aspect-ratio: auto; border-radius: 0; }
+.f-sheet.full .fs-live > .fs-bar { display: none; }
+.f-sheet.full .fs-x { top: calc(env(safe-area-inset-top, 0px) + 24px); right: 24px; }
+.f-sheet.full .fs-shade { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse 760px 420px at 0 100%, rgba(5,5,6,.94) 0, rgba(5,5,6,.86) 45%, transparent 100%), linear-gradient(0deg, rgba(5,5,6,.44) 0, rgba(5,5,6,.4) 130px, rgba(5,5,6,.12) 320px); }
+.f-sheet.full .fs-words { position: absolute; z-index: 1; left: 40px; bottom: 40px; width: min(480px, 40%); min-height: 66px; display: flex; flex-direction: column; justify-content: center; animation: f-up .6s cubic-bezier(.2,.8,.2,1) backwards; }
+.f-sheet.full .fs-words h2 { font-size: 28px; line-height: 34px; text-wrap: balance; }
+.f-sheet.full .fs-acts { position: absolute; z-index: 1; right: 40px; bottom: max(40px, env(safe-area-inset-bottom)); height: 66px; margin: 0; padding: 5px; box-sizing: border-box; flex-direction: row; gap: 8px; border-radius: 33px; background: rgba(36,36,42,.82); box-shadow: inset 0 0 0 1px rgba(255,255,255,.16), 0 12px 40px rgba(0,0,0,.4); }
+.f-sheet.full .fs-acts .btn { flex: none; min-width: 120px; }
+.f-sheet.full .fs-acts .btn.quiet { background: none; } .f-sheet.full .fs-acts .btn:only-child.quiet { background: rgba(36,36,42,.82); }
+.f-sheet.full .fs-acts:has(> .btn:only-child) { height: 56px; padding: 0; background: none; box-shadow: none; }
+/* (Two to four: every picture has its name at the top and its Join, and the whole of it is the button.) */
+.f-sheet.full .fs-two { position: absolute; inset: 0; margin: 0; gap: 2px; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); }
+.f-sheet.full .fs-two.n3 > :first-child { grid-row: span 2; }
+.f-sheet.full .fs-pick { position: relative; padding: 0; border-radius: 0; overflow: hidden; } .f-sheet.full .fs-pick:active { scale: none; } .f-sheet.full .fs-pick:focus-visible { outline-offset: -4px; }
+.f-sheet.full .fs-pick .fs-live > span:not(.fs-bar) { display: none; }
+.f-sheet.full .fs-pick .fs-t { position: absolute; inset: 0 0 auto; padding: 32px 40px 80px; background: linear-gradient(180deg, rgba(5,5,6,.86) 0, rgba(5,5,6,.8) 96px, transparent); }
+.f-sheet.full .fs-pick .fs-t > b { font-size: 28px; line-height: 34px; font-weight: 700; } .f-sheet.full .fs-pick .fs-t > span { font-size: 17px; line-height: 22px; }
+.f-sheet.full .fs-go { position: absolute; right: 24px; bottom: max(24px, env(safe-area-inset-bottom)); min-width: 96px; height: 48px; padding: 0 20px; display: grid; place-items: center; box-sizing: border-box; border-radius: 24px; background: rgba(36,36,42,.82); box-shadow: inset 0 0 0 1px rgba(255,255,255,.16); font-size: 17px; font-weight: 600; transition: background .15s, color .15s; }
+@media (hover: hover) { .f-sheet.full .fs-pick:hover .fs-go { background: var(--fg); color: var(--bg); } }
+.f-sheet.full.wide .fs-words { width: 1px; min-height: 0; height: 1px; overflow: hidden; clip-path: inset(50%); } /* (said, not shown: the pictures ask it) */
+.f-sheet.full.wide .fs-shade, .f-sheet.full:has(.fs-live.idle) .fs-shade { display: none; }
+/* (Not now is where the ✕ is, and does its work; Leave stands beside it. The name under them makes room.) */
+.f-sheet.full.wide .fs-acts { left: auto; right: 24px; top: calc(env(safe-area-inset-top, 0px) + 24px); bottom: auto; height: 48px; padding: 0; }
+.f-sheet.full.wide .fs-acts .btn { min-width: 0; min-height: 48px; padding: 0 20px; box-shadow: inset 0 0 0 1px rgba(255,255,255,.16); }
+.f-sheet.full.wide:has(.fs-acts):not(:has(.fs-leave)) .fs-x { display: none; }
+.f-sheet.full.wide:has(.fs-leave) .fs-acts { right: 84px; }
+.f-sheet.full { --corner: 88px; } .f-sheet.full:has(.fs-acts) { --corner: 144px; } .f-sheet.full:has(.fs-leave) { --corner: 188px; }
+.f-sheet.full .fs-two > :nth-child(2) .fs-t { padding-right: var(--corner); }
+@media (max-width: 640px) {
+  .f-sheet.full .fs-x { right: 16px; }
+  .f-sheet.full .fs-words { left: 16px; right: 16px; width: auto; top: calc(env(safe-area-inset-top, 0px) + 24px); bottom: auto; justify-content: flex-start; }
+  .f-sheet.full:has(.fs-x) .fs-words > :is(p, h2) { padding-right: 56px; }
+  .f-sheet.full .fs-shade { background: linear-gradient(180deg, rgba(5,5,6,.88) 0, rgba(5,5,6,.8) 130px, transparent 300px), linear-gradient(0deg, rgba(5,5,6,.44) 0, rgba(5,5,6,.4) 130px, transparent 280px); }
+  .f-sheet.full .fs-acts { left: 0; right: 0; width: max-content; margin: auto; bottom: max(32px, env(safe-area-inset-bottom)); }
+  .f-sheet.full .fs-two { grid-template-columns: minmax(0, 1fr); } .f-sheet.full .fs-two.n3 > :first-child { grid-row: auto; }
+  .f-sheet.full .fs-go { right: 16px; bottom: 16px; }
+  .f-sheet.full.wide .fs-acts { right: 16px; margin: 0; } .f-sheet.full.wide:has(.fs-leave) .fs-acts { right: 72px; }
+  .f-sheet.full .fs-two > :nth-child(2) .fs-t { padding-right: 16px; } .f-sheet.full .fs-two > :first-child .fs-t { padding-top: calc(env(safe-area-inset-top, 0px) + 24px); padding-right: var(--corner); }
+}
+@media (max-width: 640px), (max-height: 520px) {
+  .f-sheet.full .fs-pick .fs-t { padding: 24px 16px 32px; background: linear-gradient(180deg, rgba(5,5,6,.82) 0, rgba(5,5,6,.7) 60%, transparent); }
+  .f-sheet.full .fs-pick .fs-t > b { font-size: 22px; line-height: 28px; } .f-sheet.full .fs-pick .fs-t > span { margin-top: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .f-sheet.full .fs-words { animation: f-in .2s; } }
+/* Five or more on: a list that scrolls, its heading and the ✕ staying where they are. */
+.f-sheet.many .fs-in { display: flex; flex-direction: column; max-height: calc(100dvh - 32px); box-sizing: border-box; }
+.f-sheet.many .fs-words { flex: none; padding-right: 48px; } .f-sheet.many .fs-x { top: 14px; right: 14px; }
+.f-sheet.many .fs-acts { flex: none; margin-top: 16px; } .f-sheet.many .fs-acts .btn { flex: 1 1 0; }
+.fs-list { min-height: 0; margin: 16px -8px 0; padding: 0 8px; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 8px; }
+.fs-list .fs-pick { flex: none; display: flex; align-items: center; gap: 8px; border-radius: 20px; }
+.fs-list .fs-live { flex: none; width: 128px; border-radius: 12px; } .fs-list .fs-live > svg { width: 32px; height: 32px; } .fs-list .fs-live > .fs-bar { left: 8px; right: 8px; bottom: 8px; }
+.fs-list .fs-live > span:not(.fs-bar) { display: none; }
+.fs-list .fs-t { flex: 1; min-width: 0; padding: 0 8px; }
+/* The picture on its way from the sheet to the whole screen (over the player, which takes the touches). */
+.f-grow { position: fixed; inset: 0; z-index: 69; width: 100%; height: 100%; object-fit: contain; background: #000; pointer-events: none; }
+@keyframes f-in { from { opacity: 0; } }
+@keyframes f-up { from { opacity: 0; transform: translateY(24px) scale(.97); } }
+@media (max-width: 640px) { .fs-in { padding: 16px; } .fs-in > .fs-live { border-radius: 16px; } .fs-acts { flex-direction: column-reverse; } .fs-acts .btn { flex: none; } .fs-two { gap: 12px; } }
+@media (max-height: 520px) { .f-sheet:not(.wide, .full) .fs-in:has(> .fs-live) { display: grid; grid-template-columns: 40% 1fr; column-gap: 24px; align-content: center; } .f-sheet:not(.wide, .full) .fs-in > .fs-live { grid-row: 1 / 3; margin: 0; max-height: none; align-self: center; } }
+@media (prefers-reduced-motion: reduce) { .fs-card { animation: f-in .2s; } .fs-acts .btn, .fs-pick { transition: none; } .fs-ring svg { animation-duration: 3s; } }
 
 /* ---- Main and following screens (public/follow.js, playback.js, settings.js; mocked 2026-12-08) ---- */
 /* Which main screen a following screen follows and what it may do there: always the first of its tools. */
@@ -2391,24 +2498,28 @@ h2 .un-clear { margin-left: 12px; vertical-align: middle; font-size: 15px; }
 .menu .mh.sep { border-top: 1px solid var(--line); margin-top: 6px; padding-top: 14px; }
 /* A screen on another network asks to follow (and a stopped main screen's "Keep watching here"): the watch-along notice's
    twin. Under the top bar on a page; over the player, at the top, in a wide film's black band. It never takes the screen. */
-.f-ask { position: fixed; left: 50%; top: var(--at); transform: translateX(-50%); z-index: 65; display: flex; align-items: center; gap: 14px; max-width: min(760px, calc(100vw - 48px)); padding: 8px 8px 8px 10px; border-radius: 36px; box-shadow: 0 10px 40px rgba(0,0,0,.45); }
-.f-ask .fa-i { flex: 0 0 44px; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: rgba(255,255,255,.14); color: var(--fg); }
-.f-ask .fa-t { min-width: 0; display: flex; flex-direction: column; line-height: 1.2; margin: 0 6px 0 8px; }
-.f-ask .fa-i + .fa-t { margin-left: 0; }
-.f-ask .fa-t b { font-size: 18px; font-weight: 600; color: #D1D1D6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.f-ask .fa-t b em { font-style: normal; color: var(--fg); }
-.f-ask .fa-t span { font-size: 15px; color: var(--fg-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.f-ask .btn { min-height: 52px; padding: 0 24px; font-size: 18px; white-space: nowrap; }
-.f-ask .news-x { flex: 0 0 52px; }
-@media (max-width: 640px) { .f-ask { gap: 8px; padding-left: 8px; } .f-ask .fa-i { display: none; } .f-ask .btn { min-height: 44px; padding: 0 16px; font-size: 15px; } .f-ask .news-x { flex-basis: 44px; width: 44px; height: 44px; } .f-ask .fa-t b { font-size: 15px; } .f-ask .fa-t span { font-size: 13px; } }
+.f-ask { position: fixed; left: 50%; top: var(--at); transform: translateX(-50%); isolation: isolate; z-index: 65; display: flex; align-items: center; gap: 16px; width: max-content; max-width: min(760px, calc(100vw - 32px)); padding: 8px; border: 0; border-radius: 36px; background: var(--pane); box-shadow: inset 0 0 0 1px rgba(255,255,255,.12), 0 10px 40px rgba(0,0,0,.45); }
+.f-ask .fa-i, .f-ask .fa-c { position: relative; flex: 0 0 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; color: var(--fg); }
+.f-ask .fa-i { background: rgba(255,255,255,.12); } .f-ask .fa-i svg { width: 28px; height: 28px; }
+.f-ask .fa-c { font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.f-ask .fa-c svg { position: absolute; inset: 0; rotate: -90deg; stroke-linecap: round; } .f-ask .fa-c circle { stroke: rgba(255,255,255,.16); }
+.f-ask .fa-c circle + circle { stroke: var(--fg); stroke-dasharray: 1; animation: f-count var(--stop) linear forwards; }
+@keyframes f-count { to { stroke-dashoffset: 1; } }
+.f-ask .fa-t { min-width: 0; display: flex; flex-direction: column; padding-right: 8px; }
+.f-ask .fa-t b { font-size: 17px; line-height: 22px; font-weight: 600; color: var(--fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.f-ask .fa-t span { font-size: 15px; line-height: 20px; color: var(--fg-on); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.f-ask .btn { min-height: 56px; padding: 0 24px; border-radius: 28px; font-size: 17px; white-space: nowrap; }
+.f-ask .news-x { flex: 0 0 56px; width: 56px; height: 56px; background: rgba(255,255,255,.14); }
+.f-ask .seg { flex: none; padding: 4px; border-radius: 28px; } .f-ask .seg button { border-radius: 24px; }
+@media (max-width: 640px) { .f-ask { flex-wrap: wrap; gap: 12px; width: calc(100vw - 32px); padding: 12px; border-radius: 32px; } .f-ask .fa-t { flex: 1; } .f-ask .fa-t b { white-space: normal; } .f-ask > .btn, .f-ask > .seg { order: 3; flex: 1 0 100%; } .f-ask > .seg button { flex: 1; padding: 0; } }
 /* The top centre, nothing over anything else: the ask to follow first (it waits on an answer, so nothing covers it or
    pushes it off), and under it one slot, 10 px down: who is watching along (the player's own line), or a toast for its
    few seconds (the line steps aside meanwhile: a third row would reach the play button on a 720 px screen).
    --nt: the column's top over the player (under its tools); --at: the ask's top (under the top bar on a page); --ah: the
-   ask's height (its buttons are 52 px, 44 on a small screen, in 8 px of padding and a 1 px edge). */
-body { --nt: calc(env(safe-area-inset-top, 0px) + 112px); --at: calc(var(--bar-h, 92px) + 6px); --ah: 70px; }
+   ask's height (its buttons are 56 px, in 8 px of padding; on a phone two rows, 12 px apart and around, and a second line of its name). */
+body { --nt: calc(env(safe-area-inset-top, 0px) + 112px); --at: calc(var(--bar-h, 92px) + 6px); --ah: 72px; }
 @media (max-width: 640px), (max-height: 520px) { body { --nt: calc(env(safe-area-inset-top, 0px) + 84px); } }
-@media (max-width: 640px) { body { --at: calc(env(safe-area-inset-top, 0px) + 76px); --ah: 62px; } }
+@media (max-width: 640px) { body { --at: calc(env(safe-area-inset-top, 0px) + 76px); --ah: 170px; } }
 body:has(#player:not([hidden])), body:has(.follow:not([hidden])) { --at: var(--nt); }
 body:has(.f-ask:not(.on-page)) .p-watch { top: calc(var(--at) + var(--ah) + 10px); }
 body:has(.f-ask:not(.on-page)) .toast, body:has(#bar:not([hidden])):has(.f-ask:not(.on-page)) .toast { top: calc(var(--at) + var(--ah) + 10px); }
@@ -2467,16 +2578,8 @@ body:not(.rm) .follow.locked .f-np .np-ctl .np-play { background: rgba(245,245,2
 .set-row.scr.ask .row-btns { margin: 0 0 0 auto; flex-wrap: nowrap; gap: 10px; }
 .set-row.scr .sk-av { width: 40px; height: 40px; border-radius: 11px; }
 @media (max-width: 640px) { .set-row.scr .seg.sm { order: 1; margin-left: 56px; flex: 1 1 calc(100% - 56px); } .set-row.scr .seg.sm button { flex: 1 1 0; padding: 0 8px; } .set-row.scr .scr-acts { margin-left: auto; } .set-row.scr .scr-acts > * { min-width: 0; padding: 0 14px; } .set-row.scr .scr-gap { display: none; } .set-row.scr .hint { white-space: normal; } } /* (narrow: the buttons beside the name, its state on as many lines as it takes, the levels under it) */
-/* Follow which screen? The add-a-service list in one column, each with what it plays (a still, refreshed) and whether it asks first. */
-.sheet-card.compact.pick-sheet { width: min(660px, 100%); }
-.pick-h { margin: 0 0 16px; font-size: 26px; }
-.pick-sheet .btn.block { margin-top: 14px; }
-.svc-choices.one { grid-template-columns: minmax(0, 1fr); gap: 10px; }
-.svc-choice .f-thumb { flex: 0 0 128px; width: 128px; height: 72px; border-radius: 12px; object-fit: cover; background: #000; }
-.svc-choice .f-idle { flex: 0 0 128px; width: 128px; height: 72px; border-radius: 12px; display: grid; place-items: center; background: rgba(255,255,255,.06); color: var(--fg-2); }
-.svc-choice .tag { margin-left: auto; }
-.svc-choice.idle { opacity: .55; }
-@media (max-width: 640px) { .svc-choice { min-height: 76px; padding: 12px; gap: 12px; flex-wrap: wrap; } .svc-choice .f-thumb, .svc-choice .f-idle { flex-basis: 96px; width: 96px; height: 54px; } .svc-choice .tag { margin-left: 108px; } }
+@media (min-width: 641px) and (max-width: 1000px) { .sheet-card:has(> .news-sheet) { padding: 24px; } .svc-choices { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; } .svc-choice.mid { min-height: 92px; padding: 12px; } .svc-choice.mid b { font-size: 17px; } }
+@media (max-width: 640px) { .svc-choice { min-height: 76px; padding: 12px; gap: 12px; flex-wrap: wrap; } }
 
 /* A window narrower than 1000px stacks the card (code above, words below), which needs up to 1120px of height.
    With less than that and room for the two side by side, they stay side by side, a little smaller. */
@@ -2641,6 +2744,9 @@ body.flat .glass-btn.bt-white { background-color: var(--fg) !important; }
 @keyframes ii-ripple { 0% { opacity: .6; transform: scale(1); animation-timing-function: cubic-bezier(.2,.6,.3,1); } 26%, 100% { opacity: 0; transform: scale(1.45); } }
 :root.bt-hidden .ii-btn::after { animation-play-state: paused; }
 @media (prefers-reduced-motion: reduce) { .ii-btn::after { animation: none; } }
+/* The Join button (public/join.js): another screen is on; white with its screen filled, this one has joined it. */
+.join-btn.on { background: var(--fg); color: var(--bg); }
+.join-btn.on rect { fill: currentColor; }
 /* Several notices: a short list (the compact sheet, as the gear's "Sign in again"). */
 .ii-list .so-head h2 { font-size: 26px; }
 .ii-row { display: flex; align-items: center; gap: 16px; width: 100%; min-height: 72px; padding: 0; border: 0; border-top: 1px solid var(--line); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
@@ -3062,7 +3168,7 @@ body.scrolled:has(#pv-bb) .bar { background: linear-gradient(var(--bg) 30%, rgba
 .flw-i.lvl-watch { box-shadow: 0 0 0 3px #AEAEB2, 0 0 0 5px #1c1c1e; } .flw-i.lvl-control { box-shadow: 0 0 0 3px #64D2FF, 0 0 0 5px #1c1c1e; } .flw-i.lvl-choose { box-shadow: 0 0 0 3px #30D158, 0 0 0 5px #1c1c1e; }
 .flw-i.off { opacity: .45; box-shadow: 0 0 0 3px #636366, 0 0 0 5px #1c1c1e; }
 .flw .flw-i + .flw-i { margin-left: -4px; }
-#p-rear:has(.flw) { padding-left: 12px; gap: 10px; }
+#p-rear:has(.flw) { padding: 0 8px; gap: 10px; } /* (one follower: as round as the icons beside it) */
 .fl-top .flw-i { width: 36px; height: 36px; }
 /* Two of a kind are numbered ("iPad 2"): the badge carries the number ("I2") inside the same ring, in smaller type. */
 .flw-i.n2 { font-size: 13px; letter-spacing: -.02em; } .flw-i.n3 { font-size: 11px; letter-spacing: -.04em; }
@@ -3130,6 +3236,22 @@ body.flat .lk-card { backdrop-filter: none; -webkit-backdrop-filter: none; backg
 .joins-at > .seg { justify-self: start; }
 .joins-at > .lv-say { grid-column: 2; font-size: 17px; line-height: 1.35; }
 @media (max-width: 1000px) { .joins-at { justify-content: center; } .joins-at > .lv-say { grid-column: 1 / -1; justify-items: center; text-align: center; } } /* (the sheet stacked and centred) */
+/* Between a phone and the vehicle (a small tablet, a folding phone opened): the code beside its words, and no larger than they need. */
+@media (min-width: 641px) and (max-width: 1000px) {
+  .sheet-card:has(> .pair-sheet) { width: min(700px, 100%); padding: 24px; border-radius: 32px; }
+  .pair-tabs { margin-bottom: 20px; }
+  .pair-sheet { flex-direction: row; justify-content: center; gap: 24px; text-align: left; }
+  .pair-sheet .qr { width: 220px; height: 220px; padding: 14px; border-radius: 20px; }
+  .pair-sheet .sc-body { align-items: flex-start; gap: 12px; }
+  .pair-sheet .sc-body h1 { font-size: 34px; }
+  .pair-sheet .sc-lede, .pair-sheet .sc-count { font-size: 17px; }
+  .pair-sheet .row-btns { margin: 4px 0 0; gap: 8px; }
+  .pair-sheet .btn { min-height: 48px; padding: 0 20px; font-size: 17px; }
+  .joins-at { justify-content: start; margin: 0; }
+  .joins-at > .lv-say { justify-items: start; text-align: left; }
+  .sheet-foot { margin-top: 16px; }
+}
+@media (min-width: 641px) and (max-width: 1000px) and (max-height: 600px) { .pair-sheet .sc-tile { display: none; } }
 .pair-sheet .qr, .sheet-foot { transition: opacity .15s ease; }
 .pair-sheet .qr.swapping, .sheet-foot.swapping { opacity: .35; }
 /* A row's level just set (the player's list of followers, Settings → Devices, the phones on the pairing sheet): a line under
@@ -3157,7 +3279,7 @@ body.flat .lk-card { backdrop-filter: none; -webkit-backdrop-filter: none; backg
 .guest-back { flex: 0 0 auto; padding: 0 22px 0 18px; cursor: pointer; }
 .guest-pill[hidden], .guest-back[hidden] { display: none; }
 body.flat .guest-pill { backdrop-filter: none; -webkit-backdrop-filter: none; background-color: var(--panel-2); }
-body.guest :is(.brand, .bar-name, #info-btn, #remote-btn, #fs-btn, #settings-btn, #who-btn, #news), body.guest button[data-fav] { display: none !important; }
+body.guest :is(.brand, .bar-name, #info-btn, #join-btn, #remote-btn, #fs-btn, #settings-btn, #who-btn, #news), body.guest button[data-fav] { display: none !important; }
 .guest-where { margin: 18px 0 0; font-size: 17px; }
 .item-sheet .guest-where { margin: 6px 0 0; font-size: 15px; text-align: center; }
 .is-head img.square { width: 72px; height: 72px; object-fit: contain; }
@@ -3193,6 +3315,9 @@ body:has(> .game) .toast { z-index: 61; } /* (who chose the game, over it: level
   .bar .brand { display: none; }
   .bar-name { display: block; flex: 1 1 auto; min-width: 0; font-size: 22px; line-height: 1.2; font-weight: 700; letter-spacing: -.03em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 12px rgba(0,0,0,.5); }
   .bar.titled .bar-name { display: none; }
+  /* (room for the marks that float in the bar: the Join button, the (i)) */
+  .bar:has(:is(#join-btn, #info-btn):not([hidden])) .bar-name { padding-right: 54px; }
+  .bar:has(#join-btn:not([hidden])):has(#info-btn:not([hidden])) .bar-name { padding-right: 108px; }
   .bar.titled .back-pill { margin-right: auto; }
   .bar .search { display: none; }
   .bar .s-open { display: grid; }
@@ -3473,9 +3598,9 @@ body:has(> .game) .toast { z-index: 61; } /* (who chose the game, over it: level
   .player .menu { left: 8px; right: 8px; top: auto; bottom: max(8px, env(safe-area-inset-bottom, 0px)); width: auto; max-height: calc(100% - env(safe-area-inset-top, 0px) - 120px); padding: 0 6px 8px; border-radius: 34px; animation: p-sheet-in .26s cubic-bezier(.2,.8,.2,1); }
   .player .menu .m-grab { display: block; height: 18px; touch-action: none; cursor: grab; }
   /* A following screen's player keeps its own layout; its tools and words to a phone's sizes. */
-  .follow .p-tools { height: 50px; padding: 3px; }
-  .follow .p-tools .cap { height: 44px; min-width: 44px; }
-  .follow .p-tools .cap.icon { width: 44px; }
+  .follow .p-tools { height: 58px; padding: 4px; }
+  .follow .p-tools .cap { height: 48px; min-width: 48px; }
+  .follow .p-tools .cap.icon { width: 48px; }
   .follow .p-tools .lvl { font-size: 15px; }
   .follow .p-sub, .follow .p-times { font-size: 15px; }
   .player .menu .m-grab::before { content: ''; display: block; width: 36px; height: 5px; margin: 7px auto 0; border-radius: 3px; background: rgba(255,255,255,.3); }
@@ -3494,7 +3619,7 @@ body:has(> .game) .toast { z-index: 61; } /* (who chose the game, over it: level
   /* Nor the main screen's volume and boost: a phone has keys of its own, and hears the sound as sent (playback.js setLift). */
   #player .vvol.boost { display: none; }
   /* A following screen's sound: one button first in the tools (follow.js placeVol), filled while the sound is off. */
-  .follow .p-tools .vvol { position: static; flex: none; width: 44px; height: 44px; margin: 0; border-radius: 22px; transform: none; display: grid; place-items: center; background: transparent; border: 0; backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .follow .p-tools .vvol { position: static; flex: none; width: 48px; height: 48px; margin: 0; border-radius: 24px; transform: none; display: grid; place-items: center; background: transparent; border: 0; backdrop-filter: none; -webkit-backdrop-filter: none; }
   .follow .p-tools .vvol[hidden], .follow .p-tools .vvol .vfill { display: none; }
   .follow .p-tools .vvol .sun { position: static; width: 24px; height: 24px; color: var(--fg); }
   .follow .p-tools .vvol.off { background: var(--fg); }
@@ -3509,6 +3634,7 @@ body:has(> .game) .toast { z-index: 61; } /* (who chose the game, over it: level
   .player .p-tools { right: max(14px, env(safe-area-inset-right, 0px)); top: max(10px, env(safe-area-inset-top, 0px)); height: 50px; padding: 3px; }
   .player .p-tools .cap { height: 44px; min-width: 44px; padding: 0 12px; font-size: 15px; }
   .player .p-tools .cap.icon { width: 44px; padding: 0; }
+  .player.follow .p-tools { height: 58px; padding: 4px; } .player.follow .p-tools .cap { height: 48px; min-width: 48px; } .player.follow .p-tools .cap.icon { width: 48px; } /* (a following screen's three, a full finger each) */
   .player .p-bottom, .follow:has(.vvol:not([hidden])) .p-bottom { left: max(18px, env(safe-area-inset-left, 0px)); right: max(18px, env(safe-area-inset-right, 0px)); bottom: max(8px, env(safe-area-inset-bottom, 0px)); }
   .player .p-sub, .player .p-times { font-size: 15px; }
   .player .menu { left: auto; right: max(14px, env(safe-area-inset-right, 0px)); top: max(10px, env(safe-area-inset-top, 0px)); bottom: max(8px, env(safe-area-inset-bottom, 0px)); width: 340px; max-height: none; padding: 4px 6px 8px; border-radius: 34px; animation: p-side-in .26s cubic-bezier(.2,.8,.2,1); }

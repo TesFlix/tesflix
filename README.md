@@ -41,7 +41,7 @@ Prime Video, Apple TV, Disney+ and HBO Max play in standard definition: those se
 
 Anyone in the vehicle scans the code on the screen and their phone becomes a remote: browse, play, and add to one Up Next for everyone.
 
-A rear screen, tablet or laptop signed in as the same person can follow the main screen, in step. The main screen decides what each one may do.
+A rear screen, tablet or laptop signed in as the same person can join the main screen, in step. The main screen decides what each one may do.
 
 Details: [Phones and screens](docs/phones-and-screens.md).
 

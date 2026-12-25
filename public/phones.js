@@ -12,7 +12,8 @@ import { curTrack, music, musicFrom, musicPlaying, nextTrack, playMusic, prevTra
 import { holdButton } from './settings.js';
 import { channelStep, current, hasChannels, listOn, openHanded, pickOn, ytPick, openQueued, player, qualities, renderRepeat, setAudio, setFav, setQuality, setSub, shortsMore, shortsNext, showControls } from './playback.js';
 import { closeGame, game, gameInfo, inPip, openGame } from './games.js';
-import { askEnded, askRearSignin, askScreenRole, chosenBy as followChosen, follow,followAsk, followAsked, followConn, offerFront, pointed, serverNow, setLevel, setMyName, syncClock, update as followUpdate } from './follow.js';
+import { askEnded, askRearSignin, chosenBy as followChosen, follow,followAsk, followAsked, followConn, offerFront, pointed, resumeFollow, serverNow, setLevel, setMyName, syncClock, update as followUpdate } from './follow.js';
+import { joinMains } from './join.js';
 import { chosenBy, closePlayer, musicChosen, setRear, setWatchNotice } from './playback.js';
 import { multiCommand, multiMoved, multiNow } from './multiview.js';
 import { adding } from './mvadd.js';
@@ -65,11 +66,15 @@ function newCarId() {
 }
 
 let saidVehicle = false;
+// Another screen of this vehicle plays a game: the controller is its own, not this page's (app.js initNav).
+let gaming = false;
+export const gameNear = () => gaming;
 export function connectCar() {
   if (carEvents) return;
+  resumeFollow();
   // Once a page load: what this screen is, for the server's own record of each vehicle (POST /api/vehicle).
   if (!saidVehicle) { saidVehicle = true; api('/api/vehicle', { body: { car: carId, screen: `${innerWidth}x${innerHeight} at ${Math.round(devicePixelRatio * 100) / 100}x (screen ${screen.width}x${screen.height})`, build: myBuild(), rear: isRear, lang: navigator.language || '' } }).catch(() => {}); }
-  carEvents = new EventSource(`/api/car/events?car=${enc(carId)}&screen=${enc(screenId)}${isRear ? '&rear=1' : ''}${screenRole ? '' : '&ask=1'}${navigator.maxTouchPoints > 0 ? '&touch=1' : ''}`); // (touch: an iPad says it is a Mac; its name comes from this)
+  carEvents = new EventSource(`/api/car/events?car=${enc(carId)}&screen=${enc(screenId)}${isRear ? '&rear=1' : ''}${navigator.maxTouchPoints > 0 ? '&touch=1' : ''}`); // (touch: an iPad says it is a Mac; its name comes from this)
   // Another screen of this browser has the car's id: this one is a vehicle of its own to the server.
   carEvents.addEventListener('busy', () => {
     if (carEvents) carEvents.close();
@@ -93,8 +98,9 @@ export function connectCar() {
   carEvents.addEventListener('moved', (e) => lostPlayer(JSON.parse(e.data)));
   carEvents.addEventListener('lead', (e) => followUpdate(JSON.parse(e.data)));
   carEvents.addEventListener('front', (e) => offerFront(JSON.parse(e.data)));
+  carEvents.addEventListener('mains', (e) => joinMains(JSON.parse(e.data)));
   carEvents.addEventListener('rearsignin', (e) => askRearSignin(JSON.parse(e.data)));
-  carEvents.addEventListener('role', () => askScreenRole());
+  carEvents.addEventListener('gaming', (e) => { gaming = !!JSON.parse(e.data).on; });
   carEvents.addEventListener('followers', (e) => { const d = JSON.parse(e.data); followerCount = d.count || 0; setRear(d); devicesChanged(); if (d.count) syncClock(true).then(() => publishState(true)); });
   carEvents.addEventListener('cmd', (e) => { try { handleCmd(JSON.parse(e.data)); } catch (err) { console.warn('remote command failed', err); } });
   carEvents.addEventListener('queue', (e) => { carQueue = JSON.parse(e.data) || []; renderNext(); });
@@ -126,6 +132,7 @@ export function renderRemoteCount() {
   comeGo($('remote-count'), !!remoteCount, 260); // (scale and fade, as the (i))
   const text = remoteCount ? `${remoteCount} phone${remoteCount > 1 ? 's' : ''} connected` : 'No phones connected';
   document.querySelectorAll('.live-count').forEach(el => { el.textContent = text; });
+  const on = $('rm-on'); if (on) on.hidden = !remoteCount; // (Settings → Devices: nobody to disconnect, no row)
   // Green only when a phone is actually connected.
   document.querySelectorAll('.sc-count .dot').forEach(el => { el.className = 'dot ' + (remoteCount ? 'ok' : 'na'); });
 }
@@ -154,13 +161,13 @@ function carState() {
   if (!current || !player) return { view: 'browse', hash: routeNow() };
   // A multi-view: the tile heard, as if it alone played (its title, live or not, playing or paused, its own time).
   const mv = current.sk === 'multi' ? multiNow() : null;
-  if (mv) return { ...playerState(), title: mv.title, sub: '', thumb: mv.thumb, live: mv.live, relay: false, onAir: false, fav: null, chan: false, state: mv.state, time: mv.time, duration: mv.duration, levels: [] };
+  if (mv) return { ...playerState(), title: mv.title, sub: '', thumb: mv.thumb, art: null, live: mv.live, relay: false, onAir: false, fav: null, chan: false, state: mv.state, time: mv.time, duration: mv.duration, levels: [] };
   return playerState();
 }
 function playerState() {
   return {
     view: 'player', hash: routeNow(), sk: current.sk, id: current.id,
-    title: current.title || $('p-title').textContent, sub: current.subtitle || $('p-sub').textContent, thumb: current.thumb || null,
+    title: current.title || $('p-title').textContent, sub: current.subtitle || $('p-sub').textContent, thumb: current.thumb || null, art: current.art || null,
     live: !!(current.live || player.live), relay: !!current.relay, onAir: !!current.onAir, fav: current.canFav ? !!current.fav : null, state: player.state, // (fav null: nothing to keep a favorite in, no star)
     chan: hasChannels(), // (a live channel opened from a list: the phone's previous and next go along it)
     more: !!(shortsMore() || listNext() || ytPick()) && !adding(), // (a YouTube playlist with a video after this one, or YouTube's own pick: the phone's next goes to it)
@@ -643,7 +650,7 @@ const tipDone = () => pref.get('phoneTipDone', false);
 const shownNow = (id) => { const el = $(id); return !!el && !el.hidden; };
 export const tipBusy = () => document.body.classList.contains('following')
   || ['toast', 'sheet', 'news', 'player', 'np', 'shelf', 'search-drop', 'fs-hop'].some(shownNow)
-  || ($('game') && !inPip()) || !!document.querySelector('body > .f-ask, body > .role-ask, body > .rear-ask, .menu:not([hidden])')
+  || ($('game') && !inPip()) || !!document.querySelector('body > .f-ask, body > .f-sheet, body > .rear-ask, .menu:not([hidden])')
   || document.activeElement === $('search');
 const tipMayShow = () => !tipDone() && !remoteCount && !document.body.classList.contains('following') && $('player').hidden && $('remote-btn').offsetParent !== null;
 function makePhoneTip() {

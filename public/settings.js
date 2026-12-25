@@ -9,7 +9,7 @@ import { BRAND, ICONS } from './icons.js';
 import { nameLogo } from './mark.js'; // (each imports the other: neither uses the other's until a page is drawn)
 import { BACK_SVG, showLogin } from './setup.js';
 import { isFriend, whoRow } from './profiles.js';
-import { carId, closeSheet, disconnectRemotes, pointFollower, renameFollower, renderPhones, renderRemoteCount, screenRole, setScreenRole, setWatcherLevel, showRemotePair } from './phones.js';
+import { carId, closeSheet, disconnectRemotes, pointFollower, remoteCount, renameFollower, renderPhones, renderRemoteCount, screenRole, setScreenRole, setWatcherLevel, showRemotePair } from './phones.js';
 import { SERVICES, TYPES, inType, serviceOf, serviceOfKind } from './services.js';
 import { answerFollow, asksWaiting, setFollowerLevel, showPicker } from './follow.js';
 import { PAD_SVG, PC_SVG, pcStatus, psStatus, setStatus } from './games.js';
@@ -46,6 +46,8 @@ function langSay(c) {
   return own && own.toLowerCase() !== en.toLowerCase() ? `${en} · ${own}` : en;
 }
 const CHECK = '<svg class="chk" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>';
+// What the picked game quality is: only the one that is on is told.
+const GAME_SAY = { auto: 'Follows your connection speed.', high: '1080p at 60, about 15 Mb/s.', balanced: '720p at 60, about 8 Mb/s.', data: '720p at 30, about 4 Mb/s. Xbox stays at 60.' };
 function toggle(name, on, label, hint = '') {
   return `<label class="set-row"><span><span class="set-label">${esc(label)}</span>${hint ? `<span class="hint">${esc(hint)}</span>` : ''}</span>
     <input type="checkbox" class="switch" data-pref="${name}" ${on ? 'checked' : ''}></label>`;
@@ -101,11 +103,13 @@ function addSheet() {
 // A service signed in to whose account name the server hasn't read yet (Netflix, Apple TV and X read it off their own page,
 // only while its tab is up; Xbox and YouTube TV ask again): the server is asked (once a visit: not again for two minutes)
 // and the row filled in where it stands. A quiet placeholder holds the name's place only where the server said a read can
-// be made now (session.nameNow); elsewhere the answer comes at once, and "Signed in" stands unless it brings a name.
+// be made now (session.nameNow); elsewhere the answer comes at once, and the row says nothing unless it brings a name.
 const NAMED = new Set(['netflix', 'appletv', 'xbox', 'ytv', 'xcom']);
 const NAME_SK = '<span class="sk sk-line sk-name" aria-hidden="true"></span>';
 const naming = new Map(); // service id -> {p: the ask under way, at: when it was last answered}
 const nameDue = (v) => { const n = naming.get(v.id); return NAMED.has(v.id) && !!session[v.flag] && !session[`${v.flag}As`] && (!n || !!n.p || Date.now() - n.at > 120e3); };
+// (Sources: a row says whose account it is. That it is signed in goes without saying: only a row that isn't says so.)
+const told = (detail) => String(detail || '').replace(/^Signed in( as )?|^Linked$/, '');
 const nameSoon = (v) => (session.nameNow || []).includes(v.id);
 function fillNames() {
   view.querySelectorAll('[data-name-of]').forEach(el => {
@@ -119,11 +123,17 @@ function fillNames() {
     }
     n.p.then(as => {
       if (!el.isConnected) return; // (left, or drawn again: the new row asks the same question)
-      if (el.dataset.nameRow !== undefined) el.textContent = as ? `Signed in as ${as}` : 'Signed in';
-      else if (as) el.textContent = as; else el.remove();
+      if (as) el.textContent = as; else el.remove();
     });
   });
 }
+
+// A row with one thing to do does it wherever it is pressed (the button in it stays the one a keyboard reaches).
+// Not a row whose button forgets or resets something: that takes the button itself.
+view.addEventListener('click', (e) => {
+  const row = e.target.closest('.set-row.tap');
+  if (row && !e.target.closest('button, a, input')) row.querySelector('.btn-s').click();
+});
 
 let needsAt = 0; // when Sources last asked whether more can be added
 export async function showSettings(section = 'sources', arg) {
@@ -167,8 +177,8 @@ export async function showSettings(section = 'sources', arg) {
     const srcRow = (s) => {
       const out = noticed.has(s.id) || noticed.has((serviceOfKind(s.kind) || {}).id); // (the service ended this person's sign-in, or refused this source's own: lib/notices.js on the server)
       const l = nameLogo(s.kind, 19), plain = own.includes(s.kind) || s.name === s.kindLabel; // (plain: called what its service is, "Plex" once, not "Plex · Plex")
-      const say = out ? 'Signed out. Sign in again.' : plain ? (s.detail || s.kindLabel) : [l ? s.name : s.kindLabel, s.detail].filter(Boolean).join(' · '); // (beside a logo, a server's own name is in the line under it)
-      const inner = `${l ? '' : kindTile(s)}<span class="grow">${l || `<span class="set-label">${esc(s.name)}</span>`}<span class="hint${out ? ' warn' : ''}">${esc(say)}</span></span>`;
+      const say = out ? 'Signed out. Sign in again.' : plain ? told(s.detail) : [l ? s.name : s.kindLabel, told(s.detail)].filter(Boolean).join(' · '); // (beside a logo, a server's own name is in the line under it)
+      const inner = `${l ? '' : kindTile(s)}<span class="grow">${l || `<span class="set-label">${esc(s.name)}</span>`}${say ? `<span class="hint${out ? ' warn' : ''}">${esc(say)}</span>` : ''}</span>`;
       // A Plex server someone shares (a Plex friend's with the owner; for a friend, the owner's and any other shared with them)
       // opens its list of libraries, each turned on or off. A friend's own server and their Live TV open their page.
       if (s.shared || (isFriend() && s.id === 'plex')) return `<a class="set-row src-row" href="#/settings/libraries/${esc(s.id)}">${inner}${CHEVRON}</a>`;
@@ -179,7 +189,7 @@ export async function showSettings(section = 'sources', arg) {
       ...sources().filter(s => inType(serviceOfKind(s.kind), type)).map(srcRow),
       ...(type === 'games' ? devs.map(d => `<a class="set-row src-row" href="#/settings/device/${d.kind}/${enc(d.id)}">${devTile(d)}<span class="grow"><span class="set-label">${esc(d.name)}</span><span class="hint">${esc(d.hint)}</span></span>${CHEVRON}</a>`) : []),
       ...SERVICES.filter(v => noticed.has(v.id) && inType(v, type) && !has(v) && !(isFriend() && v.owner)).map(v => `<a class="set-row src-row" href="#/settings/service/${esc(v.id)}">${svcName(v)}<span class="hint warn">Signed out</span></span>${CHEVRON}</a>`),
-      ...SERVICES.filter(v => v.flag && inType(v, type) && has(v)).map(v => `<a class="set-row src-row" href="${v.signout ? `#/settings/service/${esc(v.id)}` : esc(v.manage)}">${svcName(v)}${nameDue(v) ? `<span class="hint" data-name-of="${esc(v.id)}" data-name-row>${nameSoon(v) ? NAME_SK : 'Signed in'}</span>` : `<span class="hint">${v.plain ? esc(v.what) : session[`${v.flag}As`] ? `Signed in as ${esc(session[`${v.flag}As`])}` : 'Signed in'}</span>`}</span>${CHEVRON}</a>`),
+      ...SERVICES.filter(v => v.flag && inType(v, type) && has(v)).map(v => `<a class="set-row src-row" href="${v.signout ? `#/settings/service/${esc(v.id)}` : esc(v.manage)}">${svcName(v)}${nameDue(v) ? `<span class="hint" data-name-of="${esc(v.id)}">${nameSoon(v) ? NAME_SK : ''}</span>` : v.plain || session[`${v.flag}As`] ? `<span class="hint">${esc(v.plain ? v.what : session[`${v.flag}As`])}</span>` : ''}</span>${CHEVRON}</a>`),
     ];
     // What the chooser offers: not yet connected (or one more can be), this person's to add, and its conditions met.
     const addable = (type) => SERVICES.filter(v => inType(v, type) && !(isFriend() && v.owner) && (!v.needs || session[v.needs]) && (!v.after || has(SERVICES.find(x => x.id === v.after))) && (!has(v) || v.many));
@@ -200,9 +210,11 @@ export async function showSettings(section = 'sources', arg) {
       ? `${s.signedIn ? '' : '<a class="set-row act" href="#/yt-signin">Sign in to YouTube</a>'}
          <button class="set-row hold" data-act="ytm-off"><span class="fill"></span><span class="lbl">Hold to turn off YouTube Music</span></button>`
       : s.kind === 'stremio'
-      ? `${s.server !== undefined ? `<button class="set-row" data-act="st-server"><span class="set-label grow">Streaming server</span><span class="hint" id="st-server">${esc(s.server ? s.server.replace(/^https?:\/\//, '') : 'Not set')}</span>${CHEVRON}</button>
+      ? `${(s.addons || []).map(a => `<div class="set-row"><span class="grow"><span class="set-label">${esc(a.name)}</span><span class="hint">${esc(a.host)}</span></span><button class="btn-s hold" data-addon="${esc(a.id)}" aria-label="Hold to remove ${esc(a.name)}"><span class="fill"></span><span class="lbl">Hold to remove</span></button></div>`).join('')}
+         <a class="set-row act" href="#/add/stremio">Add an add-on by link</a>
+         ${s.server !== undefined ? `<button class="set-row" data-act="st-server"><span class="set-label grow">Streaming server</span><span class="hint" id="st-server">${esc(s.server ? s.server.replace(/^https?:\/\//, '') : 'Not set')}</span>${CHEVRON}</button>
            <label class="set-row"><span class="grow"><span class="set-label">Friends’ torrents</span><span class="hint">Play through your streaming server</span></span><input type="checkbox" class="switch" id="st-friends" ${s.friendTorrents ? 'checked' : ''}></label>` : ''}
-         <button class="set-row hold" data-act="st-signout"><span class="fill"></span><span class="lbl">Hold to sign out of Stremio</span></button>`
+         ${s.signedIn ? '<button class="set-row hold" data-act="st-signout"><span class="fill"></span><span class="lbl">Hold to sign out of Stremio</span></button>' : '<a class="set-row act" href="#/stremio-signin">Sign in to Stremio</a>'}`
       : s.kind === 'twitch'
       ? `${s.signedIn ? '<button class="set-row act" data-act="tw-signout">Sign out of Twitch</button>' : '<a class="set-row act" href="#/twitch-signin">Sign in to Twitch</a>'}
          <button class="set-row hold" data-act="tw-remove"><span class="fill"></span><span class="lbl">Hold to turn off Twitch</span></button>`
@@ -253,20 +265,20 @@ export async function showSettings(section = 'sources', arg) {
     body = `<h1>Playback</h1>
       <p class="group-h">Starting quality</p>
       <div class="group"><div class="set-row col">${seg('quality', p.quality, [['auto', 'Auto'], ['1080', '1080p'], ['720', '720p'], ['480', '480p'], ['360', '360p']])}
-        <span class="hint">Auto adjusts the quality to your connection speed.</span></div></div>
+        <span class="hint">Auto follows your connection speed.</span></div></div>
       ${isFriend() && !session.xbox && !session.gfn && !session.psn ? '' : `<p class="group-h">Games</p>
       <div class="group"><div class="set-row col">${seg('gameQuality', GAME_QUALITY[p.gameQuality] ? p.gameQuality : 'auto', [['auto', 'Auto'], ['high', 'Best'], ['balanced', 'Balanced'], ['data', 'Data saver']])}
-        <span class="hint">Auto adjusts the quality to your connection speed. Best: 1080p at 60, about 15 Mb/s. Balanced: 720p at 60, about 8. Data saver: 720p at 30, about 4 (Xbox stays at 60). Change it during a game from its menu.</span></div></div>`}
+        <span class="hint" id="gq-say">${GAME_SAY[p.gameQuality] || GAME_SAY.auto}</span></div></div>`}
       <p class="group-h">Player</p>
       <div class="group">
         ${toggle('resume', p.resume, 'Resume where you left off')}
         ${toggle('autoNext', p.autoNext, 'Play the next episode')}
         ${toggle('skipIntro', p.skipIntro, 'Skip intros automatically', 'Where your server has found them')}
-        ${toggle('skipCredits', p.skipCredits, 'Skip credits automatically', 'Goes on to the next episode sooner')}
+        ${toggle('skipCredits', p.skipCredits, 'Skip credits automatically')}
 </div>
       <p class="group-h">Subtitles</p>
       <div class="group"><div class="set-row col"><span class="set-label">Show</span>${seg('subMode', p.subMode, [['off', 'Off'], ['other', 'Other languages'], ['always', 'Always']])}
-        <span class="hint">Other languages: subtitles for speech that isn’t in your language, and for the whole video when its sound isn’t.</span></div>
+        <span class="hint">Other languages: only for speech that isn’t in yours.</span></div>
         <a class="set-row" href="#/settings/sublang"><span class="set-label grow">Language</span><span class="hint">${esc(langSay(p.subLang))}</span>${CHEVRON}</a>
         <div class="set-row col"><span class="set-label">Size</span>${seg('capSize', p.capSize, [['s', 'Small'], ['m', 'Standard'], ['l', 'Large']])}
         <div class="cap-preview cap-${esc(p.capSize)}"><span>Subtitles look like this.</span></div></div></div>`;
@@ -285,12 +297,12 @@ export async function showSettings(section = 'sources', arg) {
     // The other devices: everyone following this screen, however it joined (signed in as a following screen, or a tablet
     // or phone watching along with a code), in one list with each one's level; then phone remotes.
     body = `<h1>Devices</h1>
-      <p class="group-h">Following this screen</p>
+      <p class="group-h">Joined to this screen</p>
       <div class="group" id="scr-list">${SCREEN_ROW_SK.repeat(2)}</div>
       <p class="group-h">Phone remotes</p>
       <div class="group" id="rm-list">
-        <div class="set-row"><span class="grow"><span class="set-label">Phones</span><span class="hint">Queue or Control, with a code</span></span><button class="btn-s" id="pair-remote">Join</button></div>
-        <div class="set-row"><span class="grow"><span class="set-label">Connected</span><span class="hint live-count"></span></span><button class="btn-s hold" id="kick-remotes"><span class="fill"></span><span class="lbl">Hold to disconnect all</span></button></div>
+        <div class="set-row tap"><span class="grow"><span class="set-label">Phones</span><span class="hint">Queue or Control, with a code</span></span><button class="btn-s" id="pair-remote">Join</button></div>
+        <div class="set-row" id="rm-on"${remoteCount ? '' : ' hidden'}><span class="grow"><span class="set-label">Connected</span><span class="hint live-count"></span></span><button class="btn-s hold" id="kick-remotes"><span class="fill"></span><span class="lbl">Hold to disconnect all</span></button></div>
       </div>
       <p class="group-h">Keep phones</p>
       <div class="group"><div class="set-row col"><div class="seg" role="radiogroup" data-keep>${[['day', 'For the day'], ['idle', 'Until idle 30 minutes']].map(([v, label]) => `<button type="button" role="radio" aria-checked="${v === (session.phoneKeep || 'day')}" class="${v === (session.phoneKeep || 'day') ? 'on' : ''}" data-v="${v}">${label}</button>`).join('')}</div>
@@ -300,12 +312,16 @@ export async function showSettings(section = 'sources', arg) {
     body = `<h1>Display</h1>
       <p class="group-h">This screen</p>
       <div class="group" id="this-screen"><button class="set-row" type="button" id="scr-name"><span class="set-label grow">Name</span><span class="hint" id="scr-name-v">${esc(myScreen.name || '')}</span>${CHEVRON}</button>
-        <div class="set-row col"><div class="seg" role="radiogroup" aria-label="This screen" data-screen>${[['front', 'Main'], ['rear', 'Following']].map(([v, label]) => `<button type="button" role="radio" aria-checked="${v === role}" class="${v === role ? 'on' : ''}" data-v="${v}">${label}</button>`).join('')}</div>
-        <span class="hint">${role === 'rear' ? 'Shows what a main screen plays, or plays its own with headphones.' : 'Other screens can follow this one.'}</span></div>
-        ${role === 'rear' ? `<button class="set-row" type="button" id="scr-follows"><span class="grow"><span class="set-label">Follows</span><span class="hint" id="scr-follows-net"></span></span><span class="hint" id="scr-follows-v"></span>${CHEVRON}</button>` : ''}</div>
+        <div class="set-row col"><div class="seg" role="radiogroup" aria-label="This screen" data-screen>${[['front', 'Main'], ['rear', 'Joined']].map(([v, label]) => `<button type="button" role="radio" aria-checked="${v === role}" class="${v === role ? 'on' : ''}" data-v="${v}">${label}</button>`).join('')}</div>
+        <span class="hint">${role === 'rear' ? 'Shows what a main screen plays, or plays its own with headphones.' : 'Other screens can join this one.'}</span></div>
+        ${role === 'rear' ? `<button class="set-row" type="button" id="scr-follows"><span class="grow"><span class="set-label">Joined to</span><span class="hint" id="scr-follows-net"></span></span><span class="hint" id="scr-follows-v"></span>${CHEVRON}</button>` : ''}
+        </div>
+      <p class="group-h">Controller</p>
+      <div class="group"><div class="set-row col">${seg('pad', p.pad, [['all', 'Everywhere'], ['pages', 'Not in videos'], ['off', 'Only games']])}
+        <span class="hint wrap">What a paired controller moves on this screen. A game always gets it.</span></div></div>
       <div class="group">${toggle('flat', p.flat, 'Reduce glass effects', 'For older vehicles')}
       ${toggle('details', p.details, 'Show playback details')}
-      <div class="set-row" id="fs-row"><span class="grow"><span class="set-label">Full screen</span><span class="hint">${isTesla ? 'Hides the vehicle’s browser bar.' : 'Fills the screen.'}</span></span><button class="btn-s" id="fs-set">Go full screen</button></div></div>
+      <div class="set-row tap" id="fs-row"><span class="grow"><span class="set-label">Full screen</span>${isTesla ? '<span class="hint">Hides the vehicle’s browser bar.</span>' : ''}</span><button class="btn-s" id="fs-set">Go full screen</button></div></div>
       ${dockApps().length ? `<p class="group-h">Dock</p>
       <div class="group">${dockApps().map(x => `<label class="set-row pin-row"><span class="app-g">${x.icon}</span><span><span class="set-label">${esc(x.name)}</span>${x.small ? `<span class="hint">${esc(x.small)}</span>` : ''}</span><input type="checkbox" class="switch" data-pin="${esc(x.id)}" ${pins().includes(x.id) ? 'checked' : ''}></label>`).join('')}</div>
       <p class="hint diag-note">Pin up to ${MAX_PINS} to the dock. They follow you to any vehicle. In the dock, holding a tile does the same.</p>` : ''}`;
@@ -315,18 +331,18 @@ export async function showSettings(section = 'sources', arg) {
       <p class="group-h">Your services and devices</p>
       <div class="group" id="diag-src"><div class="set-row muted">Asking each one…</div></div>`}
       <p class="group-h">This screen</p>
-      <div class="group"><div id="diag-screen"></div><div class="set-row"><span class="grow"><span class="set-label">Speed from the server to this screen</span><span class="hint" id="speed-out">A 6-second test. It uses up to 60 MB of data.</span></span><button class="btn-s" id="speed-check">Check</button></div>
-      <div class="set-row"><span class="grow"><span class="set-label">Vehicle’s position</span><span class="hint" id="loc-out">Whether this browser gets the vehicle’s GPS position, speed and heading. Nothing leaves the screen.</span></span><button class="btn-s" id="loc-check">Check</button></div></div>
+      <div class="group"><div id="diag-screen"></div><div class="set-row tap"><span class="grow"><span class="set-label">Speed from the server to this screen</span><span class="hint" id="speed-out">A 6-second test. It uses up to 60 MB of data.</span></span><button class="btn-s" id="speed-check">Check</button></div>
+      <div class="set-row tap"><span class="grow"><span class="set-label">Vehicle’s position</span><span class="hint" id="loc-out">Checks for GPS position, speed and heading. Nothing leaves the screen.</span></span><button class="btn-s" id="loc-check">Check</button></div></div>
       <div class="group diag-admin" id="diag-admin" hidden><a class="set-row" href="/admin" target="_blank" rel="noopener"><span class="grow"><span class="set-label">Admin page</span><span class="hint">Problems, sessions, speed and people</span></span>${CHEVRON}</a></div>`; // (the owner's alone: Diagnostics shows it when the server says this sign-in may open it)
   } else {
     body = `<h1>About</h1>
       <div class="group">
         <div class="set-row"><span class="set-label grow">Version</span><span class="hint">${versionLinks(session.version || '', session.repo)}</span></div>
-        ${myBuild() && session.version && !String(session.version).includes(`(${myBuild()})`) ? `<div class="set-row"><span class="grow"><span class="set-label">This screen is behind</span><span class="hint">It is still running build ${esc(myBuild())}.</span></span><button class="btn-s" id="reload-now">Reload</button></div>` : ''}
+        ${myBuild() && session.version && !String(session.version).includes(`(${myBuild()})`) ? `<div class="set-row tap"><span class="grow"><span class="set-label">This screen is behind</span><span class="hint">It is still running build ${esc(myBuild())}.</span></span><button class="btn-s" id="reload-now">Reload</button></div>` : ''}
         ${session.update && session.update.available ? `<div class="set-row"><span class="grow"><span class="set-label">Update available</span><span class="hint">Build ${esc(session.update.latest)} is out. On Unraid: Docker → Check for Updates → Apply Update.</span></span><span class="dot ok"></span></div>` : ''}
         <div class="set-row"><span class="grow"><span class="set-label">Sign out of this screen</span><span class="hint">Other vehicles stay signed in.</span></span><button class="btn-s hold" id="logout"><span class="fill"></span><span class="lbl">Hold to sign out</span></button></div>
       </div>
-      ${releasesFor().length || tourFor().length ? `<p class="group-h">What’s new</p><div class="group">${tourFor().length ? `<button class="set-row" type="button" id="tour-row"><span class="grow"><span class="set-label">Welcome tour</span><span class="hint">What TesFlix can do</span></span>${CHEVRON}</button>` : ''}${releasesFor().map(r => `<button class="set-row" type="button" data-news="${esc(r.id)}"><span class="grow"><span class="set-label">${esc(r.when)}</span><span class="hint">${esc(r.names.join(' · '))}</span></span>${CHEVRON}</button>`).join('')}</div>` : ''}`;
+      ${releasesFor().length || tourFor().length ? `<p class="group-h">What’s new</p><div class="group">${tourFor().length ? `<button class="set-row" type="button" id="tour-row"><span class="grow"><span class="set-label">Welcome tour</span></span>${CHEVRON}</button>` : ''}${releasesFor().map(r => `<button class="set-row" type="button" data-news="${esc(r.id)}"><span class="grow"><span class="set-label">${esc(r.when)}</span><span class="hint">${esc(r.names.join(' · '))}</span></span>${CHEVRON}</button>`).join('')}</div>` : ''}`;
   }
   view.innerHTML = `<div class="settings"><nav class="set-nav glass" aria-label="Settings">${setNav(section === 'source' || section === 'device' || section === 'service' ? 'sources' : section === 'sublang' ? 'playback' : section)}</nav><div class="set-main fade-in">${body}</div></div>`;
   wireSettings();
@@ -581,7 +597,7 @@ async function wireThisScreen() {
     };
   };
   if (!$('scr-follows')) return;
-  $('scr-follows').onclick = () => showPicker();
+  $('scr-follows').onclick = () => showPicker(true);
   try {
     const m = ((await api(`/api/car/mains?car=${enc(carId)}`)).mains || []).find(x => x.following || x.picked) || null;
     if ($('scr-follows-v')) { $('scr-follows-v').textContent = m ? m.name : 'Choose'; $('scr-follows-net').textContent = m ? (m.near ? 'This network' : 'Another network') : ''; }
@@ -618,7 +634,7 @@ async function renderScreens() {
   const row = (x) => {
     const sc = x.screen, d = x.device, seen = Math.max((sc && sc.seen) || 0, (d && d.seen) || 0);
     const live = (sc && sc.following) || (d && d.online);
-    const state = sc && sc.following ? 'Following' : d && d.online ? (d.car === carId ? 'Following' : `With ${esc(d.carName || 'another screen')}`) : sc && sc.on ? 'On its own' : `Off${seen ? ` · last on ${esc(dayOf(seen))}` : ''}`;
+    const state = sc && sc.following ? 'Joined' : d && d.online ? (d.car === carId ? 'Joined' : `With ${esc(d.carName || 'another screen')}`) : sc && sc.on ? 'On its own' : `Off${seen ? ` · last on ${esc(dayOf(seen))}` : ''}`;
     const how = [sc ? 'signed in' : '', d ? 'watch along' : ''].filter(Boolean).join(' · ');
     const net = (sc && sc.on ? (sc.near ? ' · this network' : ' · another network') : '') + (sc && !sc.allowed ? ' · asks first' : '');
     // (A device's level is the screen it joined from's to set (server.js myDevice): one of another screen's shows its level
@@ -632,10 +648,10 @@ async function renderScreens() {
     const ids = `data-pf="${esc(sc ? sc.id : '')}" data-pw="${esc(d ? d.id : '')}"`;
     return `<div class="set-row scr"><button type="button" class="scr-who" ${ids} aria-label="Show which one is ${esc(x.name)}">${ringedInitial(x.name, rowLevel(x), !live)}</button><span class="grow"><button type="button" class="set-label scr-name" ${ids} aria-label="Rename ${esc(x.name)}">${esc(x.name)}${PEN_ICON}</button><span class="hint"><span class="dot ${live ? 'ok' : 'na'}"></span>${state} · ${how}${net}</span></span>${seg}<div class="scr-acts">${stop}${rm}</div></div>${say}`;
   };
-  box.innerHTML = `<div class="set-row scr"><span class="app-g">${SCR_ICON}</span><span class="grow"><span class="set-label">${esc(myScreen.name || 'This screen')}</span><span class="hint">${isMain ? 'Main screen' : 'Following screen'}</span></span><span class="tag ok">This screen</span></div>
-    ${asks.map(a => `<div class="set-row scr ask"><span class="app-g">${SCR_ICON}</span><span class="grow"><span class="set-label">${esc(a.name)} wants to follow</span><span class="hint">${a.near ? 'This network' : 'Another network'}</span></span><div class="row-btns"><button class="btn-s" type="button" data-no="${esc(a.id)}">Not now</button><button class="btn-s hold allow" type="button" data-yes="${esc(a.id)}"><span class="fill"></span><span class="lbl">Hold to allow</span></button></div></div>`).join('')}
+  box.innerHTML = `<div class="set-row scr"><span class="app-g">${SCR_ICON}</span><span class="grow"><span class="set-label">${esc(myScreen.name || 'This screen')}</span><span class="hint">${isMain ? 'Main screen' : 'Joined screen'}</span></span><span class="tag ok">This screen</span></div>
+    ${asks.map(a => `<div class="set-row scr ask"><span class="app-g">${SCR_ICON}</span><span class="grow"><span class="set-label">${esc(a.name)} wants to join</span><span class="hint">${a.near ? 'This network' : 'Another network'}</span></span><div class="row-btns"><button class="btn-s" type="button" data-no="${esc(a.id)}">Not now</button><button class="btn-s hold allow" type="button" data-yes="${esc(a.id)}"><span class="fill"></span><span class="lbl">Hold to allow</span></button></div></div>`).join('')}
     ${rows.map(row).join('')}
-    ${session.watchAlong ? '<div class="set-row"><span class="grow"><span class="set-label">Tablets and phones</span><span class="hint">Watch along, with a code</span></span><button class="btn-s" type="button" data-join="1">Join</button></div>' : ''}`;
+    ${session.watchAlong ? '<div class="set-row tap"><span class="grow"><span class="set-label">Tablets and phones</span><span class="hint">Watch along, with a code</span></span><button class="btn-s" type="button" data-join="1">Join</button></div>' : ''}`;
   box.querySelectorAll('[data-yes]').forEach(b => holdButton(b, async () => { await answerFollow(b.dataset.yes, true); renderScreens(); }));
   box.onclick = async (e) => {
     const b = e.target.closest('button'); if (!b || b.disabled || b.closest('form.rename')) return;
@@ -654,7 +670,7 @@ async function renderScreens() {
         b.disabled = true;
         if (b.dataset.rm) await api('/api/car/followers/remove', { body: { car: carId, id: b.dataset.rm } });
         if (b.dataset.wrm) await api('/api/car/watchers/remove', { body: { car: carId, id: b.dataset.wrm } });
-        toast(b.dataset.rm ? 'Removed. It must ask to follow again.' : 'Removed. It needs a new code to watch again.'); renderScreens();
+        toast(b.dataset.rm ? 'Removed. It must ask to join again.' : 'Removed. It needs a new code to watch again.'); renderScreens();
       }
     } catch (err) { toast(err.message); renderScreens(); }
   };
@@ -686,6 +702,7 @@ function wireSettings() {
     const v = JSON.parse(b.dataset.v);
     pref.set(g.dataset.pref, v);
     g.querySelectorAll('button').forEach(x => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-checked', String(on)); });
+    if (g.dataset.pref === 'gameQuality') $('gq-say').textContent = GAME_SAY[v];
     if (g.dataset.pref === 'capSize') view.querySelector('.cap-preview').className = `cap-preview cap-${v}`;
   }));
   // Main or following: the page starts again in its new part (a following screen connects as one and follows).
@@ -748,7 +765,13 @@ function wireSettings() {
     if ($('st-friends')) $('st-friends').onchange = async (e) => {
       try { await api('/api/stremio/friend-torrents', { body: { on: e.target.checked } }); await reloadSession(); } catch (err) { e.target.checked = !e.target.checked; toast(err.message); }
     };
-    holdButton(act('st-signout'), async () => { forgetHome(); await api('/api/stremio/signout', { body: {} }).catch(err => toast(err.message)); await gone('Signed out of Stremio')(); });
+    group.querySelectorAll('[data-addon]').forEach(b => holdButton(b, async () => {
+      forgetHome();
+      try { await api('/api/stremio/addons/remove', { body: { id: b.dataset.addon } }); toast('Add-on removed'); } catch (err) { toast(err.message); }
+      await reloadSession();
+      if (sources().some(x => x.id === 'stremio')) showSettings('source', 'stremio'); else goTo('#/settings/sources');
+    }));
+    if (act('st-signout')) holdButton(act('st-signout'), async () => { forgetHome(); await api('/api/stremio/signout', { body: {} }).catch(err => toast(err.message)); await gone('Signed out of Stremio')(); });
     return;
   }
   if (sk === 'twitch') {
