@@ -77,6 +77,26 @@ ok(sessions.note({ sid: 'meas-old', who: 'owner', kind: 'video', svc: 'youtube',
   ok(pace.since('file|car', 0, t) === null, 'a video that isn’t recorded as it plays is not counted');
   const kept = sessions.note({ sid: 'paced', who: 'owner', kind: 'video', svc: 'netflix', secs: 60, done: true, pace: w }, now);
   ok(JSON.stringify(sessions.paceFacts(kept.pace)) === JSON.stringify([['Recording', 'kept up'], ['Waited for the connection', '3.0 s, 3.0 s at most']]) && sessions.paceFacts(undefined).length === 0, 'the admin page says which it was');
+  // The pictures: how many the service's player showed beside how many were recorded.
+  const page = { n: 0, d: 0, w: 1280, h: 720, paused: false }, cdp = { send: async () => ({ result: { value: { ...page } } }) };
+  const r = stream(true); pace.watch(r, 'pics|car', () => t); r.write('x');
+  let rec = 0;
+  const go = async (secs, src, got) => { for (let i = 0; i < secs; i += 2) { t += 2000; page.n += src * 2; rec += got * 2; await pace.frames(r, rec, cdp, () => t); } };
+  await pace.frames(r, 0, cdp, () => t);
+  await go(60, 30, 30); await go(30, 30, 24);
+  const pics = () => pace.since('pics|car', 0, t).pics;
+  ok(JSON.stringify(pics()) === JSON.stringify({ size: '1280×720', src: 30, rec: 28, lost: 0, low: 24, lowSrc: 30 }), 'a recording that loses pictures is told from the service, with its worst half minute');
+  ok(JSON.stringify(sessions.paceFacts(pace.since('pics|car', 0, t)).slice(0, 2)) === JSON.stringify([['Sent by the service', '1280×720, 30.0 pictures a second'], ['Recording', 'kept up; 28.0 pictures a second; 24.0 in its lowest half minute, when the service sent 30.0']]), 'the admin page says both');
+  page.paused = true; await go(60, 0, 2); page.paused = false; await go(2, 0, 2);
+  ok(pics().rec === 28 && pics().src === 30, 'a pause is not counted');
+  page.n = 0; await pace.frames(r, rec += 240, cdp, () => (t += 2000));
+  ok(pics().src === 30 && pics().rec > 28, 'another video on the page: its count begins again');
+  rec = 0; await pace.frames(r, 0, cdp, () => (t += 2000));
+  ok(pics().rec > 0 && pics().rec <= 30, 'another recorder: its count begins again');
+  await pace.frames(r, 60, { send: async () => { throw new Error('gone'); } }, () => (t += 2000));
+  ok(pics().src === 30, 'a page that doesn’t answer still leaves what was recorded');
+  await pace.frames({}, 60, cdp, () => t); // (an answer that was never watched: nothing to add to)
+  new Function(`return ${pace.SHOWN_JS}`); // (sound JavaScript)
 }
 
 // The wait to start, from the server's own timing, kept with the session.
