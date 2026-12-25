@@ -18,6 +18,14 @@ const AHEAD_MAX = 60;      // stop reading the network this far ahead (s): a ski
 const BACK_KEEP = 25;      // …and this much of what has just played is kept, so a step back needs no reload (s)
 const START_BUFFER = 1.2;  // seconds buffered before starting or resuming
 const STALL_BUFFER = 4;    // …after running dry mid-play: enough that it doesn't stop again at once
+const DRY_RECENT = 5 * 60e3; // …and a video recorded as it plays starts on as much for this long after running dry (ms)
+/** Seconds to hold before playing. Of a stream that arrives only as fast as it plays, what is held at the start is all there
+ *  ever is: `rt` for sound, 0.8 at least with a picture, and STALL_BUFFER for a picture that ran dry `dryAgo` ms ago. */
+export const startNeed = ({ realtime, hasVideo, quick, afterStall, rt = 0.4, dryAgo = Infinity }) => {
+  if (!realtime) return afterStall ? STALL_BUFFER : START_BUFFER;
+  if (hasVideo && dryAgo < DRY_RECENT) return STALL_BUFFER;
+  return quick ? 0.3 : hasVideo ? Math.max(rt, 0.8) : rt;
+};
 let rtNeed = 0.4;         // …for sound that arrives only as fast as it plays; grows after a gap, for the rest of the drive
 // Sound is lined up this far ahead of the clock (s), from this page's thread: a hold-up of the page longer than that is a
 // gap in the sound. 1 s on a quick page; from the start on one that measures slow (pageSpeed); and, for the rest of the
@@ -552,6 +560,8 @@ export class Player extends EventTarget {
     if (!this.clock || !this.clock.started) return this.target || 0;
     return Math.max(0, this.clock.now() - this.clock.latency * (this.clock.rate || 1));
   }
+  // Seconds held and not played yet.
+  get held() { const n = this._ahead(); return Number.isFinite(n) ? Math.max(0, n) : 0; }
   // The second of this stream's own clock being heard (what a screen following a live recording keeps in step on:
   // phones.js `sync`). Held where it was while a move is under way (_rebase), until the first sound from the new place.
   get streamTime() {
@@ -596,6 +606,15 @@ export class Player extends EventTarget {
     await this._open(start);
   }
 
+  /** A screen that follows this one ran dry. It can hold no more than this one is behind what has arrived, so of a video
+   *  that arrives only as it plays, this one waits once until it holds STALL_BUFFER, and they all have that much in hand. */
+  holdBack() {
+    if (this.followFn || !this.realtime || !this.hasVideo || this.state !== 'playing' || this.eof || this.held > STALL_BUFFER - 1) return false;
+    this.dryAt = Date.now(); this.afterStall = true;
+    this.clock.pause();
+    this._set('buffering');
+    return true;
+  }
   play() {
     this.wantPlay = true;
     clearTimeout(this.liveTimer);
@@ -1264,7 +1283,7 @@ export class Player extends EventTarget {
   _readyToStart() {
     if (this.hasVideo && !this.frames.length) return false;
     if (!this.hasVideo && !this.pendingAudio.length && !this.eof) return false;
-    const need = this.realtime ? (this.quick ? 0.3 : this.hasVideo ? Math.max(rtNeed, 0.8) : rtNeed) : this.afterStall ? STALL_BUFFER : START_BUFFER;
+    const need = startNeed({ realtime: this.realtime, hasVideo: this.hasVideo, quick: this.quick, afterStall: this.afterStall, rt: rtNeed, dryAgo: this.followFn ? Infinity : Date.now() - (this.dryAt || 0) }); // (a screen that follows keeps to its main screen's place: more in hand comes from that one, holdBack)
     // The sound counts as far as it is decoded, not as far as it has arrived: on a slow processor the decoded sound trailed
     // what had arrived by seconds, and starting on what had only arrived ran dry at once, again and again.
     const allIn = this.eof && this.aqi >= this.aq.length && (!this.adec || this.adec.decodeQueueSize === 0);
@@ -1377,7 +1396,7 @@ export class Player extends EventTarget {
         this._set('buffering');
         if (this.realtime) rtNeed = Math.min(START_BUFFER, rtNeed + 0.4);
         this.stats.stalls++;
-        this.afterStall = true;
+        this.afterStall = true; this.dryAt = Date.now();
         this._emit('stall'); // ran dry mid-play: the network can't keep up
       } else if (this.eof && !this.frames.length && !this.vq.length && t >= (this.realtime && !this.hasVideo ? this.lastA : Math.min(this.hasVideo ? this.lastV : this.lastA, this.duration || Infinity)) - 0.15) { // (a song from Spotify ends where its sound does: after a skip its clock can be a second ahead of the sound)
         this.wantPlay = false;

@@ -56,6 +56,29 @@ const meas = sessions.note({ sid: 'meas', who: 'owner', kind: 'video', svc: 'you
 ok(meas.over === 90 && meas.turns === 3500 && meas.playMs === 58400 && meas.fps === 25 && meas.step === 42.7 && meas.unseen === 7, 'the loop, the stream and the clock are kept with the session');
 ok(sessions.note({ sid: 'meas-old', who: 'owner', kind: 'video', svc: 'youtube', secs: 60, drawn: 10, done: true }, now).over === undefined, 'an older page has no count of them, so it can be told apart');
 
+// How a recording got out of the server (lib/pace.js): a recording that stops and a connection that doesn't take it are told apart.
+{
+  const pace = await import('../lib/pace.js'), { EventEmitter } = await import('node:events');
+  let t = 1e6, full = false;
+  const stream = (realtime) => Object.assign(new EventEmitter(), { getHeader: (h) => (h === 'X-Realtime' && realtime ? '1' : undefined), write: () => !full });
+  const a = stream(true); pace.watch(a, 'owner|car', () => t);
+  for (let i = 0; i < 5; i++) { a.write('x'); t += 200; }
+  ok(pace.since('owner|car', 0, t).gaps === 0 && pace.since('owner|car', 0, t).waited === 0, 'a recording that keeps coming has no gap and no wait');
+  full = true; a.write('x'); t += 3000; full = false;
+  ok(pace.since('owner|car', 0, t).waited === 3000, 'a wait still going on is counted');
+  a.emit('drain'); t += 200; a.write('x');
+  const w = pace.since('owner|car', 0, t);
+  ok(w.waited === 3000 && w.waitMax === 3000 && w.gaps === 0, 'the connection holding it up is a wait, not a gap');
+  t += 2500; a.write('x');
+  ok(pace.since('owner|car', 0, t).gaps === 1 && pace.since('owner|car', 0, t).gapMax === 2500, 'nothing recorded with the connection free is a gap');
+  const b = stream(true); pace.watch(b, 'owner|car', () => t); t += 10; b.write('x');
+  ok(pace.since('owner|car', 0, t).gaps === 1 && pace.since('owner|car', t, t).gaps === 0 && pace.since('42|car', 0, t) === null, 'streams of one session add up; another time or person is apart');
+  const c = stream(false); pace.watch(c, 'file|car', () => t); c.write('x');
+  ok(pace.since('file|car', 0, t) === null, 'a video that isn’t recorded as it plays is not counted');
+  const kept = sessions.note({ sid: 'paced', who: 'owner', kind: 'video', svc: 'netflix', secs: 60, done: true, pace: w }, now);
+  ok(JSON.stringify(sessions.paceFacts(kept.pace)) === JSON.stringify([['Recording', 'kept up'], ['Waited for the connection', '3.0 s, 3.0 s at most']]) && sessions.paceFacts(undefined).length === 0, 'the admin page says which it was');
+}
+
 // The wait to start, from the server's own timing, kept with the session.
 const rec = (o) => ({ at: now - 30e3, kind: 'time', who: 'owner', svc: 'youtube', op: 'video start', ms: 2300, steps: ['found and checked 900'], ...o });
 ok(sessions.waitFor({ who: 'owner', svc: 'youtube', car: 'c1', start: now - 31e3 }, [rec({ car: 'c1' }), rec({ who: 'friend:1', ms: 9 }), rec({ op: 'catalogue', ms: 8 })]).wait === 2300, 'the start timed for that person and service is the wait');
