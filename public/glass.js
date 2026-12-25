@@ -13,7 +13,7 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const canvasAfter = (el) => { const c = document.createElement('canvas'); c.className = 'gl-cv'; c.setAttribute('aria-hidden', 'true'); el.after(c); return c; };
 
 let kit = null; // the modules, once they are here
-const FILES = ['control-runtime', 'control-physics', 'control-draw', 'glass-lens', 'glass-tab-bar', 'glass-popup', 'glass-layer', 'glass-sweep', 'engine', 'glass-gather', 'glass-wave-renderer'];
+const FILES = ['control-runtime', 'control-physics', 'control-draw', 'glass-lens', 'glass-tab-bar', 'glass-popup', 'glass-layer', 'glass-sweep', 'engine', 'glass-gather', 'glass-wave-renderer', 'dom-snapshot'];
 async function load() {
   const all = await Promise.all(FILES.map(n => import(`./glass/${n}.js`)));
   await ready(all.flatMap(m => m.PROGRAMS || []));
@@ -33,6 +33,8 @@ async function ready(programs) {
 }
 // (The picture's brightness, as the player dims it: what a lens shows is dimmed as much.)
 const dimmed = (el) => { const d = el.closest('.player')?.querySelector('.dim'); return d ? Number(d.style.opacity) || 0 : 0; };
+// Whether a control still holds its glass is asked of the glass's parent, not of the page (isConnected): one taken off the page holds it
+// too, and putting it back in would set off its own watcher without end.
 const up = new Map(); // element → what takes its glass off again
 
 // One canvas of the controls' renderer over `input`; `gl` on the input hides its own drawing while the glass is up.
@@ -206,7 +208,7 @@ function round(el) {
   const lift = () => { clearTimeout(end); end = setTimeout(() => { el.classList.remove('gl-held'); end = setTimeout(() => layer.setLive(false), 320); }, 420); }; // (it swings back before its glass goes)
   for (const ev of ['pointerup', 'pointercancel']) addEventListener(ev, () => { if (el.classList.contains('gl-held')) lift(); }, { signal });
   // (The app puts another picture in the play button: the glass goes back in under it.)
-  const mo = new MutationObserver(() => { if (!layer.canvas.isConnected) el.prepend(layer.canvas); }); mo.observe(el, { childList: true });
+  const mo = new MutationObserver(() => { if (layer.canvas.parentNode !== el) el.prepend(layer.canvas); }); mo.observe(el, { childList: true });
   return () => { clearTimeout(end); aborter.abort(); mo.disconnect(); layer.dispose(); el.classList.remove('liquid', 'gl-held'); };
 }
 
@@ -222,7 +224,7 @@ function osd(el) {
   const put = () => {
     if (!el.offsetWidth || scrolls()) return off(); // (an upright phone's bar scrolls: the browser's look)
     if (getComputedStyle(el).position === 'static') el.classList.add('gl-in'); // (there the parts stand in a column)
-    if (layer) { if (!layer.canvas.isConnected) el.prepend(layer.canvas); return; } // (the app puts another picture in the play button)
+    if (layer) { if (layer.canvas.parentNode !== el) el.prepend(layer.canvas); return; } // (the app puts another picture in the play button)
     el.classList.add('gl-osd'); el.setAttribute('data-glass-skip', '');
     layer = kit.mountLayer(el, { material: 'clear', surface: 'hybrid', backdrop: () => el.closest('.player') || document.body });
     if (!layer.on) off();
@@ -252,7 +254,7 @@ function notice(el) {
   const follow = () => { if (!live) return; live.until = performance.now() + 900; if (live.driving) return; live.driving = true; live.stop = kit.getGlassEngine().drive(() => { if (!live) return false; el.dispatchEvent(new Event('glass-measure')); live.driving = performance.now() < live.until; return live.driving; }); };
   const clean = () => { if (!live) return; const l = live; live = null; clearTimeout(l.end); clearInterval(l.timer); if (l.stop) l.stop(); l.layer.dispose(); l.shade.remove(); el.classList.remove('liquid', 'gl-closing', 'gl-swiped', 'gl-back'); el.removeAttribute('data-glass-skip'); for (const n of ['--gl-dx', '--gl-way']) el.style.removeProperty(n); };
   const open = () => {
-    if (live && !live.closing) { if (!live.layer.canvas.isConnected) { el.prepend(live.layer.canvas, live.shade); follow(); } return; } // (another, over the one that is up)
+    if (live && !live.closing) { if (live.layer.canvas.parentNode !== el) { el.prepend(live.layer.canvas, live.shade); follow(); } return; } // (another, over the one that is up)
     clean();
     el.style.setProperty('--gl-time', `${riseTime.toFixed(3)}s`); el.style.setProperty('--gl-spring', riseEase());
     el.setAttribute('data-glass-skip', '');
@@ -420,30 +422,83 @@ function tabs(root) {
   return () => { mo.disconnect(); removeEventListener('resize', again); root.removeEventListener('click', keep, { capture: true }); off(); };
 }
 
-// ---- Buttons (their Button) ---------------------------------------------------------------------------------------------------
-// Clear glass, or its own color where it has one (the white main button, the red one). Only what is on the screen wears it.
-// What lies behind the clear ones changes by itself (Home's big picture): each in its turn is given a new picture, one every 80 ms.
-const clearOnes = new Set();
-let nextOne = 0;
+// ---- What moves behind the glass ---------------------------------------------------------------------------------------------
+// Glass over a page keeps the picture it has while the page is still. It is given a new one when something behind it changed: a
+// picture came in, a part of the page was drawn again, or a motion runs there. One piece of glass at a time, and none while the
+// page scrolls (the glass takes its own once that ends). A page that stands still costs nothing.
+const watched = new Map(); // layer -> { el, until, slow, at }
+// (REACH: how far above and below itself glass that stays put while the page scrolls has its picture: it is slid along, not taken again on every frame.)
+const REACH = 240;
+const STEP = 60, SLOW = 400, LAST = 160; // (between two pictures; for one piece over a slow drift; after a motion's end)
+let beat = 0, turnOf = 0, scrolledAt = -1e9;
 // (A game fills the screen: nothing under it is drawn, and its own buttons show their color, not a page nobody sees.)
 const inGame = () => !!document.querySelector('.game:not(.pip)');
-setInterval(() => {
-  if (!clearOnes.size || document.hidden || behind() !== document.body || inGame()) return; // (the viewer is over them)
-  const list = [...clearOnes], l = list[nextOne++ % list.length];
-  l.setLive(true); requestAnimationFrame(() => l.setLive(false));
-}, 80);
+const hits = (a, b) => a.right > b.left - 24 && a.left < b.right + 24 && a.bottom > b.top - 24 && a.top < b.bottom + 24; // (24: what the rim mirrors)
+function moved(target, ms, slow = false) {
+  if (!watched.size || !(target instanceof Element) || target.closest('.player, .gl-cv')) return; // (a film's own glass: osd, notice, pane)
+  const own = target.closest('[data-glass-skip], .gl-btn, .gl-tabs, .dock'); if (own && own !== document.body) return; // (glass, and what lies on it)
+  const r = target.getBoundingClientRect(), now = performance.now(); let any = false;
+  if (!r.width || !r.height) return;
+  for (const [, w] of watched) {
+    if (!hits(r, w.el.getBoundingClientRect())) continue;
+    const until = now + ms + LAST;
+    if (slow) w.slowUntil = Math.max(w.slowUntil, until); else w.until = Math.max(w.until, until);
+    w.due = true; any = true;
+  }
+  if (any) wakeBeat();
+}
+const wakeBeat = () => { if (!beat) beat = setTimeout(tick, STEP); };
+function tick() {
+  beat = 0;
+  const now = performance.now(), open = [...watched].filter(([, w]) => w.due);
+  if (!open.length) return;
+  if (document.hidden) return; // (shown again: below)
+  if (now - scrolledAt < 160 || behind() !== document.body || inGame()) { beat = setTimeout(tick, 200); return; }
+  for (let i = 0; i < open.length; i++) {
+    const [l, w] = open[turnOf++ % open.length], fast = now < w.until;
+    if (!fast && now < w.slowUntil && now - w.at < SLOW) continue;
+    w.at = now; if (!fast && now >= w.slowUntil) w.due = false; // (the last one, of the page at rest)
+    l.setLive(true); requestAnimationFrame(() => l.setLive(false));
+    break;
+  }
+  wakeBeat();
+}
+const watch = (layer, el) => { watched.set(layer, { el, until: 0, slowUntil: 0, at: 0, due: true }); wakeBeat(); };
+const unwatch = (layer) => watched.delete(layer);
+function startWatch() {
+  // (`load` and the motion events are heard on their way down: they reach every element.)
+  // (Each picture is checked and unpacked for the glass between frames, a few at a time: not in the middle of a scroll.)
+  const fresh = [], idle = window.requestIdleCallback || ((f) => setTimeout(() => f({ timeRemaining: () => 0 }), 100));
+  const check = (t) => { do { const i = fresh.shift(); if (i && i.isConnected) kit.checkImage(i); } while (fresh.length && t.timeRemaining() > 8); if (fresh.length) idle(check); };
+  const add = (i) => { if (fresh.push(i) === 1) idle(check); };
+  for (const i of document.images) if (i.complete) add(i);
+  document.addEventListener('load', (e) => { if (e.target instanceof HTMLImageElement) { add(e.target); moved(e.target, 0); } }, true);
+  const motion = (e) => {
+    const t = e.animation && e.animation.effect && e.animation.effect.getComputedTiming(), end = t ? t.endTime : 400;
+    if (end === Infinity) return; // (a spinner or a waiting shimmer: not worth a new picture each time round)
+    moved(e.target, Math.min(end, 9000), end > 1500);
+  };
+  document.addEventListener('transitionrun', motion, true);
+  document.addEventListener('animationstart', motion, true);
+  addEventListener('scroll', () => { scrolledAt = performance.now(); }, { passive: true, capture: true });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) wakeBeat(); });
+  new MutationObserver((list) => { const seen = new Set(); for (const m of list) if (!seen.has(m.target)) { seen.add(m.target); if ([...m.addedNodes, ...m.removedNodes].some(n => !(n instanceof HTMLCanvasElement) && !(n instanceof Element && n.matches('.gl-pill, .gl-lens, [data-glass-highlight]')))) moved(m.target, 400); } }).observe(document.body, { childList: true, subtree: true });
+}
+
+// ---- Buttons (their Button) ---------------------------------------------------------------------------------------------------
+// Clear glass, or its own color where it has one (the white main button, the red one). Only what is on the screen wears it.
 function button(el) {
   let layer = null, was = false;
   const lit = () => el.classList.contains('on');
   const solid = () => { const m = /rgba?\(([^)]+)\)/.exec(getComputedStyle(el).backgroundColor), a = m ? m[1].split(/[,/ ]+/).filter(Boolean)[3] : 0; return a === undefined || Number(a) > .6; };
-  const off = () => { if (!layer) return; const l = layer; layer = null; clearOnes.delete(l); l.dispose(); el.classList.remove('gl-btn'); el.removeAttribute('data-glass-ready'); };
+  const off = () => { if (!layer) return; const l = layer; layer = null; unwatch(l); l.dispose(); el.classList.remove('gl-btn'); el.removeAttribute('data-glass-ready'); };
   const put = () => {
     if (layer && lit() !== was) off(); // (it is on now, or off: another color)
-    if (layer) { if (!layer.canvas.isConnected) el.prepend(layer.canvas); return; }
+    if (layer) { if (layer.canvas.parentNode !== el) el.prepend(layer.canvas); return; }
     const own = solid() || !!el.closest('.game'); was = lit();
     el.classList.add('gl-btn');
-    layer = kit.mountLayer(el, own ? { material: 'tinted', surface: 'hybrid', pull: true } : { material: 'clear', surface: 'hybrid', pull: true, backdrop: behind });
-    if (!layer.on) off(); else if (!own) clearOnes.add(layer);
+    layer = kit.mountLayer(el, own ? { material: 'tinted', surface: 'hybrid', pull: true } : { material: 'clear', surface: 'hybrid', pull: true, slack: { x: 0, y: el.closest('.bar') ? REACH : 0, fixedWidth: true }, except: '.bar', backdrop: behind });
+    if (!layer.on) off(); else if (!own) watch(layer, el);
   };
   const io = new IntersectionObserver((list) => { if (list[list.length - 1].isIntersecting) put(); else off(); }, { rootMargin: '80px' }); io.observe(el);
   const mo = new MutationObserver(() => { if (layer) put(); }); mo.observe(el, { childList: true, attributes: true, attributeFilter: ['class'] });
@@ -455,7 +510,7 @@ const BUTTONS = ':is(.btn, .btn-s, .glass-btn, .back-pill, .mini-ctl button):not
 // Their Card, under all that opens over a page. (`hybrid`, as the bar: over a white page words on their `frosted` are 2.3:1, on this 5:1.)
 // Their Tab Bar, under the dock. Both are made of the numbers they ship with (glass/glass-surface.js): nothing is tuned here.
 const card = (el) => kit.mountLayer(el, { material: 'clear', surface: 'hybrid', swell: false, slack: { x: 64, y: 64, fixedWidth: true }, optics: { bendMode: 'radial', pointerLight: false }, backdrop: behind });
-const tabBar = (el) => kit.mountLayer(el, { material: 'clear', surface: 'hybrid', floating: true, swell: false, flash: kit.FLASH, slack: { x: 40, y: 40, fixedWidth: true }, optics: kit.OPTICS, backdrop: behind });
+const tabBar = (el) => kit.mountLayer(el, { material: 'clear', surface: 'hybrid', floating: true, swell: false, flash: kit.FLASH, slack: { x: 40, y: REACH, fixedWidth: true }, optics: kit.OPTICS, backdrop: behind });
 
 function dock(el) {
   const pill = document.createElement('span'), canvas = document.createElement('canvas'), mine = (n) => n === pill || n === canvas || (layer && n === layer.canvas);
@@ -471,8 +526,8 @@ function dock(el) {
   const put = () => {
     if (el.hidden || !el.offsetWidth) return;
     if (spills()) return off(); // (more tabs than fit: it scrolls, and keeps the browser's look)
-    if (!pill.isConnected) el.append(pill, canvas);
-    if (layer && !layer.canvas.isConnected) el.prepend(layer.canvas);
+    if (pill.parentNode !== el) el.append(pill, canvas);
+    if (layer && layer.canvas.parentNode !== el) el.prepend(layer.canvas);
     if (!layer) { layer = tabBar(el); if (!layer.on) bare(); }
     el.classList.add('liquid');
     const t = [...el.querySelectorAll(':scope > .on')].find(x => x.offsetWidth);
@@ -517,7 +572,7 @@ function menus(m) {
   };
   const open = () => {
     if (live) { // (drawn again while it is open, or opened again as it closes)
-      if (!live.list.isConnected) wrap();
+      if (live.list.parentNode !== m) wrap();
       if (live.closing) { live.closing = false; clearTimeout(live.end); m.classList.remove('gl-closing'); m.removeAttribute('data-ending-style'); m.setAttribute('data-open', ''); }
       return;
     }
@@ -598,17 +653,18 @@ function panel(el) {
   const measure = () => el.dispatchEvent(new Event('glass-measure'));
   // Its glass goes where the browser moves it: measured on every frame while it opens, closes or is dragged.
   const follow = () => { if (stop) stop(); const until = performance.now() + 900; stop = kit.getGlassEngine().drive(() => { measure(); return performance.now() < until; }); };
-  const off = () => { if (!layer) return; const l = layer; layer = null; clearInterval(timer); if (stop) stop(); stop = null; l.dispose(); el.classList.remove('gl-panel'); el.removeAttribute('data-glass-skip'); };
+  const off = () => { if (!layer) return; const l = layer; layer = null; clearInterval(timer); unwatch(l); if (stop) stop(); stop = null; l.dispose(); el.classList.remove('gl-panel'); el.removeAttribute('data-glass-skip'); };
   const put = () => {
     if (el.hidden || !el.offsetWidth || getComputedStyle(el).visibility === 'hidden') return off();
     if (layer && spills()) return off();
-    if (layer) { if (!layer.canvas.isConnected) { el.prepend(layer.canvas); follow(); } return; }
+    if (layer) { if (layer.canvas.parentNode !== el) { el.prepend(layer.canvas); follow(); } return; }
     if (spills()) return;
     el.classList.add('gl-panel'); el.setAttribute('data-glass-skip', '');
     layer = card(el);
     if (!layer.on) return off();
     follow();
-    const l = layer; timer = setInterval(() => { if (spills()) return off(); l.setLive(true); requestAnimationFrame(() => l.setLive(false)); }, el.id === 'mini' ? 1000 : behind() === document.body ? 300 : 150); // (the small player is up for hours, over a page that mostly stands still)
+    const l = layer; watch(l, el);
+    timer = setInterval(() => { if (spills()) return off(); if (behind() === document.body) return; l.setLive(true); requestAnimationFrame(() => l.setLive(false)); }, 150); // (over a film, which goes on behind it)
   };
   put();
   const mo = new MutationObserver((list) => { if (list.some(m => m.type === 'attributes' || [...m.addedNodes, ...m.removedNodes].some(n => !mine(n)))) { put(); if (list.some(m => m.type === 'attributes')) { if (layer) follow(); clearTimeout(gone); gone = setTimeout(put, 400); } } }); // (a phone's seasons fade out before they are hidden)
@@ -672,6 +728,7 @@ export function startGlass() {
     }
     try { await load(); } catch (e) { console.warn('glass', e); return; }
     document.documentElement.dataset.theme = 'dark'; // (theirs to read: glass for a dark page)
+    startWatch();
     later();
     new MutationObserver(later).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'class'] });
     idle(() => { if (on()) kit.getGlassEngine()?.prepare(); });

@@ -100,6 +100,8 @@ function isClean(source, key = '') {
   verdicts.set(source, { key, ok })
   return ok
 }
+// TesFlix: the same check ahead of time, as a picture arrives (glass.js): a page that scrolls doesn't wait for it.
+export const checkImage = (image) => { if (image.complete && image.naturalWidth) isClean(image, image.currentSrc || image.src) }
 const waiting = new WeakMap()
 /** True once the image can be drawn. Until then `onStale` is called when it arrives. */
 function isLoaded(image, onStale) {
@@ -871,7 +873,8 @@ export function drawDom(ctx, root, options) {
         // A transform from a stylesheet stays put (a centred box); one written inline is a script's, and may follow the scroll.
         const inline = element.style
         found.loose =
-          style.animationName !== 'none' ||
+          // TesFlix: Home's big picture drifts by a twentieth in seven seconds: for a scroll it stands still.
+          (style.animationName !== 'none' && !/^bb-drift\b/.test(style.animationName)) ||
           (style.backgroundImage !== 'none' && style.backgroundAttachment.includes('fixed')) ||
           (!!inline && !!(inline.transform || inline.translate || inline.rotate || inline.scale))
       }
