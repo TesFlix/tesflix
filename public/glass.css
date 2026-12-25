@@ -35,7 +35,7 @@
 .menu.liquid.gl-closing[hidden] { display: block !important; pointer-events: none; }
 .p-tools[data-glass-ready] { background: transparent; border-color: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; }
 /* The profile pressed, while its Home is fetched behind it */
-.who-p .who-pic { transition: scale .6s cubic-bezier(.2,.8,.2,1), box-shadow .6s cubic-bezier(.2,.8,.2,1); }
+.who-p .who-pic { transition: scale var(--m-page) var(--ease), box-shadow var(--m-page) var(--ease); }
 .who-p.going .who-pic { scale: 1.1; border-radius: 50%; box-shadow: 0 0 0 4px var(--fg), 0 0 50px rgba(255,255,255,.35); }
 /* The tall sliders (volume, brightness): the lens comes up at the level while it is held. */
 .vbright + .gl-cv { z-index: 7; }
@@ -58,7 +58,7 @@ html, body { overflow-x: clip; } /* (glass reaches a little past what wears it: 
 .gl-osd { isolation: isolate; }
 .gl-osd.gl-in { position: relative; }
 .gl-osd[data-glass-ready] { background: none; border-color: transparent; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
-.t-btn:not(.gl-osd) > canvas { opacity: 0; transition: opacity .3s ease-out; }
+.t-btn:not(.gl-osd) > canvas { opacity: 0; transition: opacity var(--m-move) var(--ease); }
 .t-btn.gl-held > canvas { opacity: 1; transition-duration: .09s; }
 .t-btn.liquid { isolation: isolate; touch-action: none; }
 @media (max-width: 640px) { .t-btn.liquid { touch-action: pan-y; } }
@@ -88,9 +88,9 @@ html, body { overflow-x: clip; } /* (glass reaches a little past what wears it: 
 
 /* Slide to remove (public/slide.js): their slide to confirm. A track, the red the thumb pulls behind it, and the thumb, which
    is glass once the glass is here and a white disc until then or without it. */
-.slide { --h: 56px; --d: 48px; position: relative; isolation: isolate; display: block; width: 100%; height: var(--h); border-radius: 999px; font-size: 17px; font-weight: 600; white-space: nowrap; color: var(--fg-on); cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+.slide { --h: 56px; --d: 48px; position: relative; isolation: isolate; display: block; width: 100%; height: var(--h); border-radius: 999px; font-size: var(--t-body); font-weight: 600; white-space: nowrap; color: var(--fg-on); cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
 .slide[data-state="pending"], .slide[data-state="success"] { cursor: default; }
-.slide.sm { --h: 48px; --d: 40px; flex: 0 0 auto; width: 248px; font-size: 15px; }
+.slide.sm { --h: 48px; --d: 40px; flex: 0 0 auto; width: 248px; font-size: var(--t-sub); }
 .slide > input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; pointer-events: none; }
 .slide > canvas { position: absolute; z-index: 30; width: 0; height: 0; max-width: none; pointer-events: none; }
 .slide:not([data-touched]):has(:focus-visible) { outline: 3px solid var(--blue); outline-offset: 2px; }
@@ -117,7 +117,7 @@ html, body { overflow-x: clip; } /* (glass reaches a little past what wears it: 
 .slide[data-state="pending"] [data-glass-spin] { animation-play-state: running; }
 @keyframes slide-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .slide [data-glass-slide="band"] { display: none; } .slide .sl-dim { color: inherit; } .slide [data-glass-spin] { animation-duration: 2.4s; } }
-@media (max-width: 640px) { .slide { font-size: 15px; } }
+@media (max-width: 640px) { .slide { font-size: var(--t-sub); } }
 
 /* ---- liquid-glass's own: its popup ---- */
 @property --glass-ride-x{syntax:'*';inherits:false}
