@@ -167,7 +167,7 @@ addEventListener('hashchange', () => { for (const go of [...pendingUndo]) go(); 
 export const GAME_QUALITY = { high: { height: 1080, fps: 60, kbps: 15000 }, balanced: { height: 720, fps: 60, kbps: 8000 }, data: { height: 720, fps: 30, kbps: 4000 } };
 // Custom (its Advanced options): a size, frames a second (Xbox always sends 60), and whether it follows the connection (`fit`;
 // GeForce NOW always does, by itself). Its data rate comes from the other two.
-const GAME_SAY = { auto: 'Follows your connection speed, down to 720p at 30.', high: '1080p at 60, about 15 Mb/s.', balanced: '720p at 60, about 8 Mb/s.', data: '720p at 30, about 4 Mb/s. Xbox stays at 60.' };
+const GAME_SAY = { auto: 'Follows your connection speed, down to 720p at 30.', high: '1080p at 60, about 15 Mb/s.', balanced: '720p at 60, about 8 Mb/s.', data: '720p at 30, about 4 Mb/s.' };
 const customKbps = (c) => (c.height === 1080 ? (c.fps === 60 ? 15000 : 9000) : c.fps === 60 ? 8000 : 4000);
 const customOf = (c) => ({ height: c && c.height === 720 ? 720 : 1080, fps: c && c.fps === 30 ? 30 : 60, fit: !c || c.fit !== false });
 export const isXbox = (kind) => kind === 'xbox' || kind === 'xhome';
@@ -193,7 +193,7 @@ export const gameSay = () => {
   return `${c.height}p at ${c.fps}, ${c.fit ? 'up to' : 'about'} ${customKbps(c) / 1000} Mb/s.`;
 };
 export const FIT_SAY = (c, kind = 'pc') => (isXbox(kind) || (c.height === 720 && c.fps === 30) ? 'Lowers the bitrate on a weak connection.' : 'Lowers the bitrate on a weak connection, then the picture, down to 720p at 30.');
-export const ADVANCED_SAY = 'Changes only the picture sent to TesFlix, not your PC’s settings.';
+export const ADVANCED_SAY = 'Changes the picture sent to TesFlix, not the game’s own settings.';
 
 // Scripted scrolling glides unless the browser asks for less motion.
 export const smooth = () => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth');
