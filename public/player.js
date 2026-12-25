@@ -26,6 +26,11 @@ export const startNeed = ({ realtime, hasVideo, quick, afterStall, rt = 0.4, dry
   if (hasVideo && dryAgo < DRY_RECENT) return STALL_BUFFER;
   return quick ? 0.3 : hasVideo ? Math.max(rt, 0.8) : rt;
 };
+/** Has the picture run dry, with none left to show? A service's recording leaves out pictures that repeat (lib/netflix.js
+ *  filmArgs), so a still scene has two a second: with less than that in hand it looked dry, and paused for STALL_BUFFER with
+ *  nothing wrong (2026-12-25). The last picture stays up meanwhile. `behind`: seconds since the last one that came ended. */
+const STILL_FOR = 1;
+export const pictureDry = ({ realtime, behind }) => !realtime || behind > STILL_FOR;
 let rtNeed = 0.4;         // …for sound that arrives only as fast as it plays; grows after a gap, for the rest of the drive
 // Sound is lined up this far ahead of the clock (s), from this page's thread: a hold-up of the page longer than that is a
 // gap in the sound. 1 s on a quick page; from the start on one that measures slow (pageSpeed); and, for the rest of the
@@ -1388,7 +1393,7 @@ export class Player extends EventTarget {
       if (counted && !moved && pt > prev) { this.fpsN += n; this.fpsS += pt - this.lastT; if (this.fpsS > 2) { const raw = this.fpsN / this.fpsS; if (!st.fps || Math.abs(raw - st.fps) > 0.08) st.fps = Math.round(raw * 10) / 10; } } // (the figure shown moves only once the measure is clearly past the next tenth: at 24.05 it flickered between 24 and 24.1)
       this.lastT = pt; st.step = c.stepMs;
 
-      const videoDry = this.hasVideo && !this.frames.length && !this.vq.length && !this.eof && (!this.vdec || this.vdec.decodeQueueSize === 0);
+      const videoDry = this.hasVideo && !this.frames.length && !this.vq.length && !this.eof && (!this.vdec || this.vdec.decodeQueueSize === 0) && pictureDry({ realtime: this.realtime, behind: this.clock.now() - this.lastV });
       const begun = !this.clock.ctx || this.clock.ctx.currentTime >= this.clock.anchorCtx; // (not while it waits for the song before to end)
       const audioDry = begun && this.hasAudio && !this.eof && !this.pendingAudio.length && this.clock.scheduledUntil < this.clock.now() + 0.15;
       if (videoDry || audioDry) {
