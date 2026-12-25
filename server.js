@@ -1027,7 +1027,7 @@ const freeCars = (s) => { for (const id of new Set([s && s.car, ...((s && s.cars
 // the same person's included, is told it is taken (`busy`, as a second tab is) and takes an id of its own.
 app.get('/api/car/events', wrap(async (req, res) => {
   const want = String(req.query.car || ''), sid = req.carSession ? req.carSession.id : '', b = remote.boundSid(want), taken = !!(b && b !== sid && liveSid(b));
-  remote.screenStream(req, res, taken ? want : carOf(req), { ip: ipOf(req), screen: str(req.query.screen, 64), rear: req.query.rear === '1', ask: req.query.ask === '1', ua: str(req.get('user-agent'), 220), touch: req.query.touch === '1', sid, taken });
+  remote.screenStream(req, res, taken ? want : carOf(req), { ip: ipOf(req), screen: str(req.query.screen, 64), rear: req.query.rear === '1', ua: str(req.get('user-agent'), 220), touch: req.query.touch === '1', sid, taken });
 }));
 // What follows a screen is managed from that screen alone (a security review, 2026-12-10): its followers' levels, names,
 // pointing, Stop and Remove, answering an ask, its phone code and phones, Up Next, its own name, its watch-along codes and
@@ -1437,7 +1437,7 @@ app.post('/api/friends/:id/cars/:sid/signout', wrap(async (req, res) => {
 }));
 app.post('/api/friends/:id/decline', wrap(async (req, res) => { friends.decline(req.params.id); remote.forgetCarsOf(req.params.id); res.json(await friendsOut()); }));
 
-// ---- Plex Home profiles ("Who's watching") -----------------------------------------
+// ---- Plex Home profiles (Select User) -----------------------------------------
 
 const needCar = (req) => { if (!req.carSession) throw Object.assign(new Error('Only the vehicle can do that.'), { status: 403 }); return req.carSession; };
 const avatar = (u) => u ? '/api/avatar?u=' + encodeURIComponent(u) : '';

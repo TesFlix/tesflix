@@ -714,8 +714,8 @@ export function offerFront(info) {
   if (!lead) { level = front.level || 'watch'; leadName = front.name || ''; }
   if (!isRear || lead || !$('sheet').hidden) return;
   if (chosenMain) { const m = chosenMain; chosenMain = null; pickerSeen = autoAsked = true; notAskFollow(); return chooseMain(m); } // (picked before the reload: askScreenRole)
-  if (sheetEl) return;
-  if (front.count > 1 && !pickerSeen && performance.now() < 30e3) { pickerSeen = true; autoAsked = true; notAskFollow(); showPicker(); } // (only as the screen comes on)
+  if (sheetEl || $('bar').hidden) return; // (Select User, its own film: asked once they are gone, frontAgain)
+  if (front.count > 1 && !pickerSeen && performance.now() < 30e3) { const just = justFollowing(); pickerSeen = true; autoAsked = true; notAskFollow(); showPicker(false, just); } // (only as the screen comes on)
   else if (front.count <= 1 && front.asks && front.id && !asking && !autoAsked && (justFollowing() || (front.known && front.title))) {
     autoAsked = true; notAskFollow();
     askFollow(front.id, front.name, true);
@@ -727,11 +727,11 @@ export function offerFront(info) {
 // sheet, and its picture stays the same through them: what the main screen plays now. A still, refreshed every 3 s while the
 // sheet is open; the poster until one comes; a screen drawn for one that plays nothing. Allowed, the picture grows into the
 // player.
-// Up to four on, one of them playing: the pictures fill the screen (`.full`), one whole, two a half each, three a half and two
-// quarters (the last to start has the half), four a quarter each; the whole of a picture is its button. Nothing playing: a card.
+// Up to four on: the pictures fill the screen (`.full`), one whole, two a half each, three a half and two
+// quarters (the last to start has the half), four a quarter each; the whole of a picture is its button. One that plays nothing is a screen drawn in its place.
 // Five or more, however many: a card with a list that scrolls, those that play first (their own small pictures, no stills).
 const FULL_MAX = 4;
-const fullFor = (list) => list.length <= FULL_MAX && list.some(m => m.playing);
+const fullFor = (list) => list.length <= FULL_MAX;
 const TV_SVG = '<svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="12" rx="2.5"></rect><path d="M9 20.5h6"></path></svg>';
 const RING_SVG = '<span class="fs-ring" aria-hidden="true"><svg width="48" height="48" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"><path d="M24 6a18 18 0 0 1 18 18"></path></svg></span>';
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -768,7 +768,7 @@ const words = (h, p) => `<div class="fs-words"><h2 id="fs-h">${h}</h2>${p ? `<p>
 const acts = (html) => (html ? `<div class="fs-acts">${html}</div>` : '');
 const live = (m, small) => {
   const src = !m.playing ? '' : small ? (m.art || m.thumb ? sized(m.art || m.thumb, 480, 270) : '') : m.art ? sized(m.art, 1920, 1080) : stills.get(m.id) || (m.thumb ? sized(m.thumb, 960, 540) : '');
-  return `<span class="fs-live${m.playing ? '' : ' idle'}" data-live="${esc(m.id)}">${TV_SVG}${m.playing ? '' : `<b>${esc(m.name)}</b><span>Nothing playing</span>`}${src ? `<img src="${esc(src)}" alt="">` : ''}${m.pct == null ? '' : `<span class="fs-bar"><i></i></span>`}</span>`;
+  return `<span class="fs-live${m.playing ? '' : ' idle'}" data-live="${esc(m.id)}">${TV_SVG}${m.playing ? '' : `<b>${esc(m.name)}</b><span>${m.hush ? 'Playing now' : 'Nothing playing'}</span>`}${src ? `<img src="${esc(src)}" alt="">` : ''}${m.pct == null ? '' : `<span class="fs-bar"><i></i></span>`}</span>`;
 };
 const mainsNow = async () => (await api(`/api/car/mains?car=${enc(carId)}`)).mains || [];
 /** Keeps the pictures of `list()` new while the sheet is as it is now (`kind`); `again()`, when given, first asks what is on. `later`: not yet (this screen isn't connected). */
@@ -792,14 +792,15 @@ function keepLive(kind, list, again, later) {
   if (!later) pictures();
   sheetTimer = setInterval(async () => { if (!on()) return; if (again) await again().catch(() => {}); if (on()) pictures(); }, 3000);
 }
-const drawnAs = (list) => JSON.stringify(list.map(m => [m.id, m.name, m.playing, m.title, m.sub, m.art, m.paused, m.live, m.asks]));
+const drawnAs = (list) => JSON.stringify(list.map(m => [m.id, m.name, m.playing, m.title, m.sub, m.art, m.paused, m.live, m.asks, m.hush]));
 const barsOf = (list) => { for (const m of list) { const i = sheetEl && sheetEl.querySelector(`[data-live="${CSS.escape(m.id)}"] .fs-bar i`); if (i && m.pct != null) i.style.width = `${m.pct}%`; const p = sheetEl && sheetEl.querySelector(`[data-prog="${CSS.escape(m.id)}"]`); if (p) { p.querySelector('i').style.width = `${m.pct}%`; if (m.left != null) p.querySelector('.fs-left').textContent = left(m.left); } } };
 /** The sheet for the main screens that are on, drawn again as they change; none left: it goes. `draw(list)` gives its words. */
-function mainsSheet(kind, list, draw, press, esc_) {
+function mainsSheet(kind, list, draw, press, esc_, as = (l) => l) {
+  list = as(list);
   const show = () => (followSheet(kind, draw(list), (a, id) => press(a, list.find(m => m.id === id) || list[0]), esc_, fullFor(list)), barsOf(list));
   show();
   keepLive(kind, () => list, async () => {
-    const was = drawnAs(list), now = await mainsNow();
+    const was = drawnAs(list), now = as(await mainsNow());
     if (sheetKind !== kind) return;
     if (!now.length) return closeFollowSheet();
     const place = new Map(list.map((m, i) => [m.id, i])), of = (m) => (place.has(m.id) ? place.get(m.id) : 1e6);
@@ -809,7 +810,7 @@ function mainsSheet(kind, list, draw, press, esc_) {
 }
 // What a main screen plays, in words: where, its name, and how far in it is.
 const nowWords = (m) => `<div class="fs-words"><p class="fs-now">${m.paused ? 'Paused' : 'Now playing'} on ${esc(m.name)}</p><h2 id="fs-h">${esc(m.title || 'Your other screen')}</h2>${m.sub ? `<p>${esc(m.sub)}</p>` : ''}${m.live ? '<p class="fs-prog">Live</p>' : m.pct == null ? '' : `<div class="fs-prog" data-prog="${esc(m.id)}"><span class="fs-bar"><i></i></span><span class="fs-left">${m.left == null ? '' : left(m.left)}</span></div>`}</div>`;
-const said = (m, joined) => esc(m.id === joined ? 'Joined' : m.playing ? [m.title || 'Playing', m.live ? 'Live' : m.left != null ? left(m.left) : ''].filter(Boolean).join(' · ') : 'Nothing playing');
+const said = (m, joined) => esc(m.id === joined ? 'Joined' : m.playing ? [m.title || 'Playing', m.live ? 'Live' : m.left != null ? left(m.left) : ''].filter(Boolean).join(' · ') : m.hush ? 'Playing now' : 'Nothing playing');
 const rowsOf = (list, joined) => {
   const many = list.length > FULL_MAX, go = fullFor(list);
   return `<div class="${many ? 'fs-list' : `fs-two n${list.length}`}">${list.map(m => `<button class="fs-pick" type="button" data-a="go" data-id="${esc(m.id)}">${live(m, many)}<span class="fs-t"><b>${esc(m.name)}</b><span>${said(m, joined)}</span></span>${go && m.id !== joined ? '<span class="fs-go">Join</span>' : ''}</button>`).join('')}</div>`;
@@ -817,11 +818,14 @@ const rowsOf = (list, joined) => {
 
 // ---- Which screen to follow (the picker) ---------------------------------------------------------------------
 // Each main screen of this account that is on: its name and what it plays, with the picture. Picking one follows it, or asks.
-export async function showPicker(asked) { // (`asked`: opened by the person, so ✕ is enough)
+/** The page with the bar is back (join.js). */
+export const frontAgain = () => { if (isRear && !lead) offerFront(front); };
+export async function showPicker(asked, idle) { // (`asked`: opened by the person, so ✕ is enough; else only when something plays, or `idle`: just made a joined screen)
   let list;
   try { list = await mainsNow(); } catch (err) { toast(err.message); return; }
   if (sheetEl) return;
-  if (!list.length) { toast('No other screen is on'); return; }
+  if (!list.length) { if (asked) toast('No other screen is on'); return; }
+  if (!asked && !idle && !list.some(m => m.playing)) { pickerSeen = false; return; }
   mainsSheet('pick', list, (l) => `${words('Join which screen?')}${rowsOf(l)}${acts(asked ? '' : '<button class="btn quiet" type="button" data-a="no">Not now</button>')}`,
     (a, m) => { if (a === 'go') chooseMain(m); else closePicker(); }, closePicker);
 }
@@ -872,7 +876,7 @@ export function pointed(d) {
 function closeAskSheet() { clearTimeout(askAgainTimer); asking = null; if (sheetKind === 'wait' || sheetKind === 'said') closeFollowSheet(); }
 const pictureOf = (m) => m ? live({ ...m, pct: null }) : '';
 function waitSheet(m, name, cancel, later) {
-  followSheet('wait', `${m && m.playing ? pictureOf(m).replace(/<\/span>$/, `${RING_SVG}</span>`) : pictureOf(m)}${words(`Waiting for ${esc(name)}`, 'Hold Allow on its screen. You only do this once.')}${acts(`<button class="btn quiet" type="button" data-a="cancel">Cancel</button>`)}`, cancel, cancel, !!(m && m.playing));
+  followSheet('wait', `${m && m.playing ? pictureOf(m).replace(/<\/span>$/, `${RING_SVG}</span>`) : pictureOf(m)}${words(`Waiting for ${esc(name)}`, 'Hold Allow on its screen. You only do this once.')}${acts(`<button class="btn quiet" type="button" data-a="cancel">Cancel</button>`)}`, cancel, cancel, true);
   if (m) keepLive('wait', () => [m], null, later);
 }
 export async function askFollow(id, name, quiet) {
@@ -900,7 +904,7 @@ export function askEnded(d) {
   const name = d.name || (asking && asking.name) || 'The main screen', main = (asking && asking.main) || null;
   asking = { id: d.lead, name, main };
   followSheet('said', `${pictureOf(main)}${words(d.result === 'timeout' ? `No answer from ${esc(name)}` : d.result === 'wait' ? `Can’t ask ${esc(name)} yet` : `${esc(name)} didn’t allow it`)}${acts(`<button class="btn quiet" type="button" data-a="close">Close</button><button class="btn" type="button" data-a="again"${d.result === 'timeout' ? '' : ' disabled'}>Ask again</button>`)}`,
-    (a) => { if (a === 'again') askFollow(d.lead, name); else closeAskSheet(); }, closeAskSheet, !!(main && main.playing));
+    (a) => { if (a === 'again') askFollow(d.lead, name); else closeAskSheet(); }, closeAskSheet, true);
   clearTimeout(askAgainTimer);
   if (d.result !== 'timeout') askAgainTimer = setTimeout(() => { const b = sheetKind === 'said' && sheetEl.querySelector('[data-a="again"]'); if (b) b.disabled = false; }, Math.max(1000, (Number(d.until) || Date.now() + 60e3) - Date.now()));
 }
@@ -1018,28 +1022,46 @@ export function askRearSignin(d) {
 const FOLLOW_PIC = 'tesflix.followPic';
 let chosenMain = null, roleAsked = false;
 /** `show`: opened with the top bar's Join button (public/join.js), so ✕ is enough and there is no Not now; `joined`: the main
- *  screen this one has joined, with Leave (it is a main screen again). */
-export async function askScreenRole(show, joined) {
+ *  screen this one has joined, with Leave (it is a main screen again). `first`: before Select User; `pick(id)`: a user has a
+ *  PIN, so what plays isn't named or shown, and Join asks for the user first (join.js askFirst). */
+export async function askScreenRole(show, joined, { first = false, pick = null } = {}) {
   if ((roleAsked && !show) || sheetEl || document.querySelector('.rear-ask')) return;
   roleAsked = true;
   let list = [];
   try { list = await mainsNow(); } catch {}
-  if (!list.length || sheetEl) { roleAsked = false; if (show && !sheetEl) toast('No other main screen is on'); return; } // (only following screens are on: nothing to follow, so nothing to ask)
+  if (!list.length || sheetEl || (!show && ((!first && $('bar').hidden) || !list.some(m => m.playing)))) { roleAsked = false; if (show && !sheetEl) toast('No other main screen is on'); return; } // (only following screens are on: nothing to follow, so nothing to ask)
   const quiet = joined ? '<button class="btn quiet fs-leave" type="button" data-a="own">Leave</button>' : show ? '' : '<button class="btn quiet" type="button" data-a="own">Not now</button>';
   mainsSheet('role', list, (l) => {
     if (l.length > 1) return `${words('Join which screen?')}${rowsOf(l, joined)}${acts(quiet)}`;
     const m = l[0];
     if (m.id === joined) return `${live({ ...m, pct: null })}${words(`Joined to ${esc(m.name)}`, m.playing ? '' : 'It shows here when it plays.')}${acts(quiet)}`;
+    if (m.hush) return `${live(m)}${words(`Join ${esc(m.name)}?`, 'Select a user first.')}${acts(`${quiet}<button class="btn" type="button" data-a="go">Join</button>`)}`;
     return `${m.playing ? `${live({ ...m, pct: null })}${nowWords(m)}` : `${live(m)}${words('Your other screen is on', 'This one can show whatever it plays next.')}`}${acts(`${quiet}<button class="btn" type="button" data-a="go">Join</button>`)}`;
   }, (a, m) => {
     if (a === 'x') return closeFollowSheet(); // (nothing chosen, nothing changed: a screen not asked before is asked the next time it opens)
     if (a === 'own') { setScreenRole('front'); closeFollowSheet(); if (isRear) location.reload(); return; }
     if (m.id === joined) return closeFollowSheet();
-    if (isRear) { closeFollowSheet(); return chooseMain(m); }
-    keepPicture(m);
-    setScreenRole('rear');
-    location.reload();
-  }, closeFollowSheet);
+    if (pick) { closeFollowSheet(); return pick(m.id); }
+    joinIt(m);
+  }, closeFollowSheet, pick ? (l) => l.map(m => ({ ...m, hush: m.playing, playing: false, title: '', sub: '', art: '', thumb: '', pct: null, left: null, live: false })) : undefined);
+}
+// (True: the page loads again, as a joined screen.)
+function joinIt(m) {
+  if (isRear) { closeFollowSheet(); chooseMain(m); return false; }
+  keepPicture(m);
+  setScreenRole('rear');
+  location.reload();
+  return true;
+}
+/** Joins that main screen, with no sheet to choose it in (Select User). True: the page is loading again. */
+export async function joinScreen(id) {
+  let m = null;
+  for (let i = 0; i < 6 && !m; i++) { // (this page may only just have connected)
+    if (i) await new Promise(r => setTimeout(r, 400));
+    m = await mainsNow().then(l => l.find(x => x.id === id) || null, () => null);
+  }
+  if (!m) { toast('That screen is off'); return false; }
+  return joinIt(m);
 }
 // The choice, and its picture, over the reload.
 function keepPicture(m) {

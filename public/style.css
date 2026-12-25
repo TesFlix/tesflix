@@ -1952,7 +1952,7 @@ body.flat .setup.has-games .ob-glow { display: block; }
 .fw h1 { margin-bottom: 4px; }
 .fw .btn { margin-top: 18px; }
 
-/* Who's watching */
+/* Select User */
 .whos { min-height: calc(100vh - 200px); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 56px; text-align: center; }
 .whos h1 { margin: 0; font-size: 52px; letter-spacing: -.03em; }
 .who-list { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 48px; }
@@ -1963,6 +1963,15 @@ body.flat .setup.has-games .ob-glow { display: block; }
 .who-p.on .who-av { box-shadow: 0 0 0 4px var(--fg), 0 20px 50px rgba(0,0,0,.45); }
 .who-lock { position: absolute; right: 4px; bottom: 4px; width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; background: var(--glass); border: 1px solid var(--glass-line); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); }
 .who-name { font-size: 22px; font-weight: 600; }
+/* (Before one is picked there is no bar: the middle of the screen; and on a phone, either way up, all of it is seen at once.) */
+.whos.first { position: fixed; inset: 0; min-height: 0; overflow-y: auto; box-sizing: border-box; padding: max(24px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom)); justify-content: safe center; }
+.whos.first > * { flex: none; }
+@media (max-width: 640px), (max-height: 520px) {
+  .whos { gap: 36px; } .whos h1 { font-size: 40px; } .who-list { gap: 32px; } .who-av { width: 120px; height: 120px; font-size: 48px; } .who-lock { width: 40px; height: 40px; right: 0; bottom: 0; }
+  .who-ask { font-size: 17px; }
+}
+@media (max-height: 520px) { .whos { gap: 18px; } .whos.first { padding-block: 16px; } .whos h1 { font-size: 32px; } .who-av { width: 96px; height: 96px; font-size: 40px; } .who-p { gap: 8px; } .who-name { font-size: 19px; } .who-lock { width: 34px; height: 34px; } .who-lock svg { width: 15px; height: 15px; } }
+.who-join { min-width: 200px; transition: opacity .2s; } .who-join.off { opacity: 0; visibility: hidden; }
 .who-ask { display: flex; align-items: center; gap: 18px; padding: 10px 12px 10px 24px; border-radius: 30px; background: var(--glass); border: 1px solid var(--glass-line); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); color: var(--fg-2); font-size: 19px; cursor: pointer; }
 
 /* A profile's PIN */
@@ -2440,7 +2449,7 @@ body .f-sheet .fs-card:focus { outline: none; }
 .f-sheet.full .fs-go { position: absolute; right: 24px; bottom: max(24px, env(safe-area-inset-bottom)); min-width: 96px; height: 48px; padding: 0 20px; display: grid; place-items: center; box-sizing: border-box; border-radius: 24px; background: rgba(36,36,42,.82); box-shadow: inset 0 0 0 1px rgba(255,255,255,.16); font-size: 17px; font-weight: 600; transition: background .15s, color .15s; }
 @media (hover: hover) { .f-sheet.full .fs-pick:hover .fs-go { background: var(--fg); color: var(--bg); } }
 .f-sheet.full.wide .fs-words { width: 1px; min-height: 0; height: 1px; overflow: hidden; clip-path: inset(50%); } /* (said, not shown: the pictures ask it) */
-.f-sheet.full.wide .fs-shade { display: none; }
+.f-sheet.full.wide .fs-shade, .f-sheet.full:has(.fs-live.idle) .fs-shade { display: none; }
 /* (Not now is where the ✕ is, and does its work; Leave stands beside it. The name under them makes room.) */
 .f-sheet.full.wide .fs-acts { left: auto; right: 24px; top: calc(env(safe-area-inset-top, 0px) + 24px); bottom: auto; height: 48px; padding: 0; }
 .f-sheet.full.wide .fs-acts .btn { min-width: 0; min-height: 48px; padding: 0 20px; box-shadow: inset 0 0 0 1px rgba(255,255,255,.16); }

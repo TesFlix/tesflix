@@ -87,9 +87,17 @@ const session = () => ({ authed: true, role: 'owner', version: 'stand-in', pins:
 const app = express();
 app.use(express.json());
 app.get(/^\/art\/(.+)\.svg$/, (req, res) => { const s = art(req.params[0]); if (!s) return res.status(404).end(); res.set({ 'Content-Type': 'image/svg+xml', 'Cache-Control': 'max-age=600' }).send(s); });
-app.get('/api/session', (req, res) => res.json(session()));
-app.get('/api/profiles', (req, res) => res.json({ profiles: [] }));
-app.get('/api/car/events', (req, res) => res.status(204).end());
+// (Cookie `who`: this browser has Plex users to pick from, plain, or with a PIN on one; `plays`: another screen plays something.)
+const has = (req, re) => re.test(req.headers.cookie || '');
+app.get('/api/session', (req, res) => res.json(has(req, /who=(plain|pin)/) ? { ...session(), profile: { id: null, chosen: has(req, /chosen=1/), ask: false } } : session()));
+app.get('/api/profiles', (req, res) => res.json({ profiles: has(req, /who=(plain|pin)/) ? [{ uuid: 'a', title: 'Casey', admin: true, protected: has(req, /who=pin/) }, { uuid: 'b', title: 'Jamie' }] : [] }));
+app.post('/api/profiles/switch', (req, res) => (has(req, /who=pin/) && req.body.id === 'a' && req.body.pin !== '1234' ? res.status(403).json({ error: 'No', code: 'PIN' }) : res.cookie('chosen', '1').json({ ok: true })));
+app.get('/api/car/events', (req, res) => {
+  if (!has(req, /who=(plain|pin)/)) return res.status(204).end();
+  res.set({ 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' });
+  res.write(`event: mains\ndata: ${JSON.stringify({ list: [{ id: MAIN.id, name: MAIN.name, title: has(req, /plays=1/) ? MAIN.title : '' }], joined: null })}\n\n`);
+});
+app.get('/api/car/mains', (req, res) => res.json({ mains: has(req, /who=(plain|pin)/) ? [has(req, /plays=1/) ? MAIN : { ...MAIN, playing: false, title: '', thumb: '', pct: null }] : [] }));
 // Another screen of the person's is on: what it plays, and asking to follow it (followSheets below).
 const MAIN = { id: 'lead1', name: 'Vehicle', near: true, asks: true, following: false, picked: false, playing: true, view: 'player', kind: '', title: 'Low Tide Hotel', sub: '', thumb: A('wide', 1), pct: 42 };
 app.get('/api/car/still', (req, res) => res.status(404).end());
@@ -148,7 +156,7 @@ function faults(scope, phone) {
     if ([...tops].some(t => [...tops].some(u => Math.abs(t - u) > 4))) out.wrapped.push(name(el));
   }
   if (phone) {
-    for (const el of ctl) { const r = el.getBoundingClientRect(); if ((r.height < 43.5 || r.width < 43.5) && !el.matches('.seek, .ep, .nft-ep')) out.small.push(`${name(el)} ${Math.round(r.width)}×${Math.round(r.height)}`); }
+    for (const el of ctl) { const r = (el.closest('label') || el).getBoundingClientRect(); if ((r.height < 43.5 || r.width < 43.5) && !el.matches('.seek, .ep, .nft-ep')) out.small.push(`${name(el)} ${Math.round(r.width)}×${Math.round(r.height)}`); }
     const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     // (The 10 and 30 drawn in the skip buttons' marks are a picture, not words.)
     for (let n; (n = w.nextNode());) { const el = n.parentElement; if (!n.textContent.trim() || !seen(el) || el.closest('#dock, svg')) continue; const px = parseFloat(getComputedStyle(el).fontSize); if (px < 14.5) out.tiny.push(`${name(el)} ${px}px`); }
@@ -255,7 +263,7 @@ async function showPage(tab) {
   await snap(tab, `series-list-${z}`);
   await report(tab, '.view', `${where} (at the list)`);
   // The sheet: opened by the button, closed by the dimmed page, Escape, a drag down, the button; a season opens it.
-  const open = async () => { await tab.press('.season-pick', { stay: true }); await wait(420); return tab.call(showState); };
+  const open = async () => { await tab.press('.season-pick', { stay: true }); await tab.until('document.querySelector(".ss-sheet").classList.contains("open")', 3000); await wait(420); return tab.call(showState); }; // (a busy computer: until it is open)
   s = await open();
   ok(s.sheetOpen && s.sheetIn && s.cols === 2 && s.tiles === 12 && s.scrim, `${where} the button opens the sheet: inside the screen, two to a row, twelve seasons, the page dimmed (${JSON.stringify({ open: s.sheetOpen, in: s.sheetIn, cols: s.cols, tiles: s.tiles })})`);
   ok(JSON.stringify(s.on) === '["Season 3"]' && JSON.stringify(s.ticked) === '["Season 1","Season 2"]', `${where} the season lit, the watched ones ticked (${s.on}; ${s.ticked})`);
@@ -270,7 +278,7 @@ async function showPage(tab) {
   const g = await tab.at('.ss-sheet .shelf-grab', true);
   await tab.drag(g, { x: g.x, y: g.y + 160 }, 8); await wait(500);
   ok(!(await tab.call(showState)).sheetOpen, `${where} a drag down from its handle closes it`);
-  await open(); await tab.press('.season-pick', { stay: true }); await wait(420);
+  await open(); await tab.press('.season-pick', { stay: true }); await tab.until('!document.querySelector(".ss-sheet").classList.contains("open")', 3000); await wait(420);
   ok(!(await tab.call(showState)).sheetOpen, `${where} the button again closes it`);
   await open();
   await tab.press('.ss-tile[href$="/se5"]', { stay: true });
@@ -436,8 +444,12 @@ async function followSheets(tab) {
   const ask = async (list) => { await on(list); await tab.call(async () => { (await import('/follow.js')).askScreenRole(); }); await wait(250); };
   await ask([]);
   ok(!(await shown(tab, '.f-sheet')), `follow ${z}: no main screen on, nothing asked`);
-  await ask([{ ...MAIN, playing: false, title: '', thumb: '', pct: null }]);
-  ok(/Nothing playing.*Your other screen is on/.test(await at('follow idle', '.f-sheet')), `follow ${z}: one that plays nothing says so`);
+  const IDLE = { ...MAIN, playing: false, title: '', thumb: '', pct: null };
+  await ask([IDLE]);
+  ok(!(await shown(tab, '.f-sheet')), `follow ${z}: one that plays nothing: not asked by itself`);
+  await tab.call(async () => { (await import('/follow.js')).askScreenRole(true); }); await wait(250);
+  ok(/Nothing playing.*Your other screen is on/.test(await at('follow idle', '.f-sheet')) && await tab.call(() => document.querySelector('.f-sheet').matches('.full')), `follow ${z}: one that plays nothing says so, over the whole screen`);
+  await tab.press('.f-sheet [data-a="x"]', { stay: true }); await wait(gone);
   await ask([MAIN]);
   const one = await at('follow one', '.f-sheet');
   ok(/Now playing on Vehicle Low Tide Hotel.*(Not now.*Join|Join.*Not now)/.test(one), `follow ${z}: it asks about what plays (${one})`);
@@ -477,8 +489,10 @@ async function followSheets(tab) {
 // Another screen comes on, starts playing, is joined, goes off: what the button does, where it is, and what a tap opens.
 async function joinButton(tab) {
   const z = `join ${tab.size.id}:`, phone = tab.size.id === 'phone';
-  await tab.go('index.html#/'); await wait(500);
-  await tab.call((mains) => { sessionStorage.removeItem('tesflix.joinOn'); const real = window.fetch; window.fetch = (u, ...x) => (String(u).includes('/api/car/mains') ? Promise.resolve(new Response(JSON.stringify({ mains }), { headers: { 'Content-Type': 'application/json' } })) : real(u, ...x)); }, [MAIN]);
+  const fresh = (role) => tab.call((r) => { sessionStorage.removeItem('tesflix.joinOn'); document.cookie = 'tc_screen=; max-age=0; path=/'; if (r) localStorage.setItem('tesflix.screenRole', JSON.stringify(r)); else localStorage.removeItem('tesflix.screenRole'); }, role);
+  await fresh('front'); await tab.go('index.html#/'); await wait(500);
+  const stub = () => tab.call((mains) => { const real = window.fetch; window.fetch = (u, ...x) => (String(u).includes('/api/car/mains') ? Promise.resolve(new Response(JSON.stringify({ mains }), { headers: { 'Content-Type': 'application/json' } })) : real(u, ...x)); }, [MAIN]);
+  await stub();
   const say = (title, joined = null, none = false) => tab.call(async (d) => { (await import('/join.js')).joinMains(d); }, { list: none ? [] : [{ id: 'lead1', name: 'Vehicle', title }], joined });
   const look = () => tab.call(() => { const b = document.getElementById('join-btn'), r = b.getBoundingClientRect(), p = b.previousElementSibling, i = document.getElementById('info-btn'), next = ['search-open', 'remote-btn'].map(x => document.getElementById(x)).find(e => e.offsetParent), n = next.getBoundingClientRect(), pill = p && p.matches('.bt-pill') && !p.hidden ? p.innerText.trim() : '';
     return { shown: !b.hidden && r.width > 0, on: b.classList.contains('on'), size: Math.round(r.width), beside: r.right <= n.left && n.left - r.right < 24, level: Math.abs(r.top + r.height / 2 - n.top - n.height / 2) < 1.5, clear: i.hidden || i.getBoundingClientRect().right <= r.left, white: b.classList.contains('bt-white'), pill, left: Math.round(r.left), name: b.getAttribute('aria-label'), title: (() => { const e = document.getElementById('bar-name'); return e.getBoundingClientRect().right - parseFloat(getComputedStyle(e).paddingRight); })() }; });
@@ -500,6 +514,49 @@ async function joinButton(tab) {
   await tab.press('.f-sheet [data-a="x"]', { stay: true });
   await say('', null, true); await wait(700);
   ok(!(await look()).shown, `${z} the other screen goes off: so does the button`);
+  // A screen not asked yet: by itself once something plays, never while the page has no bar (Select User has its own: selectUser below).
+  await fresh(null); await tab.go('index.html#/'); await wait(500); await stub();
+  await say(''); await wait(1100);
+  ok(!(await shown(tab, '.f-sheet')) && (await look()).shown, `${z} not asked yet, nothing playing there: only the button`);
+  await tab.call(async () => { document.getElementById('bar').hidden = true; }); await say('Low Tide Hotel'); await wait(1100);
+  ok(!(await shown(tab, '.f-sheet')), `${z} …something playing, but the page has no bar yet (Select User): not asked`);
+  await tab.call(async () => { document.getElementById('bar').hidden = false; (await import('/join.js')).joinSync(true); }); await wait(1100);
+  ok(await tab.call(() => { const s = document.querySelector('.f-sheet'); return !!s && s.matches('.full') && !!s.querySelector('[data-a="own"]') && !!s.querySelector('[data-a="go"]'); }), `${z} …on Home: asked, with Not now`);
+  await tab.press('.f-sheet [data-a="x"]', { stay: true }); await wait(550); await say('Another'); await wait(1100);
+  ok(!(await shown(tab, '.f-sheet')), `${z} …closed: not asked again on this page`);
+  await say('', null, true); await fresh('front');
+}
+
+// Before a Plex user is picked: joining first, and nothing else of the account's.
+async function selectUser(tab) {
+  const z = tab.size.id, w = `${z} Select User:`;
+  const open = async (who, plays) => {
+    await tab.go('index.html#/'); await wait(200);
+    await tab.call((who, plays) => { localStorage.removeItem('tesflix.screenRole'); sessionStorage.clear(); document.cookie = 'tc_screen=; max-age=0; path=/'; document.cookie = 'chosen=; max-age=0; path=/'; document.cookie = `who=${who}; path=/`; document.cookie = `plays=${plays ? 1 : 0}; path=/`; }, who, plays);
+    await tab.go('index.html#/'); await wait(1500);
+  };
+  const at = () => tab.call(() => { const s = document.querySelector('.f-sheet'), h = document.querySelector('.whos h1'), j = document.getElementById('who-join'), r = h && h.getBoundingClientRect(); return { sheet: s ? s.innerText.replace(/\s+/g, ' ') : '', full: !!s && s.matches('.full'), pics: s ? s.querySelectorAll('.fs-live img').length : 0, select: h ? h.textContent : '', join: j && !j.hidden && !j.matches('.off') ? j.textContent : '', bar: !document.getElementById('bar').hidden, wide: document.documentElement.scrollWidth <= innerWidth, top: r ? r.top >= 12 && document.querySelector('.who-ask').getBoundingClientRect().bottom <= innerHeight - 12 : null }; });
+  await open('plain', false); let a = await at(); await snap(tab, `select-${z}`);
+  ok(!a.sheet && a.select === 'Select User' && !a.join && !a.bar && a.wide && a.top, `${w} nothing playing elsewhere: only the users (${JSON.stringify(a)})`);
+  await open('plain', true); a = await at();
+  ok(a.full && /Low Tide Hotel/.test(a.sheet) && /Not now Join/.test(a.sheet) && !a.bar, `${w} another screen plays: joining is asked first (${JSON.stringify(a)})`);
+  await tab.press('.f-sheet [data-a="own"]', { stay: true }); await wait(550); a = await at(); await snap(tab, `select-join-${z}`);
+  ok(!a.sheet && a.select === 'Select User' && a.join === 'Join Vehicle' && a.wide && a.top, `${w} Not now: the users, with Join (${JSON.stringify(a)})`);
+  await report(tab, '.whos', `${w}`);
+  await tab.call(() => { location.hash = '#/settings'; }); await wait(300); a = await at();
+  ok(a.select === 'Select User' && !a.bar, `${w} no other page opens before one is picked`);
+  await tab.press('.who-p[data-id="b"]', { stay: true }); await wait(1600); a = await at();
+  ok(!a.select && a.bar && !a.sheet, `${w} picked: Home, and not asked again (${JSON.stringify(a)})`);
+  await open('pin', true); a = await at(); await snap(tab, `select-pin-${z}`);
+  ok(a.full && !/Low Tide|left/.test(a.sheet) && /Playing now/.test(a.sheet) && /Select a user first/.test(a.sheet) && !a.pics, `${w} with a PIN: what plays isn’t named or shown (${JSON.stringify(a)})`);
+  await tab.press('.f-sheet [data-a="go"]', { stay: true }); await wait(550); a = await at();
+  ok(!a.sheet && a.select === 'Select User' && !a.join && await tab.call(() => !localStorage.getItem('tesflix.screenRole')), `${w} …Join asks for the user, and joins nothing yet`);
+  const pin = async (k) => { for (const c of k) await tab.call((c) => document.querySelector(`.pin-key[data-k="${c}"]`).click(), c); await wait(300); };
+  await tab.press('.who-p[data-id="a"]', { stay: true }); await wait(300); await pin('9999');
+  ok(await tab.call(() => /Wrong PIN/.test(document.getElementById('pin-msg').textContent) && !localStorage.getItem('tesflix.screenRole')), `${w} …a wrong PIN joins nothing`);
+  await wait(500); await pin('1234'); await wait(1500);
+  ok(await tab.call(() => /rear/.test(localStorage.getItem('tesflix.screenRole') || '')) && !(await at()).select, `${w} …the right one joins, and isn’t asked again after the reload`);
+  await tab.call(() => { for (const c of ['who', 'plays', 'chosen', 'tc_screen']) document.cookie = `${c}=; max-age=0; path=/`; localStorage.setItem('tesflix.screenRole', '"front"'); sessionStorage.clear(); }); await tab.go('index.html#/');
 }
 
 // A controller (a stand-in for the browser's): a video leaves it alone until someone says otherwise, by a finger.
@@ -550,6 +607,7 @@ try {
       if (t.size.id !== 'land') await controller(t);
       await followSheets(t);
       await joinButton(t);
+      await selectUser(t);
     } catch (err) { ok(false, `${t.size.id}: ${String(err && err.message || err).split('\n')[0]}`); }
   }));
   for (const t of tabs) ok(!t.errors.length, `${t.size.id}: no script errors${t.errors.length ? ` (${[...new Set(t.errors)].slice(0, 3).join(' | ')})` : ''}`);
