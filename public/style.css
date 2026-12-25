@@ -1781,6 +1781,28 @@ body.flat .setup.has-games .ob-glow { display: block; }
 .game-menu { position: absolute; z-index: 5; width: min(460px, calc(100% - 32px)); padding: 18px; border-radius: 32px; display: flex; flex-direction: column; gap: 10px; }
 .game-menu .btn { width: 100%; }
 .game-menu p { margin: 6px 0 0; text-align: center; font-size: 15px; }
+.game-menu { max-height: calc(100% - 24px); overflow-y: auto; scrollbar-width: none; } .game-menu[hidden] { display: none; } .game-menu > * { flex: none; } /* (a low window: it scrolls) */
+/* Advanced options, in the menu's place */
+.ga-head { display: flex; align-items: center; gap: 6px; margin: -6px 0 0 -8px; }
+.ga-head h2 { margin: 0; font-size: 22px; line-height: 28px; }
+.ga-head button { width: 48px; height: 48px; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; display: grid; place-items: center; }
+.game-menu p.ga-say { margin: 0 4px 6px; text-align: left; font-size: 16px; line-height: 22px; color: var(--fg-on); }
+.ga-l { margin: 4px 0 -2px 4px; font-size: 17px; font-weight: 600; }
+.ga-fit { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 60px; padding: 0 4px; font-size: 17px; font-weight: 600; }
+.ga-fit small { display: block; font-size: 15px; font-weight: 400; line-height: 20px; color: var(--fg-on); }
+/* …and in Settings → Playback, under Game quality */
+.gq-open { width: 100%; font: inherit; color: inherit; background: none; border-width: 0; text-align: left; cursor: pointer; }
+.gq-open .chev { transition: transform .2s ease; } .gq-open[aria-expanded="true"] .chev { transform: rotate(90deg); }
+#gq-adv { border-top: 1px solid var(--line); }
+.set-row.gq-say { min-height: 0; padding-bottom: 2px; border-bottom: 0; }
+.set-row.gq-say .hint, .set-row.gq-fit .hint { white-space: normal; }
+.set-row.gq-fit { flex-wrap: nowrap; }
+#gq-adv .seg.sm button { min-width: 84px; min-height: 48px; }
+@media (max-width: 480px) {
+  #gq [data-gq-seg] button, .game-q:has([data-gq="custom"]) button { flex: 1 1 auto; padding: 0 2px; font-size: 13px; white-space: nowrap; }
+  #gq-adv .seg.sm button { min-width: 58px; padding: 0 10px; }
+}
+@media (prefers-reduced-motion: reduce) { .gq-open .chev { transition: none; } }
 @media (prefers-reduced-motion: reduce) { .game-msg .spin { animation: none; } }
 
 /* PS5 card: PlayStation blue, the face-button shapes, a Play pill */
