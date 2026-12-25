@@ -21,6 +21,7 @@ import { isOne, mayPlay, movedNotice } from './takeover.js';
 import { handPlaylist, inList, listAside, listNext, listUnparked, parkList } from './playlist.js';
 import { devicesChanged, setMyScreenName } from './settings.js';
 import { buttonTip, comeGo } from './tip.js';
+import { leaves } from './motion.js';
 
 // ---- Phones as remotes ---------------------------------------------------------------
 // The car's screen keeps an event stream open to the server: commands from
@@ -721,4 +722,4 @@ new MutationObserver(() => {
 // background, which closes it. That click is dropped; a tap on the background from half a second on closes it as before.
 document.addEventListener('click', (e) => { if (e.target === $('sheet') && performance.now() - sheetAt < 500) e.stopPropagation(); }, true);
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('sheet').hidden) closeSheet(); });
-export function closeSheet() { joinLevel = 'watch'; phoneJoin = 'queue'; $('sheet').hidden = true; $('sheet-card').innerHTML = ''; $('sheet-card').classList.remove('compact', 'tour'); delete $('sheet-card').dataset.pair; clearTimeout(watchCodeTimer); }
+export function closeSheet() { leaves($('sheet')); joinLevel = 'watch'; phoneJoin = 'queue'; $('sheet').hidden = true; $('sheet-card').innerHTML = ''; $('sheet-card').classList.remove('compact', 'tour'); delete $('sheet-card').dataset.pair; clearTimeout(watchCodeTimer); }

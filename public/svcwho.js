@@ -6,6 +6,7 @@
 // change on its site leaves the pick on its own page, never a button that does nothing.
 import { $, esc } from './util.js';
 import { LOCK_SVG, PIN_KEYS, whoPic } from './profiles.js';
+import { leaves } from './motion.js';
 
 const PERSON = '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8.5" r="3.8"></circle><path d="M4.5 20c1.2-3.8 4-5.6 7.5-5.6s6.3 1.8 7.5 5.6"></path></svg>';
 /** The button: `me` ({name, pic}) as its picture, a plain person mark without one. `attr`: what its page knows it by. */
@@ -39,7 +40,7 @@ export function whoSheet(on) {
   const seen = new MutationObserver(() => { if (!alive()) end(); });
   seen.observe($('sheet'), { attributes: true, attributeFilter: ['hidden'] });
   seen.observe(card, { childList: true });
-  const close = () => { if (alive()) { $('sheet').hidden = true; card.innerHTML = ''; card.classList.remove('compact'); } end(); };
+  const close = () => { if (alive()) { leaves($('sheet')); $('sheet').hidden = true; card.innerHTML = ''; card.classList.remove('compact'); } end(); };
   const say = (html) => { pad = null; root.classList.remove('ws-pad'); body.innerHTML = html; card.focus({ preventScroll: true }); }; // (a screen reader is taken to what it says now)
   const waiting = () => say(`<ul class="who-list ws-list" aria-busy="true">${'<li><span class="who-av sk ws-sk"></span></li>'.repeat(3)}</ul>`);
   const elsewhere = (why) => say(`<p class="ws-say">${esc(why || `Choose on ${on.name}’s own page.`)}</p><button class="btn" type="button" data-ws-own>${esc(on.name)}’s page</button>`);

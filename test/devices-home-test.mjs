@@ -304,6 +304,8 @@ async function pages(tab) {
     const where = `${pg.id} ${z}:`;
     await tab.go(`index.html${pg.url}`, { who, out: '' });
     const drawn = await tab.until(`!!document.querySelector(${JSON.stringify(pg.ready)})`, 9000);
+    // (A page fades in, public/motion.js: it is measured once it is all there.)
+    await tab.call(() => Promise.all(document.getElementById('view').getAnimations().map(a => a.finished.catch(() => {}))).then(() => 1));
     ok(drawn, `${where} the page is drawn`);
     if (!drawn) { await tab.shot(`${pg.id}-${z}`, { screen: true }); console.log(`     page errors: ${tab.errors.slice(-3).join(' | ') || 'none'}`); continue; }
     await tab.call(() => document.fonts.ready.then(() => new Promise(r => setTimeout(r, 120))));

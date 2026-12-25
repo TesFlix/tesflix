@@ -31,6 +31,7 @@ import { there, wireDoubleTap } from './dtap.js';
 import { isOne, mayPlay, movedNotice } from './takeover.js';
 import { closeBrowse, openBrowse } from './choose.js';
 import { openMirror } from './mvmirror.js';
+import { leaves } from './motion.js';
 
 // ---- The server's clock --------------------------------------------------------------------
 // The quickest of five round trips: the server's time is taken to be halfway through it.
@@ -960,7 +961,7 @@ export function askWhere(kind, x, here) {
       <button class="btn ghost block" data-w="here">Just here</button>
     </div>`;
   $('sheet').hidden = false;
-  const done = () => { $('sheet').hidden = true; card.innerHTML = ''; card.classList.remove('compact'); };
+  const done = () => { leaves($('sheet')); $('sheet').hidden = true; card.innerHTML = ''; card.classList.remove('compact'); };
   // (Picked by its player's address: back to the page it was picked from, which stays; the front's picture comes over it.
   // A service's own page picks without leaving itself.)
   const back = () => { if (kind === 'video' && history.length > 1 && routeNow().startsWith('#/play/')) history.back(); };

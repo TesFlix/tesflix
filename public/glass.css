@@ -54,6 +54,11 @@ html, body { overflow-x: clip; } /* (glass reaches a little past what wears it: 
 .gl-btn:not(.glass-btn) { position: relative; }
 .gl-btn[data-glass-ready] { background: none; border-color: transparent; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
 .gl-btn:active { transform: none; }
+/* The search field (glass.js field) */
+.gl-field { isolation: isolate; border-radius: var(--r-full); }
+.gl-field[data-glass-ready] { --fg-2: #E0E0E5; }
+.gl-field[data-glass-ready] > input { background: none; border-color: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.gl-field[data-glass-ready] > input:focus { border-color: rgba(255,255,255,.4); }
 /* The controls over a film (glass.js osd) */
 .gl-osd { isolation: isolate; }
 .gl-osd.gl-in { position: relative; }

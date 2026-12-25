@@ -489,7 +489,7 @@ function startWatch() {
 // Clear glass, or its own color where it has one (the white main button, the red one). Only what is on the screen wears it.
 function button(el) {
   let layer = null, was = false;
-  const lit = () => el.classList.contains('on');
+  const lit = () => el.matches('.on, .bt-white'); // (this page's; or white for a moment, to be noticed: tip.js)
   const solid = () => { const m = /rgba?\(([^)]+)\)/.exec(getComputedStyle(el).backgroundColor), a = m ? m[1].split(/[,/ ]+/).filter(Boolean)[3] : 0; return a === undefined || Number(a) > .6; };
   const off = () => { if (!layer) return; const l = layer; layer = null; unwatch(l); l.dispose(); el.classList.remove('gl-btn'); el.removeAttribute('data-glass-ready'); };
   const put = () => {
@@ -504,12 +504,31 @@ function button(el) {
   const mo = new MutationObserver(() => { if (layer) put(); }); mo.observe(el, { childList: true, attributes: true, attributeFilter: ['class'] });
   return () => { io.disconnect(); mo.disconnect(); off(); };
 }
-const BUTTONS = ':is(.btn, .btn-s, .glass-btn, .back-pill, .mini-ctl button):not(.hold, #remote-btn, .btn-plex, .p-close, .toast *, .menu *, .controls *, .f-sheet.full .fs-acts *)';
+// (A panel, a menu and a notice are glass themselves: their buttons are a plain fill, style.css.)
+const PANELS = '#shelf, #fan, #search-drop, .ss-sheet, .sheet-card:not(.tour), .fs-hop-card, .setup:not(.gfn-wait) > .setup-card, #mini, #news';
+const BUTTONS = `:is(.btn, .btn-s, .glass-btn, .back-pill):not(.hold, #remote-btn, .btn-plex, .p-close, .toast *, .menu *, .controls *, .f-sheet *, .f-ask *, ${PANELS.split(', ').map(p => p + ' *').join(', ')})`;
+
+// ---- The search field ---------------------------------------------------------------------------------------------------------
+// The header's own glass, as wide as the field: it holds words, so it is the dock's kind.
+function field(el) {
+  let layer = null;
+  const off = () => { if (!layer) return; const l = layer; layer = null; unwatch(l); l.dispose(); el.classList.remove('gl-field'); el.removeAttribute('data-glass-ready'); };
+  const put = () => {
+    if (layer) return;
+    el.classList.add('gl-field');
+    layer = kit.mountLayer(el, { material: 'clear', surface: 'hybrid', swell: false, slack: { x: 0, y: REACH, fixedWidth: true }, except: '.bar', optics: { bendMode: 'radial', pointerLight: false }, backdrop: behind });
+    if (!layer.on) off(); else watch(layer, el);
+  };
+  const io = new IntersectionObserver((list) => { if (list[list.length - 1].isIntersecting) put(); else off(); }); io.observe(el);
+  return () => { io.disconnect(); off(); };
+}
 
 // ---- The dock (their TabBar) ------------------------------------------------------------------------------------------------
 // Their Card, under all that opens over a page. (`hybrid`, as the bar: over a white page words on their `frosted` are 2.3:1, on this 5:1.)
 // Their Tab Bar, under the dock. Both are made of the numbers they ship with (glass/glass-surface.js): nothing is tuned here.
 const card = (el) => kit.mountLayer(el, { material: 'clear', surface: 'hybrid', swell: false, slack: { x: 64, y: 64, fixedWidth: true }, optics: { bendMode: 'radial', pointerLight: false }, backdrop: behind });
+// (A dialog holds more words, over a page that has its own: the notice's dark pane, a little clearer.)
+const dialog = (el) => kit.mountLayer(el, { material: 'clear', tint: .8, blur: 10.25, swell: false, slack: { x: 64, y: 64, fixedWidth: true }, optics: PANE, backdrop: behind });
 const tabBar = (el) => kit.mountLayer(el, { material: 'clear', surface: 'hybrid', floating: true, swell: false, flash: kit.FLASH, slack: { x: 40, y: REACH, fixedWidth: true }, optics: kit.OPTICS, backdrop: behind });
 
 function dock(el) {
@@ -660,7 +679,7 @@ function panel(el) {
     if (layer) { if (layer.canvas.parentNode !== el) { el.prepend(layer.canvas); follow(); } return; }
     if (spills()) return;
     el.classList.add('gl-panel'); el.setAttribute('data-glass-skip', '');
-    layer = card(el);
+    layer = el.matches('.sheet-card, .setup-card, .fs-hop-card') ? dialog(el) : card(el);
     if (!layer.on) return off();
     follow();
     const l = layer; watch(l, el);
@@ -697,7 +716,7 @@ const who = (el) => kit.warmSweep(el, 'center');
 // ---- Slide to remove (public/slide.js draws and runs it: it is told when its thumb may be glass) ----
 function slide(el) { const say = (yes) => el.dispatchEvent(new CustomEvent('glass', { detail: yes })); say(true); return () => say(false); }
 
-const KINDS = [['.slide', slide], ['input.seek, .mini-seek, .ps-prog, .mv-seek', seekBar], ['.set-nav, .lib-tabs, .pv-tabs', tabs], [BUTTONS, button], ['input.switch, .ps-switch i, .ap-trk', toggle], ['.seg:is([role="radiogroup"], [role="tablist"]):not(.menu *, .f-ask *)', choices], ['#dock', dock], ['#p-menu', menus], ['.vbright', tall], ['.controls :is(.p-tools, .p-close, .t-btn, .p-next, .p-more)', osd], ['.t-btn', round], ['#toast', notice], ['.f-sheet:not(.full) > .fs-card, .f-ask', pane], ['.f-sheet.full .fs-acts', followBar], ['#shelf, #fan, #search-drop, .ss-sheet, .sheet-card:not(.tour), .fs-hop-card, .setup:not(.gfn-wait) > .setup-card, #mini', panel], ['.who-list > :first-child > .who-p', who]];
+const KINDS = [['.slide', slide], ['input.seek, .mini-seek, .ps-prog, .mv-seek', seekBar], ['.set-nav, .lib-tabs, .pv-tabs', tabs], [BUTTONS, button], ['.bar .s-wrap', field], ['input.switch, .ps-switch i, .ap-trk', toggle], ['.seg:is([role="radiogroup"], [role="tablist"]):not(.menu *, .f-ask *)', choices], ['#dock', dock], ['#p-menu', menus], ['.vbright', tall], ['.controls :is(.p-tools, .p-close, .t-btn, .p-next, .p-more)', osd], ['.t-btn', round], ['#toast', notice], ['.f-sheet:not(.full) > .fs-card, .f-ask', pane], ['.f-sheet.full .fs-acts', followBar], [PANELS, panel], ['.who-list > :first-child > .who-p', who]];
 let queued = false;
 function scan() {
   queued = false;

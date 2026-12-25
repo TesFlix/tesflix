@@ -10,6 +10,7 @@
 // screen (public/follow.js askWhere).
 import { $, esc } from './util.js';
 import { api, hooks, session, toast } from './core.js'; // (hooks.carId: this screen's id, without importing phones.js, which imports this)
+import { leaves } from './motion.js';
 
 const ONE = ['netflix', 'prime', 'appletv', 'ytv', 'disney', 'hbomax', 'paramount', 'hulu', 'crunchyroll', 'xcom', 'spotify'];
 /** Is this source one of the person's one-player services? (The test stream stands in for one where the server has it.) */
@@ -48,7 +49,7 @@ function sheet(html) {
   card.innerHTML = html;
   $('sheet').hidden = false;
   return new Promise((done) => {
-    const close = (v) => { $('sheet').hidden = true; card.innerHTML = ''; card.classList.remove('compact'); card.onclick = null; $('sheet').onclick = null; done(v); };
+    const close = (v) => { leaves($('sheet')); $('sheet').hidden = true; card.innerHTML = ''; card.classList.remove('compact'); card.onclick = null; $('sheet').onclick = null; done(v); };
     card.onclick = (e) => { const b = e.target.closest('[data-t]'); if (b) close(b.dataset.t === 'take'); };
     $('sheet').onclick = (e) => { if (e.target === $('sheet')) close(false); };
   });

@@ -38,6 +38,7 @@ import { multiCommand, showMulti } from './multiview.js';
 import { initPull, pullRefresh } from './pullrefresh.js';
 import { innerPage, samePage } from './wayback.js';
 import { startGlass } from './glass.js';
+import { opens, turns } from './motion.js';
 import { closeGame, game, gameMenuBack, inPip, openGame, showGameLib, showGames, showPcAdd, showPsAdd, warmGameArt } from './games.js';
 // What the shared core asks of the other parts (it loads first, so it can't import them).
 Object.assign(hooks, { carId: () => carId, signedOut: showLogin, friendWaiting: showFriendWait, homeChanged: () => showHome(true), chooseEnded });
@@ -441,7 +442,7 @@ export async function route() {
   let backTo = null;
   if (!playing && here === trailNow && cameFromPlayer && trail.length) backTo = trail[trail.length - 1].y;
   const arrived = !playing && here !== trailNow; // (a page opened or come back to: not a redraw, nor the player closing over it)
-  if (arrived) { phoneTipAway(); gearTipAway(); infoTipAway(); }
+  if (arrived) { phoneTipAway(); gearTipAway(); infoTipAway(); turns(view); }
   if (arrived && parts[0] === 'settings') followStepAside(); // (a following screen: Settings is seen, not left under the picture it follows)
   cameFromPlayer = playing;
   if (!playing && here !== trailNow) {
@@ -946,6 +947,7 @@ $('search-drop').addEventListener('click', (e) => {
 });
 window.addEventListener('hashchange', () => closeDrop());
 $('sheet').addEventListener('click', (e) => { if (e.target === $('sheet')) closeSheet(); });
+opens($('sheet'));
 wirePlayer();
 // (Capture: before anything redraws, note how far down the page being left is.)
 window.addEventListener('hashchange', () => { if ($('player').hidden && trail.length && trail[trail.length - 1].hash === trailNow) { trail[trail.length - 1].y = scrollY; trail[trail.length - 1].name = pageName(trailNow); } }, true);
@@ -1010,5 +1012,5 @@ function chipStep(d) {
   c.click();
 }
 
-// The top bar darkens once the page has scrolled (on Home it starts light, over the big picture: style.css).
+// Once the page has scrolled, it fades out under the header (style.css .bar-fade).
 addEventListener('scroll', () => document.body.classList.toggle('scrolled', window.scrollY > 24), { passive: true });

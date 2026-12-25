@@ -3,6 +3,7 @@
 import { ICONS } from './icons.js';
 import { logoAttrs, tileClass } from './pics.js'; // (pictures that fail, and Live TV logos' tiles, as on the vehicle)
 import { $, esc, enc, clean, continueOrder, LEVEL_NAME, levelChip, pretty, pulseChip, skipTally, sleep } from './util.js';
+import { leaves } from './motion.js';
 const fmt = (s) => {
   s = Math.max(0, Math.floor(s || 0));
   const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = String(s % 60).padStart(2, '0');
@@ -322,6 +323,7 @@ function openSheet(html, onClick, onClose) {
   sheetClose = onClose || null;
 }
 function closeSheet() {
+  leaves($('sheet'), true);
   $('sheet').hidden = true;
   $('sheet-card').innerHTML = '';
   if (sheetClose) { const f = sheetClose; sheetClose = null; f(); }
