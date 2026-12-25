@@ -2010,7 +2010,7 @@ app.get('/api/src/netflix/item/:id', wrap(async (req, res) => {
   const now = await netflix.playingSoon();
   if (!now.has) return res.status(409).json({ error: 'Nothing is playing on Netflix. Start a film, then watch it here.' });
   const top = await topOf(now, () => netflix.playing());
-  res.json({ type: now.episode ? 'episode' : 'movie', title: now.title || 'Netflix', grandparent: now.show || '', parentIndex: now.season || null, index: now.episode || null, live: !(now.dur > 0), duration: now.dur || 0, viewOffset: now.t || 0, top, topSeen: true, thumb: netflix.openedArt() || undefined, tracks: { audio: [], subs: [] } });
+  res.json({ type: now.episode ? 'episode' : 'movie', title: now.title || 'Netflix', grandparent: now.show || '', parentIndex: now.season || null, index: now.episode || null, live: !(now.dur > 0), duration: now.dur || 0, viewOffset: now.live ? 0 : now.t || 0, top, topSeen: true, thumb: netflix.openedArt() || undefined, tracks: { audio: [], subs: [] } });
 }));
 app.get('/api/src/netflix/next/:id', (req, res) => res.json({ next: null })); // (Netflix goes on to the next episode by itself)
 app.post('/api/src/netflix/progress', (req, res) => res.status(204).end()); // (Netflix keeps its own place)

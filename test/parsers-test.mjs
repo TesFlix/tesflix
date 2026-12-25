@@ -820,6 +820,16 @@ lines
   }
   const nf = await import('../lib/netflix.js');
   check(nf.rowsFit('home', { cat: '' }) && nf.rowsFit('shows', { cat: 'genre-83' }) && nf.rowsFit('movies', { cat: 'genre-34399' }) && !nf.rowsFit('shows', { cat: '' }) && !nf.rowsFit('movies', { cat: 'genre-83' }) && !nf.rowsFit('new', { cat: '' }) && !nf.rowsFit('mine', { cat: '' }) && !nf.rowsFit('home', null) && !nf.rowsFit('home', { cat: 'genre-83' }), 'netflix: Home’s rows sent with another page are not taken for that page (Shows, Movies, New and My Netflix each read their own)');
+  {
+    const look = (list) => list.reduce((was, [secs, dur, edge, id = '1']) => nf.airOf(was, { id, dur, edge, at: secs * 1000 }), null);
+    check(!look([[0, 3693]]).live && look([[0, 3693, true], [0.6, 3693.6, true]]).live && !look([[0, 3693], [0.6, 3693.6]]).live && look([[0, 3693], [0.6, 3693.6], [1.2, 3694.2]]).live,
+      'netflix: a length that grows with the clock is a live broadcast, at its end after one look, behind it after two');
+    check(!look([[0, 6300], [2.4, 6300], [4.8, 6300]]).live && !look([[0, 6300, true], [0.6, 6300, true]]).live && !look([[0, 60], [2.4, 6300], [4.8, 6300]]).live && !look([[0, 6300], [2.4, 6303], [4.8, 6303]]).live,
+      'netflix: a film is not, in its credits, once its length is known, or after one correction of it');
+    const on = look([[0, 100, true], [1, 101, true], [2, 0], [3, 103]]);
+    check(on.live && look([[0, 100, true], [1, 101, true], [2, 101, true]]).live && !nf.airOf(on, { id: '2', dur: 6300, at: 9e3 }).live && nf.airOf(on, { id: '1', dur: 103.1, at: 3100 }) === on,
+      'netflix: live stays live when its length stands still or isn’t known a moment, and another title is judged afresh');
+  }
   const at = (p, h = 'www.netflix.com', m = '') => nf.signedInAt({ p, h, m });
   check(at('/browse') === true && at('/watch/80100172') === true && at('/login') === false && at('/gb/login') === false && at('/somewhere-new') === null && at('/browse', 'example.com') === null && nf.pageOf({ p: '/x', h: 'evilnetflix.com' }) === '',
     'netflix: signed in or not is read from which of Netflix’s own pages is showing (not known anywhere else)');
