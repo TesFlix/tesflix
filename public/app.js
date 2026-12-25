@@ -6,6 +6,7 @@ import { chooseEnded, guestMay, guestService, showGuestGames, showGuestService, 
 import { SERVICES, isLibraryKind, isWeb, serviceOf, signInAt } from './services.js';
 import { placeNews } from './news.js';
 import { infoSync, infoTipAway, infoTipVisit } from './info.js';
+import { joinSync } from './join.js';
 import { showGfn, showGfnPlay } from './gfn.js';
 import { closeNetflix, prefetchNetflix, showNetflix, searchNetflix } from './netflix.js';
 import { closeWeb, searchWeb, showWeb } from './web.js';
@@ -295,6 +296,7 @@ export function chrome(show, active) {
   $('settings-btn').classList.toggle('on', active === 'settings');
   gearSync(); // (what waits in Settings: a tip out of the gear names it, public/signedout.js)
   infoSync(); // (what is new, a screen following: the info (i) button, public/info.js)
+  joinSync(); // (another screen is on: the Join button, public/join.js)
   $('who-btn').dataset.home = active === 'home' || active === 'who' ? '1' : '';
   renderWhoBtn();
 }

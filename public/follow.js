@@ -700,28 +700,18 @@ export const followStats = () => { const fp_ = fp || mp; return fp_ && { music: 
   sound: fp_.hasAudio ? (fp_.volume ? 'on' : 'muted') : fp_.soundIn ? 'starting' : 'off', soundable: fp_.soundable, latency: fp_.clock && fp_.clock.latency, trim: fp_.clock && fp_.clock.trim,
   trimLo: fp_.clock && fp_.clock.trimLo, trimHi: fp_.clock && fp_.clock.trimHi, lined: fp_.clock && fp_.clock.lined, anchors: fp_.stats.anchors || 0, ctx: fp_.clock && fp_.clock.ctx ? fp_.clock.ctx.state : null, subs: subShown, cues: captions ? captions.cues.length : 0 }; };
 
-// ---- On its own: "Follow Tesla" ------------------------------------------------------------
+// ---- On its own: the main screen it could join ---------------------------------------------
 // The server says which main screen this following screen could follow (its name, whether it asks first) and what it
 // is playing, while this screen isn't following it; and how many main screens of its account are on (more than one: the
 // picker, once a visit). It asks by itself, once a page (autoAsk), when it was just made a following screen (whichever main
 // screen it would follow, playing or not), or when it followed that main screen before following needed allowing
 // (`known`, 2026-12-10) and that one plays something. Never over the picker: picking there asks.
-let offerEl = null, offerNo = '', pickerSeen = false, autoAsked = false; // (offerNo: the title it was put away for, with ✕)
-const offerKey = () => `${front.id || ''}|${front.title || ''}`;
+let pickerSeen = false, autoAsked = false;
 const justFollowing = () => { try { return sessionStorage.getItem('tesflix.askFollow') === '1'; } catch { return false; } }; // (set by phones.js setScreenRole)
 const notAskFollow = () => { try { sessionStorage.removeItem('tesflix.askFollow'); } catch {} };
 export function offerFront(info) {
   front = info && typeof info === 'object' ? info : { present: false, title: '', level: 'watch' };
   if (!lead) { level = front.level || 'watch'; leadName = front.name || ''; }
-  if (!offerEl) {
-    offerEl = document.createElement('div');
-    offerEl.className = 'follow-offer glass';
-    offerEl.hidden = true;
-    offerEl.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; offerEl.hidden = true; if (b.classList.contains('news-x')) { offerNo = offerKey(); return; } if (front.asks) askFollow(front.id, front.name); else api('/api/car/follow', { body: { car: carId, on: true, lead: front.id } }).catch(() => {}); });
-    document.body.appendChild(offerEl);
-  }
-  offerEl.hidden = !front.title || !!lead || !!stopEl || offerNo === offerKey();
-  offerEl.innerHTML = `<button class="fo-go" type="button"><span class="fo-k">Join ${esc(front.name || '')}</span><span class="fo-t">${esc(front.title || '')}</span></button><button class="news-x" type="button" aria-label="Not now">✕</button>`;
   if (!isRear || lead || !$('sheet').hidden) return;
   if (chosenMain) { const m = chosenMain; chosenMain = null; pickerSeen = autoAsked = true; notAskFollow(); return chooseMain(m); } // (picked before the reload: askScreenRole)
   if (sheetEl) return;
@@ -737,9 +727,6 @@ export function offerFront(info) {
 // sheet, and its picture stays the same through them: what the main screen plays now. A still, refreshed every 3 s while the
 // sheet is open; the poster until one comes; a screen drawn for one that plays nothing. Allowed, the picture grows into the
 // player.
-// Two looks while they are tried out (Settings → Display → Follow screen, `followLook`): a card, or the whole screen, where
-// the picture is the page and the buttons are a glass bar over it. The same parts; style.css (.f-sheet.full) places them.
-const fullLook = () => prefs().followLook === 'full';
 const TV_SVG = '<svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="12" rx="2.5"></rect><path d="M9 20.5h6"></path></svg>';
 const RING_SVG = '<span class="fs-ring" aria-hidden="true"><svg width="48" height="48" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"><path d="M24 6a18 18 0 0 1 18 18"></path></svg></span>';
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -748,49 +735,27 @@ const stills = new Map(); // main screen -> its last still (an <img> can show it
 function closeFollowSheet() {
   clearInterval(sheetTimer);
   const el = sheetEl; sheetEl = null; sheetKind = ''; sheetEsc = null;
-  if (!el) return;
-  if (!el.classList.contains('full')) return el.remove();
-  el.onclick = null; el.style.pointerEvents = 'none'; // (the picture's dark lifts off what is behind it)
-  el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 350, fill: 'forwards' }).finished.catch(() => {}).then(() => el.remove());
+  if (el) el.remove();
 }
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && sheetEl && sheetEsc) sheetEsc(); });
 /** Draws the sheet, or draws it again with something else: it comes up only once. `press(what, id)`: a button's data-a. */
 function followSheet(kind, html, press, esc_ = null) {
   const fresh_ = !sheetEl;
   if (fresh_) { sheetEl = document.createElement('div'); sheetEl.innerHTML = '<div class="fs-card glass" role="dialog" aria-modal="true" aria-labelledby="fs-h" tabindex="-1"><div class="fs-in"></div></div>'; document.body.appendChild(sheetEl); }
-  const el = sheetEl, box = el.querySelector('.fs-in'), full = fresh_ ? fullLook() : el.classList.contains('full');
-  const bar0 = full && box.querySelector('.fs-acts'), w0 = bar0 ? bar0.offsetWidth : 0;
+  const el = sheetEl, box = el.querySelector('.fs-in');
   const pics = new Map([...box.querySelectorAll('[data-live]')].map(x => [x.dataset.live, x.querySelector('img')]));
-  el.className = `sheet f-sheet${html.includes('fs-two') ? ' wide' : ''}${kind === 'wait' ? ' waits' : ''}${full ? ' full' : ''}`;
+  el.className = `sheet f-sheet${html.includes('fs-two') ? ' wide' : ''}${kind === 'wait' ? ' waits' : ''}`;
   sheetKind = kind; sheetEsc = esc_;
-  box.innerHTML = html + (kind === 'role' ? '<button class="news-x fs-x" type="button" data-a="x" aria-label="Close">✕</button>' : '') + (full ? '<i class="fs-shade" aria-hidden="true"></i>' : ''); // (an element, not a style's: the glass pictures what is behind it, and must see this dark)
+  box.innerHTML = html + (kind === 'role' || kind === 'pick' ? '<button class="news-x fs-x" type="button" data-a="x" aria-label="Close">✕</button>' : '');
   for (const x of box.querySelectorAll('[data-live]:not(.idle) > img')) { const was = pics.get(x.parentElement.dataset.live); if (was && was.naturalWidth) x.replaceWith(was); } // (the picture that is up stays up)
-  const bar = box.querySelector('.fs-acts');
-  if (full) {
-    if (bar.offsetWidth > innerWidth - 32) for (const b of bar.querySelectorAll('.fs-name')) b.remove(); // (names too long for the bar: the pictures have them)
-    lit(bar, bar.querySelector('.fs-name') || bar.querySelector('.btn:not(.quiet):not(:disabled)') || bar.querySelector('.btn'));
-    if (w0 && !calm.matches) bar.animate([{ width: `${w0}px` }, { width: `${bar.offsetWidth}px` }], { duration: 520, easing: 'cubic-bezier(.3,1.35,.5,1)' });
-  }
-  let going = false;
   el.onclick = (e) => {
     if (e.target === el) { if (esc_) esc_(); return; }
-    const b = e.target.closest('[data-a]'); if (!b || b.disabled || going) return;
-    // (In the bar, the lens goes to what was pressed first. A picture pressed: to its name.)
-    const at = b.closest('.fs-acts') ? b : full && [...bar.querySelectorAll('.fs-name')].find(x => x.dataset.id === b.dataset.id);
-    if (full && at) lit(bar, at);
-    if (!full || !at || !bar.classList.contains('liquid')) return press(b.dataset.a, b.dataset.id);
-    going = true;
-    setTimeout(() => { going = false; if (sheetEl === el && bar.isConnected) press(b.dataset.a, b.dataset.id); }, at.classList.contains('was') ? 120 : 480);
+    const b = e.target.closest('[data-a]'); if (b && !b.disabled) press(b.dataset.a, b.dataset.id);
   };
   if (fresh_) sheetEl.querySelector('.fs-card').focus(); // (the sheet, not a choice: neither looks picked already)
 }
-/** The bar's chosen button (the lens is there), and in the picker its picture lit. */
-function lit(bar, b) {
-  for (const x of bar.querySelectorAll('.btn')) { x.classList.toggle('was', x === b && x.classList.contains('on')); x.classList.toggle('on', x === b); }
-  if (b.dataset.id) for (const x of bar.parentElement.querySelectorAll('.fs-pick')) x.classList.toggle('on', x.dataset.id === b.dataset.id);
-}
 const words = (h, p) => `<div class="fs-words"><h2 id="fs-h">${h}</h2>${p ? `<p>${p}</p>` : ''}</div>`;
-const acts = (html, names = []) => `<div class="fs-acts">${names.length === 2 && fullLook() ? names.map(m => `<button class="btn quiet fs-name" type="button" data-a="go" data-id="${esc(m.id)}">${esc(m.name)}</button>`).join('') : ''}${html}</div>`;
+const acts = (html) => (html ? `<div class="fs-acts">${html}</div>` : '');
 const live = (m) => {
   const src = !m.playing ? '' : m.art ? sized(m.art, 1920, 1080) : stills.get(m.id) || (m.thumb ? sized(m.thumb, 960, 540) : '');
   return `<span class="fs-live${m.playing ? '' : ' idle'}" data-live="${esc(m.id)}">${TV_SVG}${m.playing ? '' : `<b>${esc(m.name)}</b><span>Nothing playing</span>`}${src ? `<img src="${esc(src)}" alt="">` : ''}${m.pct == null ? '' : `<span class="fs-bar"><i></i></span>`}</span>`;
@@ -832,16 +797,16 @@ function mainsSheet(kind, list, draw, press, esc_) {
 }
 // What a main screen plays, in words: where, its name, and how far in it is.
 const nowWords = (m) => `<div class="fs-words"><p class="fs-now">${m.paused ? 'Paused' : 'Now playing'} on ${esc(m.name)}</p><h2 id="fs-h">${esc(m.title || 'Your other screen')}</h2>${m.sub ? `<p>${esc(m.sub)}</p>` : ''}${m.live ? '<p class="fs-prog">Live</p>' : m.pct == null ? '' : `<div class="fs-prog" data-prog="${esc(m.id)}"><span class="fs-bar"><i></i></span><span class="fs-left">${m.left == null ? '' : left(m.left)}</span></div>`}</div>`;
-const rowsOf = (list) => `<div class="fs-two">${list.map(m => `<button class="fs-pick" type="button" data-a="go" data-id="${esc(m.id)}">${live(m)}<span class="fs-t"><b>${esc(m.name)}</b><span>${esc(m.playing ? [m.title || 'Playing', m.live ? 'Live' : m.left != null ? left(m.left) : ''].filter(Boolean).join(' · ') : 'Nothing playing')}</span></span></button>`).join('')}</div>`;
+const rowsOf = (list, joined) => `<div class="fs-two">${list.map(m => `<button class="fs-pick" type="button" data-a="go" data-id="${esc(m.id)}">${live(m)}<span class="fs-t"><b>${esc(m.name)}</b><span>${esc(m.id === joined ? 'Joined' : m.playing ? [m.title || 'Playing', m.live ? 'Live' : m.left != null ? left(m.left) : ''].filter(Boolean).join(' · ') : 'Nothing playing')}</span></span></button>`).join('')}</div>`;
 
 // ---- Which screen to follow (the picker) ---------------------------------------------------------------------
 // Each main screen of this account that is on: its name and what it plays, with the picture. Picking one follows it, or asks.
-export async function showPicker() {
+export async function showPicker(asked) { // (`asked`: opened by the person, so ✕ is enough)
   let list;
   try { list = await mainsNow(); } catch (err) { toast(err.message); return; }
   if (sheetEl) return;
   if (!list.length) { toast('No other screen is on'); return; }
-  mainsSheet('pick', list, (l) => `${words('Join which screen?')}${rowsOf(l)}${acts('<button class="btn quiet" type="button" data-a="no">Not now</button>', l)}`,
+  mainsSheet('pick', list, (l) => `${words('Join which screen?')}${rowsOf(l)}${acts(asked ? '' : '<button class="btn quiet" type="button" data-a="no">Not now</button>')}`,
     (a, m) => { if (a === 'go') chooseMain(m); else closePicker(); }, closePicker);
 }
 function closePicker() { if (sheetKind === 'pick') closeFollowSheet(); }
@@ -878,7 +843,7 @@ function growPicture() {
 // Every following screen asks, on any network (lib/remote.js "Following"). The main screen hears (its notice: askNotice)
 // and its person holds Allow, or not. Here: waiting, with Cancel; then following, or "didn't allow it" / "no answer",
 // with Ask again (not before the server lets it: no countdown is shown). Asked by itself (`quiet`: offerFront), a wait
-// after a refusal says nothing: "Follow Tesla" stays.
+// after a refusal says nothing: the Join button stays.
 let myName = '', asking = null, askAgainTimer = null;
 export const setMyName = (n) => { myName = n || myName; };
 /** Its main screen pointed at it in its list ("which one is that?"): the chip pulses for about 3 s while it follows, and
@@ -891,7 +856,7 @@ export function pointed(d) {
 function closeAskSheet() { clearTimeout(askAgainTimer); asking = null; if (sheetKind === 'wait' || sheetKind === 'said') closeFollowSheet(); }
 const pictureOf = (m) => m ? live({ ...m, pct: null }) : '';
 function waitSheet(m, name, cancel, later) {
-  followSheet('wait', `${m && m.playing ? pictureOf(m).replace(/<\/span>$/, `${RING_SVG}</span>`) : pictureOf(m)}${words(`Waiting for ${esc(name)}`, 'Hold Allow on its screen. You only do this once.')}${acts(`<span class="fs-asking">${RING_SVG}Asking</span><button class="btn quiet" type="button" data-a="cancel">Cancel</button>`)}`, cancel, cancel);
+  followSheet('wait', `${m && m.playing ? pictureOf(m).replace(/<\/span>$/, `${RING_SVG}</span>`) : pictureOf(m)}${words(`Waiting for ${esc(name)}`, 'Hold Allow on its screen. You only do this once.')}${acts(`<button class="btn quiet" type="button" data-a="cancel">Cancel</button>`)}`, cancel, cancel);
   if (m) keepLive('wait', () => [m], null, later);
 }
 export async function askFollow(id, name, quiet) {
@@ -948,7 +913,6 @@ function stopOffer(d) {
   stopEl.innerHTML = `<span class="fa-c" aria-hidden="true"><svg width="56" height="56" viewBox="0 0 56 56" fill="none" stroke-width="4"><circle cx="28" cy="28" r="24"></circle><circle cx="28" cy="28" r="24" pathLength="1"></circle></svg><span>${STOP_OFFER_MS / 1000}</span></span><span class="fa-t"><b>${esc(d.name || mainName())} ${d.why === 'off' ? 'is off' : 'stopped'}</b><span>${esc(d.item.title || '')}</span></span><button class="btn" type="button" data-s="keep">Keep watching here</button><button class="news-x" type="button" data-s="x" aria-label="Not now">✕</button>`;
   stopEl.onclick = (e) => { const b = e.target.closest('[data-s]'); if (!b) return; if (b.dataset.s === 'keep') keepWatching(d.item); else clearStopOffer(); };
   document.body.appendChild(stopEl);
-  if (offerEl) offerEl.hidden = true;
   const until = Date.now() + STOP_OFFER_MS, left = stopEl.querySelector('.fa-c > span');
   stopTimer = setInterval(() => { const n = Math.ceil((until - Date.now()) / 1000); if (n > 0) left.textContent = n; else clearStopOffer(); }, 250);
 }
@@ -1037,20 +1001,24 @@ export function askRearSignin(d) {
 // follow, the page loads again (it connects as a following screen) with the same sheet, waiting, and asks (offerFront).
 const FOLLOW_PIC = 'tesflix.followPic';
 let chosenMain = null, roleAsked = false;
-/** `show`: asked for in Settings, to see it (a screen that has its part already may be asked again). */
-export async function askScreenRole(show) {
+/** `show`: opened with the top bar's Join button (public/join.js), so ✕ is enough and there is no Not now; `joined`: the main
+ *  screen this one has joined, with Leave (it is a main screen again). */
+export async function askScreenRole(show, joined) {
   if ((roleAsked && !show) || sheetEl || document.querySelector('.rear-ask')) return;
   roleAsked = true;
   let list = [];
   try { list = await mainsNow(); } catch {}
   if (!list.length || sheetEl) { roleAsked = false; if (show && !sheetEl) toast('No other main screen is on'); return; } // (only following screens are on: nothing to follow, so nothing to ask)
+  const quiet = joined ? '<button class="btn quiet" type="button" data-a="own">Leave</button>' : show ? '' : '<button class="btn quiet" type="button" data-a="own">Not now</button>';
   mainsSheet('role', list, (l) => {
-    if (l.length > 1) return `${words('Join which screen?')}${rowsOf(l)}${acts('<button class="btn quiet" type="button" data-a="own">Not now</button>', l)}`;
+    if (l.length > 1) return `${words('Join which screen?')}${rowsOf(l, joined)}${acts(quiet)}`;
     const m = l[0];
-    return `${m.playing ? `${live({ ...m, pct: null })}${nowWords(m)}` : `${live(m)}${words('Your other screen is on', 'This one can show whatever it plays next.')}`}${acts('<button class="btn quiet" type="button" data-a="own">Not now</button><button class="btn" type="button" data-a="go">Join</button>')}`;
+    if (m.id === joined) return `${live({ ...m, pct: null })}${words(`Joined to ${esc(m.name)}`, m.playing ? '' : 'It shows here when it plays.')}${acts(quiet)}`;
+    return `${m.playing ? `${live({ ...m, pct: null })}${nowWords(m)}` : `${live(m)}${words('Your other screen is on', 'This one can show whatever it plays next.')}`}${acts(`${quiet}<button class="btn" type="button" data-a="go">Join</button>`)}`;
   }, (a, m) => {
     if (a === 'x') return closeFollowSheet(); // (nothing chosen, nothing changed: a screen not asked before is asked the next time it opens)
-    if (a === 'own') { setScreenRole('front'); closeFollowSheet(); toast('Settings → Display changes this'); if (isRear) location.reload(); return; }
+    if (a === 'own') { setScreenRole('front'); closeFollowSheet(); if (isRear) location.reload(); return; }
+    if (m.id === joined) return closeFollowSheet();
     if (isRear) { closeFollowSheet(); return chooseMain(m); }
     keepPicture(m);
     setScreenRole('rear');

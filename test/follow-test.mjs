@@ -57,6 +57,16 @@ ok(!remote.mayFollow(TESLA, IPAD) && remote.frontOf(IPAD) === null, '…it gets 
 { const m = remote.mainsFor(IPAD); ok(m.length === 1 && m[0].asks && m[0].title === 'Tears of Steel' && m[0].thumb && m[0].pct === null, '…its picker shows the title and poster, saying it asks first (and no place, with no length known)'); }
 remote.setState(TESLA, { view: 'player', sk: 'plex', id: '1', title: 'Tears of Steel', thumb: '/api/src/plex/img?p=1', time: 100, duration: 400, state: 'playing', sync: { t: 100, playing: true, rate: 1, at: now } });
 ok(remote.mainsFor(IPAD)[0].pct === 25, '…and how far in it is, for the bar on its picture');
+{ const mt = tesla.saw('mains').pop(), mr = rear.saw('mains').pop(), mi = ipad.saw('mains').pop();
+  ok(mt && !mt.list.length && !mt.joined, 'a main screen with only joined screens beside it has nothing to join');
+  ok(mr.list.length === 1 && mr.list[0].name === 'Tesla' && mr.list[0].title === 'Tears of Steel' && mr.joined === TESLA && mi.list.length === 1 && mi.joined === null, 'the others hear which main screens are on and what each plays, and which one they have joined (one not allowed yet: none)');
+  const CASEY = { role: 'friend', uid: 'casey' }, A = 'scr-casey-0001', B = 'scr-casey-0002', ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/136.0 Safari/537.36';
+  for (const id of [A, B]) remote.claimCar(id, CASEY);
+  { const q = req(), r = res(); q.socket = { destroyed: true }; remote.screenStream(q, r, B, { ip: '10.2.2.2', screen: 'b', ua }); await new Promise(z => setImmediate(z)); }
+  const a = open(remote, A, { ip: '10.2.2.2', screen: 'a', ua }), last = () => a.saw('mains').pop(), b = open(remote, B, { ip: '10.2.2.2', screen: 'b', ua });
+  const idle = last(); ok(!a.saw('mains')[0].list.length, 'a page that left as it connected is not a screen that is on'); remote.setState(B, { view: 'player', sk: 'plex', id: '9', title: 'Sintel', time: 0, state: 'playing' });
+  const plays = last(), n = a.saw('mains').length; remote.setState(B, { view: 'player', sk: 'plex', id: '9', title: 'Sintel', time: 5, state: 'playing' }); const same = a.saw('mains').length === n; b.q.emit('close');
+  ok(idle.list.length === 1 && idle.list[0].title === '' && plays.list[0].title === 'Sintel' && plays.joined === null && same && !last().list.length, 'two main screens: each hears the other is on, what it starts playing (not its every report), and that it went off'); a.q.emit('close'); }
 { const m = () => remote.mainsFor(IPAD)[0], base = { view: 'player', sk: 'plex', id: '1', title: 'Tears of Steel', time: 100, duration: 400, state: 'playing', sync: { t: 100, playing: true, rate: 1, at: now } };
   remote.setState(TESLA, { ...base, art: '/api/src/plex/img?p=2' }); const a = m();
   remote.setState(TESLA, { ...base, art: 'https://elsewhere.test/x.jpg', state: 'paused' }); const b = m();

@@ -2284,16 +2284,6 @@ body.following .toast { z-index: 61; } /* (its messages over it: level with it, 
 #p-rear { display: inline-flex; align-items: center; gap: 6px; }
 #p-rear[hidden] { display: none; }
 
-/* On its own: "Follow Tesla", while the main screen plays. */
-.follow-offer { position: fixed; left: 50%; top: var(--at); transform: translateX(-50%); z-index: 45; display: flex; align-items: center; gap: 4px; padding: 4px; max-width: calc(100vw - 32px); box-sizing: border-box; border: 0; border-radius: 28px; background: var(--pane); box-shadow: inset 0 0 0 1px rgba(255,255,255,.12), 0 10px 40px rgba(0,0,0,.45); }
-.follow-offer[hidden] { display: none; }
-.follow-offer .fo-go { min-width: 0; height: 48px; display: flex; align-items: center; gap: 12px; padding: 0 12px 0 18px; border: 0; border-radius: 24px; background: none; color: var(--fg); font: 600 17px var(--font); }
-.follow-offer .fo-k { flex: none; }
-.follow-offer .fo-t { font-weight: 400; color: var(--fg-on); max-width: 36vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.follow-offer .fo-t:empty { display: none; }
-.follow-offer .news-x { flex: 0 0 48px; width: 48px; height: 48px; }
-/* (one thing at a time in its place under the top bar; over this screen's own film it comes and goes with the controls) */
-body:has(#toast:not([hidden])) .follow-offer, body:has(.f-ask) .follow-offer, body:has(#p-watch:not([hidden])) .follow-offer, body:has(#player:not([hidden]) #controls.hide) .follow-offer { visibility: hidden; }
 /* A main screen, asked to sign a following screen in. */
 .rear-ask { z-index: 70; }
 .rear-ask h2 { margin: 0 0 12px; font-size: 24px; }
@@ -2394,10 +2384,8 @@ h2 .un-clear { margin-left: 12px; vertical-align: middle; font-size: 15px; }
 .f-sheet { z-index: 70; padding: 16px; overflow: auto; background: rgba(5,5,6,.66); animation: f-in .25s ease-out; }
 .fs-card { position: relative; isolation: isolate; width: min(640px, 100%); border-radius: 32px; background: var(--pane); border: 0; box-shadow: inset 0 0 0 1px rgba(255,255,255,.12), 0 24px 80px rgba(0,0,0,.5); outline: none; animation: f-up .5s cubic-bezier(.2,.8,.2,1); }
 body .f-sheet .fs-card:focus { outline: none; }
-body:has(.f-sheet) .follow-offer { visibility: hidden; }
 .f-sheet.wide .fs-card { width: min(880px, 100%); }
 .fs-in { padding: 24px; }
-.fs-asking { display: none; }
 .fs-in h2 { margin: 0; font-size: 22px; line-height: 28px; font-weight: 700; }
 .fs-in p { margin: 4px 0 0; font-size: 17px; line-height: 22px; color: var(--fg-on); }
 /* What the main screen plays: a still, its poster, or a screen with nothing on it. */
@@ -2408,9 +2396,8 @@ body:has(.f-sheet) .follow-offer { visibility: hidden; }
 .fs-bar { position: absolute; left: 16px; right: 16px; bottom: 16px; height: 4px; border-radius: 2px; overflow: hidden; background: rgba(255,255,255,.35); box-shadow: 0 0 12px rgba(0,0,0,.5); }
 .fs-bar i { display: block; height: 100%; background: var(--fg); transition: width .4s; }
 .fs-x { position: absolute; z-index: 2; top: 32px; right: 32px; width: 48px; height: 48px; background: rgba(28,28,32,.72); }
-.f-sheet.full .fs-x { top: calc(env(safe-area-inset-top, 0px) + 24px); right: 24px; }
-.f-sheet.wide:not(.full) .fs-x { top: 16px; right: 16px; }
-@media (max-width: 640px) { .f-sheet:not(.full) .fs-x { top: 24px; right: 24px; } .f-sheet.wide:not(.full) .fs-x { top: 6px; right: 8px; } .f-sheet.full .fs-x { right: 16px; } .f-sheet.full:has(.fs-x) .fs-words > :is(p, h2) { padding-right: 56px; } }
+.f-sheet.wide .fs-x { top: 16px; right: 16px; }
+@media (max-width: 640px) { .f-sheet .fs-x { top: 24px; right: 24px; } .f-sheet.wide .fs-x { top: 6px; right: 8px; } }
 .fs-prog { display: flex; align-items: center; gap: 12px; margin-top: 12px; font-size: 15px; line-height: 20px; color: var(--fg-on); }
 .fs-prog .fs-bar { position: static; flex: 1; box-shadow: none; background: rgba(255,255,255,.22); }
 .fs-left { flex: none; font-variant-numeric: tabular-nums; } .fs-left:empty { display: none; }
@@ -2428,49 +2415,12 @@ body:has(.f-sheet) .follow-offer { visibility: hidden; }
 .fs-pick .fs-t > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 17px; line-height: 22px; font-weight: 600; }
 .fs-pick .fs-t > span { margin-top: 4px; font-size: 15px; line-height: 20px; font-weight: 400; color: var(--fg-on); }
 @media (hover: hover) { .fs-pick:hover { background: rgba(255,255,255,.13); } .fs-acts .btn.quiet:hover { background: rgba(255,255,255,.2); } }
-/* The other look: the picture is the page, and the buttons a bar of glass over it. The dark is
-   behind the words, bottom left (a phone: the top), so the glass has the picture itself to bend; it is a little darker under
-   the bar, for its words over a white film. */
-.f-sheet.full { padding: 0; overflow: hidden; background: #050506; }
-.f-sheet.full .fs-card { position: absolute; inset: 0; width: auto; border-radius: 0; background: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; animation: none; }
-.f-sheet.full .fs-in { position: absolute; inset: 0; padding: 0; }
-.f-sheet.full .fs-live { position: absolute; inset: 0; margin: 0; max-height: none; height: 100%; aspect-ratio: auto; border-radius: 0; }
-.f-sheet.full .fs-live > :is(.fs-bar, .fs-ring) { display: none; }
-.f-sheet.full.waits .fs-live > img { filter: none; }
-.f-sheet.full .fs-words { position: absolute; z-index: 1; left: 40px; bottom: 40px; width: min(480px, 40%); min-height: 66px; display: flex; flex-direction: column; justify-content: center; animation: f-up .6s cubic-bezier(.2,.8,.2,1) backwards; }
-.f-sheet.full .fs-words h2 { font-size: 28px; line-height: 34px; text-wrap: balance; }
-.f-sheet.full .fs-shade { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse 760px 420px at 0 100%, rgba(5,5,6,.94) 0, rgba(5,5,6,.86) 45%, transparent 100%), linear-gradient(0deg, rgba(5,5,6,.44) 0, rgba(5,5,6,.4) 130px, rgba(5,5,6,.12) 320px); }
-.f-sheet.full .fs-acts { position: absolute; z-index: 1; isolation: isolate; right: 40px; bottom: max(40px, env(safe-area-inset-bottom)); width: max-content; height: 66px; margin: 0; padding: 5px; box-sizing: border-box; flex-direction: row; align-items: center; gap: 8px; border-radius: 33px; background: rgba(36,36,42,.72); backdrop-filter: blur(16px) saturate(160%); -webkit-backdrop-filter: blur(16px) saturate(160%); box-shadow: inset 0 0 0 1px rgba(255,255,255,.16), 0 12px 40px rgba(0,0,0,.4); touch-action: none; white-space: nowrap; }
-.f-sheet.full .fs-acts .btn { position: relative; flex: none; min-width: 0; min-height: 56px; background: none; color: var(--fg); transition: none; }
-.f-sheet.full .fs-acts .btn:active { scale: none; }
-.f-sheet.full .fs-acts:not(.liquid) .btn.on { background: rgba(255,255,255,.14); }
-.f-sheet.full .fs-acts .btn[data-a="go"]:not(.fs-name) { min-width: 150px; }
-.f-sheet.full .fs-asking { display: flex; align-items: center; gap: 12px; padding: 0 8px 0 16px; font-size: 17px; font-weight: 600; }
-.f-sheet.full .fs-asking .fs-ring { position: static; } .fs-asking .fs-ring svg { width: 28px; height: 28px; }
-/* (Two or more on: each picture a part of the screen, its name at the top, and the one the lens is at lit.) */
-.f-sheet.full .fs-two { position: absolute; inset: 0; margin: 0; gap: 2px; grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
-.f-sheet.full .fs-pick { position: relative; padding: 0; border-radius: 0; overflow: hidden; } .f-sheet.full .fs-pick .fs-live { transition: opacity .35s; } .f-sheet.full .fs-pick:active { scale: none; }
-.f-sheet.full .fs-two:has(.on) .fs-pick:not(.on) .fs-live { opacity: .55; }
-.f-sheet.full .fs-pick .fs-t { position: absolute; inset: 0 0 auto; padding: 32px 40px 80px; background: linear-gradient(180deg, rgba(5,5,6,.86) 0, rgba(5,5,6,.8) 96px, transparent); }
-.f-sheet.full .fs-pick .fs-t > b { font-size: 28px; line-height: 34px; font-weight: 700; } .f-sheet.full .fs-pick .fs-t > span { font-size: 17px; line-height: 22px; }
-.f-sheet.full.wide .fs-words { position: absolute; width: 1px; min-height: 0; height: 1px; overflow: hidden; clip-path: inset(50%); } /* (said, not shown: the pictures and the bar ask it) */
-.f-sheet.full.wide .fs-shade { background: linear-gradient(0deg, rgba(5,5,6,.44) 0, rgba(5,5,6,.4) 130px, transparent 320px); }
-.f-sheet.full.wide .fs-acts { left: 0; right: 0; margin: auto; }
-@media (max-width: 640px) {
-  .f-sheet.full .fs-words { left: 16px; right: 16px; width: auto; top: calc(env(safe-area-inset-top, 0px) + 24px); bottom: auto; }
-  .f-sheet.full .fs-shade { background: linear-gradient(180deg, rgba(5,5,6,.88) 0, rgba(5,5,6,.8) 130px, transparent 300px), linear-gradient(0deg, rgba(5,5,6,.44) 0, rgba(5,5,6,.4) 130px, transparent 280px); }
-  .f-sheet.full .fs-acts { left: 0; right: 0; bottom: max(32px, env(safe-area-inset-bottom)); margin: auto; } .f-sheet.full .fs-acts .btn { padding: 0 16px; }
-  .f-sheet.full .fs-acts .btn[data-a="go"]:not(.fs-name) { min-width: 120px; }
-  .f-sheet.full .fs-two { grid-auto-flow: row; grid-auto-columns: auto; grid-auto-rows: minmax(0, 1fr); }
-  .f-sheet.full .fs-pick .fs-t { padding: 24px 16px 64px; } .f-sheet.full .fs-pick .fs-t > b { font-size: 22px; line-height: 28px; }
-}
-@media (prefers-reduced-motion: reduce) { .f-sheet.full .fs-words { animation: f-in .2s; } }
 /* The picture on its way from the sheet to the whole screen (over the player, which takes the touches). */
 .f-grow { position: fixed; inset: 0; z-index: 69; width: 100%; height: 100%; object-fit: contain; background: #000; pointer-events: none; }
 @keyframes f-in { from { opacity: 0; } }
 @keyframes f-up { from { opacity: 0; transform: translateY(24px) scale(.97); } }
 @media (max-width: 640px) { .fs-in { padding: 16px; } .fs-in > .fs-live { border-radius: 16px; } .fs-acts { flex-direction: column-reverse; } .fs-acts .btn { flex: none; } .fs-two { gap: 12px; } }
-@media (max-height: 520px) { .f-sheet:not(.wide, .full) .fs-in:has(> .fs-live) { display: grid; grid-template-columns: 40% 1fr; column-gap: 24px; align-content: center; } .f-sheet:not(.wide, .full) .fs-in > .fs-live { grid-row: 1 / 3; margin: 0; max-height: none; align-self: center; } }
+@media (max-height: 520px) { .f-sheet:not(.wide) .fs-in:has(> .fs-live) { display: grid; grid-template-columns: 40% 1fr; column-gap: 24px; align-content: center; } .f-sheet:not(.wide) .fs-in > .fs-live { grid-row: 1 / 3; margin: 0; max-height: none; align-self: center; } }
 @media (prefers-reduced-motion: reduce) { .fs-card { animation: f-in .2s; } .fs-acts .btn, .fs-pick { transition: none; } .fs-ring svg { animation-duration: 3s; } }
 
 /* ---- Main and following screens (public/follow.js, playback.js, settings.js; mocked 2026-12-08) ---- */
@@ -2727,6 +2677,9 @@ body.flat .glass-btn.bt-white { background-color: var(--fg) !important; }
 @keyframes ii-ripple { 0% { opacity: .6; transform: scale(1); animation-timing-function: cubic-bezier(.2,.6,.3,1); } 26%, 100% { opacity: 0; transform: scale(1.45); } }
 :root.bt-hidden .ii-btn::after { animation-play-state: paused; }
 @media (prefers-reduced-motion: reduce) { .ii-btn::after { animation: none; } }
+/* The Join button (public/join.js): another screen is on; white with its screen filled, this one has joined it. */
+.join-btn.on { background: var(--fg); color: var(--bg); }
+.join-btn.on rect { fill: currentColor; }
 /* Several notices: a short list (the compact sheet, as the gear's "Sign in again"). */
 .ii-list .so-head h2 { font-size: 26px; }
 .ii-row { display: flex; align-items: center; gap: 16px; width: 100%; min-height: 72px; padding: 0; border: 0; border-top: 1px solid var(--line); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
@@ -3259,7 +3212,7 @@ body.flat .lk-card { backdrop-filter: none; -webkit-backdrop-filter: none; backg
 .guest-back { flex: 0 0 auto; padding: 0 22px 0 18px; cursor: pointer; }
 .guest-pill[hidden], .guest-back[hidden] { display: none; }
 body.flat .guest-pill { backdrop-filter: none; -webkit-backdrop-filter: none; background-color: var(--panel-2); }
-body.guest :is(.brand, .bar-name, #info-btn, #remote-btn, #fs-btn, #settings-btn, #who-btn, #news), body.guest button[data-fav] { display: none !important; }
+body.guest :is(.brand, .bar-name, #info-btn, #join-btn, #remote-btn, #fs-btn, #settings-btn, #who-btn, #news), body.guest button[data-fav] { display: none !important; }
 .guest-where { margin: 18px 0 0; font-size: 17px; }
 .item-sheet .guest-where { margin: 6px 0 0; font-size: 15px; text-align: center; }
 .is-head img.square { width: 72px; height: 72px; object-fit: contain; }
@@ -3295,6 +3248,9 @@ body:has(> .game) .toast { z-index: 61; } /* (who chose the game, over it: level
   .bar .brand { display: none; }
   .bar-name { display: block; flex: 1 1 auto; min-width: 0; font-size: 22px; line-height: 1.2; font-weight: 700; letter-spacing: -.03em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 12px rgba(0,0,0,.5); }
   .bar.titled .bar-name { display: none; }
+  /* (room for the marks that float in the bar: the Join button, the (i)) */
+  .bar:has(:is(#join-btn, #info-btn):not([hidden])) .bar-name { padding-right: 54px; }
+  .bar:has(#join-btn:not([hidden])):has(#info-btn:not([hidden])) .bar-name { padding-right: 108px; }
   .bar.titled .back-pill { margin-right: auto; }
   .bar .search { display: none; }
   .bar .s-open { display: grid; }

@@ -13,6 +13,7 @@ import { holdButton } from './settings.js';
 import { channelStep, current, hasChannels, listOn, openHanded, pickOn, ytPick, openQueued, player, qualities, renderRepeat, setAudio, setFav, setQuality, setSub, shortsMore, shortsNext, showControls } from './playback.js';
 import { closeGame, game, gameInfo, inPip, openGame } from './games.js';
 import { askEnded, askRearSignin, askScreenRole, chosenBy as followChosen, follow,followAsk, followAsked, followConn, offerFront, pointed, resumeFollow, serverNow, setLevel, setMyName, syncClock, update as followUpdate } from './follow.js';
+import { joinMains } from './join.js';
 import { chosenBy, closePlayer, musicChosen, setRear, setWatchNotice } from './playback.js';
 import { multiCommand, multiMoved, multiNow } from './multiview.js';
 import { adding } from './mvadd.js';
@@ -97,6 +98,7 @@ export function connectCar() {
   carEvents.addEventListener('moved', (e) => lostPlayer(JSON.parse(e.data)));
   carEvents.addEventListener('lead', (e) => followUpdate(JSON.parse(e.data)));
   carEvents.addEventListener('front', (e) => offerFront(JSON.parse(e.data)));
+  carEvents.addEventListener('mains', (e) => joinMains(JSON.parse(e.data)));
   carEvents.addEventListener('rearsignin', (e) => askRearSignin(JSON.parse(e.data)));
   carEvents.addEventListener('role', () => askScreenRole());
   carEvents.addEventListener('gaming', (e) => { gaming = !!JSON.parse(e.data).on; });

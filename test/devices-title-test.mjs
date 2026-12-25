@@ -421,13 +421,12 @@ async function following(tab) {
 // ---- Another screen is on: follow it? (follow.js) ---------------------------------------------------------------------------
 // The question with the picture, by what is on: one that plays, one that doesn't, two; none asks nothing. Then waiting,
 // refused, and the main screen's own notice. Every button 48 px or more, one white one, and nothing off the screen.
-// `look`: a card, or the whole screen (Settings → Display → Follow screen).
-async function followSheets(tab, look) {
-  const z = `${tab.size.id} ${look}`, full = look === 'full', gone = full ? 600 : 200; // (the whole screen fades)
-  await tab.call((l) => { localStorage.setItem('tesflix.followLook', JSON.stringify(l)); localStorage.removeItem('tesflix.screenRole'); document.cookie = 'tc_screen=; max-age=0; path=/'; }, look);
+async function followSheets(tab) {
+  const z = tab.size.id, gone = 200;
+  await tab.call(() => { localStorage.removeItem('tesflix.screenRole'); document.cookie = 'tc_screen=; max-age=0; path=/'; });
   const at = async (what, scope) => {
     await wait(350); await snap(tab, `${what} ${z}`.replace(/ /g, '-'));
-    await report(tab, scope, `${what} ${z}:`, (x) => full && x.startsWith('button.fs-pick') && / and button\.(btn|news-x)/.test(x)); // (the bar and the ✕ lie over the pictures)
+    await report(tab, scope, `${what} ${z}:`);
     const m = await tab.call((s) => { const root = document.querySelector(s), b = [...root.querySelectorAll('button')]; return { small: b.filter(x => x.getBoundingClientRect().height < 47.5).length, white: b.filter(x => x.matches('.btn:not(.quiet)')).length, text: root.innerText.replace(/\s+/g, ' ') }; }, scope);
     ok(!m.small && m.white <= 1, `${what} ${z}: buttons 48px or more, one main one (${JSON.stringify(m)})`);
     return m.text;
@@ -442,8 +441,7 @@ async function followSheets(tab, look) {
   await ask([MAIN]);
   const one = await at('follow one', '.f-sheet');
   ok(/Now playing on Vehicle Low Tide Hotel.*(Not now.*Join|Join.*Not now)/.test(one), `follow ${z}: it asks about what plays (${one})`);
-  if (!full) ok(await tab.call(() => { const b = document.querySelector('.fs-bar'), i = b.querySelector('i'); return Math.abs(i.getBoundingClientRect().width / b.getBoundingClientRect().width - .42) < .02; }), `follow ${z}: how far in it is`);
-  else ok(await tab.call(() => { const b = document.querySelector('.f-sheet .fs-live').getBoundingClientRect(); return b.width >= innerWidth && b.height >= innerHeight && document.querySelector('.fs-acts .on').dataset.a === 'go'; }), `follow ${z}: the picture is the page, and Join is lit`);
+  ok(await tab.call(() => { const b = document.querySelector('.fs-bar'), i = b.querySelector('i'); return Math.abs(i.getBoundingClientRect().width / b.getBoundingClientRect().width - .42) < .02; }), `follow ${z}: how far in it is`);
   await tab.press('.f-sheet [data-a="x"]', { stay: true }); await wait(gone);
   ok(!(await shown(tab, '.f-sheet')) && await tab.call(() => !localStorage.getItem('tesflix.screenRole')), `follow ${z}: closed with nothing chosen, nothing changed`);
   await ask([MAIN]); await wait(350);
@@ -462,6 +460,35 @@ async function followSheets(tab, look) {
   await tab.call(async () => { (await import('/follow.js')).followAsk({ id: 'f1', name: 'Rear screen', near: true }); });
   ok(/Rear screen wants to join/.test(await at('follow note', '.f-ask')), `follow ${z}: the main screen's notice`);
   await tab.call(async () => { (await import('/follow.js')).followAsked({ id: 'f1' }); });
+}
+
+// ---- The Join button (join.js) ----------------------------------------------------------------------------------------------
+// Another screen comes on, starts playing, is joined, goes off: what the button does, where it is, and what a tap opens.
+async function joinButton(tab) {
+  const z = `join ${tab.size.id}:`, phone = tab.size.id === 'phone';
+  await tab.go('index.html#/'); await wait(500);
+  await tab.call((mains) => { sessionStorage.removeItem('tesflix.joinOn'); const real = window.fetch; window.fetch = (u, ...x) => (String(u).includes('/api/car/mains') ? Promise.resolve(new Response(JSON.stringify({ mains }), { headers: { 'Content-Type': 'application/json' } })) : real(u, ...x)); }, [MAIN]);
+  const say = (title, joined = null, none = false) => tab.call(async (d) => { (await import('/join.js')).joinMains(d); }, { list: none ? [] : [{ id: 'lead1', name: 'Vehicle', title }], joined });
+  const look = () => tab.call(() => { const b = document.getElementById('join-btn'), r = b.getBoundingClientRect(), p = b.previousElementSibling, i = document.getElementById('info-btn'), next = ['search-open', 'remote-btn'].map(x => document.getElementById(x)).find(e => e.offsetParent), n = next.getBoundingClientRect(), pill = p && p.matches('.bt-pill') && !p.hidden ? p.innerText.trim() : '';
+    return { shown: !b.hidden && r.width > 0, on: b.classList.contains('on'), size: Math.round(r.width), beside: r.right <= n.left && n.left - r.right < 24, level: Math.abs(r.top + r.height / 2 - n.top - n.height / 2) < 1.5, clear: i.hidden || i.getBoundingClientRect().right <= r.left, white: b.classList.contains('bt-white'), pill, left: Math.round(r.left), name: b.getAttribute('aria-label'), title: (() => { const e = document.getElementById('bar-name'); return e.getBoundingClientRect().right - parseFloat(getComputedStyle(e).paddingRight); })() }; });
+  await say('', null, true); await wait(100);
+  ok(!(await look()).shown, `${z} no other screen on, no button`);
+  await say(''); await wait(700);
+  let m = await look();
+  ok(m.shown && m.beside && m.level && m.clear && !m.on && !m.pill && !m.white && m.size >= 44 && (!phone || m.left >= m.title), `${z} one on: a plain button beside the next one (${JSON.stringify(m)})`);
+  await say('Low Tide Hotel'); await wait(1500); m = await look(); await snap(tab, `join-says-${tab.size.id}`);
+  ok(phone ? m.white && !m.pill : m.pill === 'Join Vehicle', `${z} it starts playing: ${phone ? 'white' : 'the button says so'} (${JSON.stringify(m)})`);
+  if (!phone) { await wait(6300); m = await look(); ok(!m.pill && !m.white, `${z} said once, then plain again (${JSON.stringify(m)})`); await say('The next one'); await wait(700); ok(!(await look()).pill, `${z} the next title isn't said again`); }
+  await tab.press('#join-btn', { stay: true }); await wait(400); await snap(tab, `join-sheet-${tab.size.id}`);
+  ok(await tab.call(() => { const s = document.querySelector('.f-sheet'); return !!s && !s.querySelector('[data-a="own"]') && !!s.querySelector('[data-a="go"]') && !!s.querySelector('.fs-x'); }), `${z} a tap: what plays, Join and ✕, no Not now`);
+  await tab.press('.f-sheet [data-a="x"]', { stay: true }); await wait(100);
+  await say('', 'lead1'); await wait(300); m = await look();
+  ok(m.on && m.name === 'Joined to Vehicle', `${z} joined: it is lit (${JSON.stringify(m)})`);
+  await tab.press('#join-btn', { stay: true }); await wait(400);
+  ok(/Joined to Vehicle.*Leave/.test(await tab.call(() => document.querySelector('.f-sheet').innerText.replace(/\s+/g, ' '))), `${z} …and a tap has Leave`);
+  await tab.press('.f-sheet [data-a="x"]', { stay: true });
+  await say('', null, true); await wait(700);
+  ok(!(await look()).shown, `${z} the other screen goes off: so does the button`);
 }
 
 // A controller (a stand-in for the browser's): a video leaves it alone until someone says otherwise, by a finger.
@@ -510,8 +537,8 @@ try {
       await player(t);
       await following(t);
       if (t.size.id !== 'land') await controller(t);
-      await followSheets(t, 'card');
-      await followSheets(t, 'full');
+      await followSheets(t);
+      await joinButton(t);
     } catch (err) { ok(false, `${t.size.id}: ${String(err && err.message || err).split('\n')[0]}`); }
   }));
   for (const t of tabs) ok(!t.errors.length, `${t.size.id}: no script errors${t.errors.length ? ` (${[...new Set(t.errors)].slice(0, 3).join(' | ')})` : ''}`);
