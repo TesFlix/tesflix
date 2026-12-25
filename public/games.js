@@ -11,7 +11,7 @@ import { touchController } from './touchpad.js';
 import { hevcSupported, playGame } from './game.js';
 import { pcInput } from './pcinput.js';
 import { HELD, backdrop, chrome, forgetPage, route } from './app.js';
-import { GAME_QUALITY, PLAY_DARK, api, pref, session, smooth, toast, view } from './core.js';
+import { ADVANCED_SAY, FIT_SAY, GAME_QUALITY, PLAY_DARK, api, gameAsk, gameLevel, gameOptions, isXbox, lastCustom, pref, session, setCustom, smooth, toast, view } from './core.js';
 import { BRAND, ICONS } from './icons.js';
 import { SERVICES } from './services.js';
 import { skeletonGrid, skeletonRows } from './cards.js';
@@ -634,7 +634,8 @@ export async function showPsAdd() {
 export let game = null, gameTouch = null, gameInput = null;
 let gameAutoSince = 0; // when this game last started or stepped down on Auto quality (0: not on Auto)
 export let gameInfo = null; // {kind, name, where} of the game on screen, for the phones
-export const GAME_LEVELS = [['auto', 'Auto'], ['high', 'Best'], ['balanced', 'Balanced'], ['data', 'Data saver']]; // (core.js GAME_QUALITY; Settings → Playback too)
+export const GAME_LEVELS = [['auto', 'Auto'], ['high', 'Best'], ['balanced', 'Balanced'], ['data', 'Data saver'], ['custom', 'Custom']]; // (core.js GAME_QUALITY; Settings → Playback too)
+const CHEV = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>', BACK = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>';
 const SWITCH = (on) => `<span class="sw${on ? ' on' : ''}" aria-hidden="true"></span>`;
 export const inPip = () => !!($('game') && $('game').classList.contains('pip'));
 
@@ -666,15 +667,17 @@ export async function openGame(kind, id, name, where, here = false) {
       <button class="btn ghost game-sw" data-act="stats">Stats${SWITCH(pref.get('gameStats', false))}</button>
       <button class="btn ghost" data-act="pip">Picture in picture</button>
       <div class="game-q" role="group" aria-label="Quality">${GAME_LEVELS.map(([v, l]) => `<button type="button" data-gq="${v}">${l}</button>`).join('')}</div>
+      <button class="btn ghost game-sw" data-act="adv">Advanced options${CHEV}</button>
       ${pc ? `<button class="btn ghost" data-act="quit">Quit ${esc(name || 'game')}</button>` : kind === 'xbox' || kind === 'xhome' ? '<button class="btn ghost" data-act="home">Xbox button</button>' : kind === 'gfn' ? '<button class="btn ghost" data-act="home">Guide button</button>' : `<button class="btn ghost" data-act="home">PS button</button>
       <button class="btn ghost" data-act="rest">Put ${esc(name || 'it')} to rest</button>`}
       <button class="btn ghost danger-txt" data-act="end">End</button>
       <p class="muted">Hold ${kind === 'ps' ? 'Create + Options' : 'View + Menu'} for the menu. Pull down to shrink.</p>
-    </div>`;
+    </div>
+    <div class="game-menu glass" id="game-adv" hidden role="group" aria-label="Advanced options"></div>`;
   document.body.appendChild(el);
   chrome(false);
   const msg = (t) => { if (!$('game-msg')) return; $('game-msg').hidden = !t; if (t) $('game-state').textContent = t; };
-  const menu = (open) => { $('game-menu').hidden = !open; el.classList.toggle('menu-open', open); if (!open && game) game.menuClosed(); };
+  const menu = (open) => { $('game-menu').hidden = !open; $('game-adv').hidden = true; el.classList.toggle('menu-open', open); if (!open && game) game.menuClosed(); };
   let ending = 0; // (said why it ended, then closed: this game's screen alone, and not once it is connected again)
   const endSoon = () => { clearTimeout(ending); ending = setTimeout(() => { if ($('game') === el) closeGame(); }, 6000); };
   const setTouch = (on, keep = true) => { // (keep: remember it for the next game)
@@ -719,27 +722,57 @@ export async function openGame(kind, id, name, where, here = false) {
     };
     draw(); statsTimer = setInterval(draw, 1000);
   };
-  $('game-more').onclick = () => menu($('game-menu').hidden);
+  $('game-more').onclick = () => menu(!el.classList.contains('menu-open'));
   // The quality, as in Settings → Playback and kept for the next game too. A PC or PlayStation is connected to again at it (its
   // game goes on); Xbox takes the data limit at once and the picture's size with its next game; GeForce NOW all with the next.
-  const drawQ = () => { const now = GAME_QUALITY[pref.get('gameQuality', 'auto')] ? pref.get('gameQuality', 'auto') : 'auto'; el.querySelectorAll('[data-gq]').forEach(b => { b.classList.toggle('on', b.dataset.gq === now); b.setAttribute('aria-pressed', String(b.dataset.gq === now)); }); };
+  const drawQ = () => { const now = gameLevel(); el.querySelectorAll('[data-gq]').forEach(b => { b.classList.toggle('on', b.dataset.gq === now); b.setAttribute('aria-pressed', String(b.dataset.gq === now)); }); };
   let again = null; // (set once it is connected: goes round again at the quality chosen)
   drawQ();
+  const xboxRate = (was) => { const q = gameAsk(); if (game) game.rate({ kbps: q.kbps, auto: q.auto }); toast(`Up to ${q.kbps / 1000} Mb/s${was.height === q.height ? '' : ` now, ${q.height}p from your next game`}`); };
   el.querySelector('.game-q').onclick = (e) => {
-    const b = e.target.closest('[data-gq]'); if (!b || b.classList.contains('on')) return;
-    const was = GAME_QUALITY[pref.get('gameQuality', 'auto')] || GAME_QUALITY.high, v = b.dataset.gq, q = GAME_QUALITY[v] || GAME_QUALITY.high;
-    pref.set('gameQuality', v); drawQ();
-    if (kind === 'xbox' || kind === 'xhome') { if (game) game.rate({ kbps: q.kbps, auto: v === 'auto' }); toast(was.height === q.height ? `Up to ${q.kbps / 1000} Mb/s` : `Up to ${q.kbps / 1000} Mb/s now, ${q.height}p from your next game`); }
+    const b = e.target.closest('[data-gq]'); if (!b) return;
+    if (b.dataset.gq === 'custom') return advanced(lastCustom());
+    if (b.classList.contains('on')) return;
+    const was = gameAsk();
+    pref.set('gameQuality', b.dataset.gq); drawQ();
+    if (isXbox(kind)) xboxRate(was);
     else if (kind === 'gfn') toast('From your next game');
     else if (again) { menu(false); again(); }
   };
+  // Advanced options, in the menu's place: nothing changes until Use this, as each change is a connection made again.
+  let adv = null;
+  const advSeg = (k, list) => `<div class="game-q" role="group" data-opt="${k}">${list.map(([v, l]) => `<button type="button" data-v="${v}" class="${adv[k] === v ? 'on' : ''}" aria-pressed="${adv[k] === v}">${l}</button>`).join('')}</div>`;
+  const drawAdv = (focus) => {
+    $('game-adv').innerHTML = `<div class="ga-head"><button type="button" data-adv="back" aria-label="Back">${BACK}</button><h2>Advanced options</h2></div>
+      ${pc ? `<p class="ga-say">${ADVANCED_SAY}</p>` : ''}
+      <span class="ga-l">Resolution</span>${advSeg('height', [[1080, '1080p'], [720, '720p']])}
+      ${isXbox(kind) ? '' : `<span class="ga-l">Frames a second</span>${advSeg('fps', [[60, '60'], [30, '30']])}`}
+      ${kind === 'gfn' ? '' : `<label class="ga-fit"><span>Adjust to my connection<small>${FIT_SAY(adv, kind)}</small></span><input type="checkbox" class="switch" ${adv.fit ? 'checked' : ''}></label>`}
+      <button class="btn" data-adv="use">Use this</button>`;
+    const f = focus && $('game-adv').querySelector(focus); if (f) f.focus({ preventScroll: true });
+  };
+  const advanced = (o) => { adv = { ...o }; drawAdv(); $('game-menu').hidden = true; $('game-adv').hidden = false; };
+  {
+    $('game-adv').onclick = (e) => {
+      const b = e.target.closest('button'); if (!b) return;
+      const o = b.closest('[data-opt]');
+      if (o) { adv[o.dataset.opt] = Number(b.dataset.v); return drawAdv(`[data-opt="${o.dataset.opt}"] .on`); }
+      if (b.dataset.adv === 'back') { $('game-adv').hidden = true; $('game-menu').hidden = false; return; }
+      const was = gameAsk();
+      setCustom(adv); drawQ(); menu(false);
+      if (JSON.stringify(gameAsk()) === JSON.stringify(was)) return;
+      if (isXbox(kind)) xboxRate(was); else if (kind === 'gfn') toast('From your next game'); else if (again) again(); // (the same picture under its new name: nothing to connect again for)
+    };
+    $('game-adv').onchange = (e) => { adv.fit = e.target.checked; };
+  }
   // A touch anywhere off the open menu closes it, and goes no further (it isn't a click in the game).
-  el.addEventListener('pointerdown', (e) => { if ($('game-menu').hidden || e.target.closest('#game-menu, #game-more')) return; e.preventDefault(); e.stopPropagation(); menu(false); }, true);
+  el.addEventListener('pointerdown', (e) => { if (!el.classList.contains('menu-open') || e.target.closest('.game-menu, #game-more')) return; e.preventDefault(); e.stopPropagation(); menu(false); }, true);
   $('game-pip-x').onclick = (e) => { e.stopPropagation(); closeGame(); };
   $('game-menu').onclick = (e) => {
     const act = e.target.closest('[data-act]') && e.target.closest('[data-act]').dataset.act;
     if (!act) return;
     if (act === 'resume') menu(false);
+    if (act === 'adv') advanced(gameOptions());
     if (act === 'touch') setTouch(!pref.get('touchPad', false));
     if (act === 'stats') setStats(!pref.get('gameStats', false));
     if (act === 'pip') { menu(false); pulledAt = Date.now(); gamePip(true); } // (this same tap reaches the picture next: it must not open it again)
@@ -755,7 +788,7 @@ export async function openGame(kind, id, name, where, here = false) {
   // Pull down from the top of the screen to shrink the game into a corner.
   let pull = null;
   el.addEventListener('pointerdown', (e) => {
-    if (inPip() || !$('game-menu').hidden || e.target.closest('.tpad svg, button')) return;
+    if (inPip() || el.classList.contains('menu-open') || e.target.closest('.tpad svg, button')) return;
     const top = el.getBoundingClientRect().top;
     if (e.clientY - top > ((pc || kind === 'gfn') && !pref.get('touchPad', false) ? 28 : Math.max(90, innerHeight * 0.18))) return; // on a PC the screen is also a mouse: only the top edge pulls
     pull = { y: e.clientY, id: e.pointerId };
@@ -802,18 +835,18 @@ export async function openGame(kind, id, name, where, here = false) {
     if (!pc) msg('Connecting…');
     const hevc = await hevcSupported();
     // Quality: one of the three steps when forced; otherwise Auto (see autoGameLevel in core.js).
-    let forced = pref.get('gameQuality', 'auto'), auto = !GAME_QUALITY[forced];
-    // On Auto the server fits the picture to the connection as the game goes, with no connecting again
+    let forced = gameLevel(), auto = forced === 'auto', ask = gameAsk();
+    // On Auto (and Custom that follows the connection) the server fits the picture to the connection as the game goes, with no connecting again
     // (lib/games/relay.js): the game is asked for at its best. GeForce NOW's picture never passes through
     // the server (NVIDIA fits it itself), so its Auto still picks a step for the whole game.
-    let fitted = auto && kind !== 'gfn';
-    let level = fitted ? GAME_STEPS[0] : auto ? autoGameLevel(pref.get('gameAuto', null)) : forced;
+    let fitted = ask.auto && kind !== 'gfn';
+    let level = !auto ? forced : fitted ? GAME_STEPS[0] : autoGameLevel(pref.get('gameAuto', null));
     if (auto && !fitted) { pref.set('gameAuto', { level, dropped: false, good: false }); gameAutoSince = Date.now(); }
     let swapping = false;
     const connect = () => {
       game = playGame($('game-screen'), {
-        kind, id, hevc, auto: fitted, car: carId, quiet: quietNow(), ...GAME_QUALITY[level],
-        ...(pc ? { openText: startText, startingText: `Connecting to ${where || 'your PC'}…` } : kind === 'xbox' ? { openText: `Starting ${name || 'the game'} on Xbox…`, startingText: 'Waiting for an Xbox server…' } : kind === 'xhome' ? { openText: `Connecting to ${name || 'your Xbox'}…`, startingText: `Connecting to ${name || 'your Xbox'}…` } : kind === 'gfn' ? { openText: 'Connecting to GeForce NOW…', socket: () => gfnSocket({ kbps: GAME_QUALITY[level].kbps, car: carId, name }) } : {}),
+        kind, id, hevc, car: carId, quiet: quietNow(), ...(auto ? GAME_QUALITY[level] : ask), auto: fitted,
+        ...(pc ? { openText: startText, startingText: `Connecting to ${where || 'your PC'}…` } : kind === 'xbox' ? { openText: `Starting ${name || 'the game'} on Xbox…`, startingText: 'Waiting for an Xbox server…' } : kind === 'xhome' ? { openText: `Connecting to ${name || 'your Xbox'}…`, startingText: `Connecting to ${name || 'your Xbox'}…` } : kind === 'gfn' ? { openText: 'Connecting to GeForce NOW…', socket: () => gfnSocket({ kbps: (auto ? GAME_QUALITY[level] : ask).kbps, car: carId, name }) } : {}),
         onState: msg,
         onMenu: () => { if (inPip()) gamePip(false); menu(true); },
         // The connection can't keep up: on Auto, connect again one step lower (the game itself keeps running).
@@ -837,7 +870,7 @@ export async function openGame(kind, id, name, where, here = false) {
       });
       game.unlockAudio();
       if (gameInput) { try { gameInput.destroy(); } catch {} gameInput = null; }
-      if (pc || kind === 'gfn') gameInput = pcInput($('game-screen'), game, () => !inPip() && !!$('game-menu') && $('game-menu').hidden && !pref.get('touchPad', false));
+      if (pc || kind === 'gfn') gameInput = pcInput($('game-screen'), game, () => !inPip() && !!$('game') && !$('game').classList.contains('menu-open') && !pref.get('touchPad', false));
     };
     connect();
     let soon = 0;
@@ -845,7 +878,7 @@ export async function openGame(kind, id, name, where, here = false) {
     const round = () => {
       if ($('game') !== el) return;
       clearTimeout(ending); $('game-msg').classList.remove('ended');
-      forced = pref.get('gameQuality', 'auto'); auto = !GAME_QUALITY[forced]; fitted = auto && kind !== 'gfn'; level = auto ? GAME_STEPS[0] : forced;
+      forced = gameLevel(); auto = forced === 'auto'; ask = gameAsk(); fitted = ask.auto; level = auto ? GAME_STEPS[0] : forced;
       swapping = true;
       try { if (game) game.stop(); } catch {}
       swapping = false;
@@ -867,7 +900,7 @@ function gamePip(on) {
   if (!el) return;
   el.classList.toggle('pip', on);
   if (on && gameInput) gameInput.resetZoom(); // the small picture shows the whole screen
-  if (on) { $('game-menu').hidden = true; route(); }
+  if (on) { $('game-menu').hidden = true; $('game-adv').hidden = true; el.classList.remove('menu-open'); route(); }
   else chrome(false);
   publishState(true);
 }

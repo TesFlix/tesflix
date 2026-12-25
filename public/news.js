@@ -88,7 +88,7 @@ export const TOUR = [
     next: () => ({}) },
   { title: 'Games, with a controller', art: ART.games, get text() { return friend() ? 'Pair a controller and play with your own Xbox, GeForce NOW or PlayStation account.' : 'Pair a controller and play from the cloud, your console or your PC.'; },
     next: () => friend() && !session.xbox && !session.gfn && !session.psn ? { label: 'Add a game service', go: '#/settings/sources' } : { label: 'Open Games', go: '#/games' } }, // (a friend with none yet is shown where to add one)
-  { title: 'Phones and other screens', art: ART.phones, text: 'A phone becomes a remote with one scan; other screens can follow what plays here.',
+  { title: 'Phones and other screens', art: ART.phones, text: 'A phone becomes a remote with one scan; other screens can join what plays here.',
     next: () => ({ label: 'Pair a phone', go: '#/settings/devices' }) },
 ];
 
@@ -125,7 +125,7 @@ export const RELEASES = [
       next: () => !session.crunchyrollOk ? null : session.crunchyroll ? { label: 'Open', go: '#/w/crunchyroll', on: true } : { label: 'Add Crunchyroll', go: '#/w/crunchyroll' } }, // (each person's own, friends too; hidden when the server has it off)
   ] },
   { id: '2026-12-08c', when: 'December 8', items: [
-    { title: 'Main and following screens', icon: ICONS.tv, text: 'Your other screens can follow what plays here, and you choose what each may do.',
+    { title: 'Main and joined screens', icon: ICONS.tv, text: 'Your other screens can join what plays here, and you choose what each may do.',
       next: () => ({ label: 'Devices', go: '#/settings/devices' }) },
   ] },
   { id: '2026-12-08b', when: 'December 8', items: [

@@ -6,6 +6,7 @@ import { chooseEnded, guestMay, guestService, showGuestGames, showGuestService, 
 import { SERVICES, isLibraryKind, isWeb, serviceOf, signInAt } from './services.js';
 import { placeNews } from './news.js';
 import { infoSync, infoTipAway, infoTipVisit } from './info.js';
+import { askFirst, joinSync } from './join.js';
 import { showGfn, showGfnPlay } from './gfn.js';
 import { closeNetflix, prefetchNetflix, showNetflix, searchNetflix } from './netflix.js';
 import { closeWeb, searchWeb, showWeb } from './web.js';
@@ -28,8 +29,8 @@ import { showXbox } from './xbox.js';
 import { showPsn } from './playstation.js';
 import { showTv, tvTimer } from './livetv.js';
 import { showGroups, showSettings } from './settings.js';
-import { isFriend, loadProfiles, profiles, renderWhoBtn, showFriendWait, showWho, watchRequests } from './profiles.js';
-import { carId, closeSheet, connectCar, gameNear, phoneTipAway, phoneTipVisit, publishState } from './phones.js';
+import { isFriend, loadProfiles, mustPick, profiles, renderWhoBtn, justPicked, pickFirst, showFriendWait, showWho, watchRequests } from './profiles.js';
+import { carId, closeSheet, connectCar, gameNear, isRear, phoneTipAway, phoneTipVisit, publishState } from './phones.js';
 import { stepAside as followStepAside } from './follow.js';
 import { gearSync, gearTipAway, gearTipVisit } from './signedout.js';
 import { closePlayer, current, minimizePlayer, nudgeVolume, openPlayer, player, report, scrubBy, scrubEnd, wirePlayer } from './playback.js';
@@ -265,6 +266,14 @@ onPhoneChange(() => { closeShelf(); closeFan(); });
 // Header + floating tab bar.
 let chromeActive = 'home'; // the dock tab last shown as current, to redraw the dock in place
 let dockWaiting = null;
+// Tabs and pins too wide for the screen: each icon goes over its name (style.css .dock.snug), so none is cut off.
+function fitDock() {
+  const d = $('dock');
+  d.classList.remove('snug');
+  if (!d.hidden && !onPhone() && d.scrollWidth > d.clientWidth + 1) d.classList.add('snug');
+}
+addEventListener('resize', fitDock);
+if (document.fonts) document.fonts.ready.then(fitDock);
 export function chrome(show, active) {
   if (show && active === '' && titleBack) active = titleBack.app; // (a title: its app stays the current one in the dock)
   if (show && active !== undefined) chromeActive = active;
@@ -300,11 +309,13 @@ export function chrome(show, active) {
   if (shelfKind || fanOpen) lightDock();
   $('dock').classList.toggle('fanned', pinned.length > 1);
   sizeMarks($('dock'));
+  fitDock();
   // The page's name, in the header's row on a phone (style.css shows it only there): the app's, else the tab's.
   $('bar-name').textContent = now ? now.name : ({ home: 'Home', games: 'Games', settings: 'Settings', music: 'Music' })[active] || '';
   $('settings-btn').classList.toggle('on', active === 'settings');
   gearSync(); // (what waits in Settings: a tip out of the gear names it, public/signedout.js)
   infoSync(); // (what is new, a screen following: the info (i) button, public/info.js)
+  joinSync(!!show && chromeActive === 'home'); // (another screen is on: the Join button, public/join.js)
   $('who-btn').dataset.home = active === 'home' || active === 'who' ? '1' : '';
   renderWhoBtn();
 }
@@ -422,6 +433,7 @@ function restoreScroll(y) {
 export async function route() {
   if (session.netflix && !CHOOSE) prefetchNetflix(); // (its front page is fetched ahead, so Netflix opens at once)
   const parts = routeNow().replace(/^#\/?/, '').split('/').map(decodeURIComponent);
+  if (mustPick()) { showWho(true); return; } // (no page of the account's before a user is picked: only joining, below)
   if (CHOOSE && !guestMay(routeNow())) { goTo('#/', true); return; } // (Settings, a sign-in, a player: none of a guest's)
   const playing = parts[0] === 'play' || parts[0] === 'multi'; // (the player's own pages: a video, a multi-view)
   // Remember this page's place before leaving it; coming back to the page before it restores that.
@@ -543,14 +555,23 @@ export async function boot() {
   start();
 }
 // Signed in: a friend may still be waiting to be let in; an account with Plex
-// Home profiles asks who's watching the first time on this car.
+// Home profiles asks which user it is, the first time on this car (or each time: its own switch). Joining what another
+// screen plays comes before that question and needs no user (public/join.js askFirst); but with a PIN on any of them, what
+// plays is not named and joining asks for the user first, so a joined screen connects only then.
 export async function start() {
   if (isFriend() && session.friend.state !== 'on') return showFriendWait();
   if (toPc()) return location.replace('/pc');
-  connectCar();
+  const asks = !justPicked() && (!session.profile || !session.profile.chosen || !!session.profile.ask);
+  if (!(asks && isRear)) connectCar();
   await loadProfiles();
   startGlass(); // (liquid glass on the controls, once the page is up: public/glass.js)
-  if (profiles.length > 1 && (!session.profile || !session.profile.chosen || session.profile.ask)) return showWho(true);
+  if (asks && profiles.length > 1) {
+    const pin = profiles.some(p => p.protected);
+    pickFirst();
+    if (!(isRear && pin)) { connectCar(); await askFirst(pin); }
+    return showWho(true);
+  }
+  connectCar();
   searchHint();
   gamesIndex();
   warmGameArt(); // (the console panels' pictures, fetched now so the Games page opens with them)

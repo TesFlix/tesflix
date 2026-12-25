@@ -109,7 +109,8 @@ COPY --from=spotctl /src/go-librespot ./src/go-librespot/
 FROM base AS test
 COPY test ./test
 COPY tools ./tools
-RUN npm test
+# (/tmp in memory: what the tests leave there, some 500 MB, stays out of the layer, and so out of the build's cache.)
+RUN --mount=type=tmpfs,target=/tmp npm test
 
 FROM base AS app
 ARG GIT_SHA=dev

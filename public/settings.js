@@ -4,14 +4,14 @@ import { openNews, openTour, releasesFor, tourFor } from './news.js';
 import { LEVEL_SAY, followerRows, goTo, levelChip, levelSaid, levelSeg, ringedInitial, rowLevel, rowSay } from './util.js';
 import { runDiagnostics, checkSpeed, checkLocation, setup as diagSetup } from './diagnostics.js';
 import { HELD, MAX_PINS, backdrop, chrome, dockApps, goFullscreen, isTesla, pins, renderFs, togglePin } from './app.js';
-import { GAME_QUALITY, SUB_LANGS, allSections, api, forgetHome, myBuild, pref, prefs, reloadSession, session, signedOutBy, sized, sourceName, sources, toast, undoable, view } from './core.js';
+import { ADVANCED_SAY, FIT_SAY, SUB_LANGS, allSections, api, forgetHome, gameLevel, gameOptions, gameSay, lastCustom, myBuild, pref, prefs, reloadSession, session, setCustom, signedOutBy, sized, sourceName, sources, toast, undoable, view } from './core.js';
 import { BRAND, ICONS } from './icons.js';
 import { nameLogo } from './mark.js'; // (each imports the other: neither uses the other's until a page is drawn)
 import { BACK_SVG, showLogin } from './setup.js';
 import { isFriend, whoRow } from './profiles.js';
 import { carId, closeSheet, disconnectRemotes, pointFollower, remoteCount, renameFollower, renderPhones, renderRemoteCount, screenRole, setScreenRole, setWatcherLevel, showRemotePair } from './phones.js';
 import { SERVICES, TYPES, inType, serviceOf, serviceOfKind } from './services.js';
-import { answerFollow, askScreenRole, asksWaiting, setFollowerLevel, showPicker } from './follow.js';
+import { answerFollow, asksWaiting, setFollowerLevel, showPicker } from './follow.js';
 import { PAD_SVG, PC_SVG, pcStatus, psStatus, setStatus } from './games.js';
 import { requestsSeen } from './signedout.js'; // (each imports the other: neither uses the other's until a page is drawn)
 import { scoresChanged } from './scores.js';
@@ -48,7 +48,34 @@ function langSay(c) {
 }
 const CHECK = '<svg class="chk" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>';
 // What the picked game quality is: only the one that is on is told.
-const GAME_SAY = { auto: 'Follows your connection speed.', high: '1080p at 60, about 15 Mb/s.', balanced: '720p at 60, about 8 Mb/s.', data: '720p at 30, about 4 Mb/s. Xbox stays at 60.' };
+// Playback's Game quality: the choice, and Advanced options under it (closed each time the page opens). Changing one of
+// those makes the choice Custom.
+const gameRows = (open = false) => {
+  const o = gameOptions();
+  return `<div class="set-row col">${seg('gameQuality', gameLevel(), [['auto', 'Auto'], ['high', 'Best'], ['balanced', 'Balanced'], ['data', 'Data saver'], ['custom', 'Custom']]).replace('data-pref="gameQuality"', 'data-gq-seg')}
+      <span class="hint">${gameSay()}</span></div>
+    <button type="button" class="set-row gq-open" id="gq-open" aria-expanded="${open}" aria-controls="gq-adv"><span class="set-label grow">Advanced options</span>${CHEVRON}</button>
+    <div id="gq-adv"${open ? '' : ' hidden'}><div class="set-row gq-say"><span class="hint">${ADVANCED_SAY}</span></div>
+      <div class="set-row"><span class="set-label">Resolution</span>${optSeg('height', o.height, [[1080, '1080p'], [720, '720p']])}</div>
+      <div class="set-row"><span><span class="set-label">Frames a second</span><span class="hint">Xbox is always 60</span></span>${optSeg('fps', o.fps, [[60, '60'], [30, '30']])}</div>
+      <label class="set-row gq-fit"><span><span class="set-label">Adjust to my connection</span><span class="hint">${FIT_SAY(o)}</span></span><input type="checkbox" class="switch" id="gq-fit" ${o.fit ? 'checked' : ''}></label></div>`;
+};
+const optSeg = (k, now, list) => `<div class="seg sm" role="radiogroup" data-gq-opt="${k}">${list.map(([v, l]) => `<button type="button" role="radio" aria-checked="${v === now}" class="${v === now ? 'on' : ''}" data-v="${v}">${l}</button>`).join('')}</div>`;
+function wireGameRows() {
+  const box = $('gq'); if (!box) return;
+  const draw = (open, focus) => { box.innerHTML = gameRows(open); const f = focus && box.querySelector(focus); if (f) f.focus({ preventScroll: true }); };
+  const isOpen = () => !$('gq-adv').hidden;
+  box.onclick = (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.id === 'gq-open') return draw(!isOpen(), '#gq-open');
+    const o = b.closest('[data-gq-opt]');
+    if (o) { setCustom({ ...gameOptions(), [o.dataset.gqOpt]: Number(b.dataset.v) }); return draw(true, `[data-gq-opt="${o.dataset.gqOpt}"] .on`); }
+    const v = JSON.parse(b.dataset.v);
+    if (v === 'custom') setCustom(lastCustom()); else pref.set('gameQuality', v);
+    draw(v === 'custom' || isOpen(), '[data-gq-seg] .on');
+  };
+  box.onchange = (e) => { if (e.target.id !== 'gq-fit') return; setCustom({ ...gameOptions(), fit: e.target.checked }); draw(true, '#gq-fit'); };
+}
 function toggle(name, on, label, hint = '') {
   return `<label class="set-row"><span><span class="set-label">${esc(label)}</span>${hint ? `<span class="hint">${esc(hint)}</span>` : ''}</span>
     <input type="checkbox" class="switch" data-pref="${name}" ${on ? 'checked' : ''}></label>`;
@@ -211,9 +238,11 @@ export async function showSettings(section = 'sources', arg) {
       ? `${s.signedIn ? '' : '<a class="set-row act" href="#/yt-signin">Sign in to YouTube</a>'}
          ${slideRow('Slide to turn off YouTube Music', 'Turning off', 'Turned off', 'data-act="ytm-off"')}`
       : s.kind === 'stremio'
-      ? `${s.server !== undefined ? `<button class="set-row" data-act="st-server"><span class="set-label grow">Streaming server</span><span class="hint" id="st-server">${esc(s.server ? s.server.replace(/^https?:\/\//, '') : 'Not set')}</span>${CHEVRON}</button>
+      ? `${(s.addons || []).map(a => `<div class="set-row"><span class="grow"><span class="set-label">${esc(a.name)}</span><span class="hint">${esc(a.host)}</span></span><button class="btn-s hold" data-addon="${esc(a.id)}" aria-label="Hold to remove ${esc(a.name)}"><span class="fill"></span><span class="lbl">Hold to remove</span></button></div>`).join('')}
+         <a class="set-row act" href="#/add/stremio">Add an add-on by link</a>
+         ${s.server !== undefined ? `<button class="set-row" data-act="st-server"><span class="set-label grow">Streaming server</span><span class="hint" id="st-server">${esc(s.server ? s.server.replace(/^https?:\/\//, '') : 'Not set')}</span>${CHEVRON}</button>
            <label class="set-row"><span class="grow"><span class="set-label">Friends’ torrents</span><span class="hint">Play through your streaming server</span></span><input type="checkbox" class="switch" id="st-friends" ${s.friendTorrents ? 'checked' : ''}></label>` : ''}
-         ${slideRow('Slide to sign out of Stremio', 'Signing out', 'Signed out', 'data-act="st-signout"')}`
+         ${s.signedIn ? slideRow('Slide to sign out of Stremio', 'Signing out', 'Signed out', 'data-act="st-signout"') : '<a class="set-row act" href="#/stremio-signin">Sign in to Stremio</a>'}`
       : s.kind === 'twitch'
       ? `${s.signedIn ? '<button class="set-row act" data-act="tw-signout">Sign out of Twitch</button>' : '<a class="set-row act" href="#/twitch-signin">Sign in to Twitch</a>'}
          ${slideRow('Slide to turn off Twitch', 'Turning off', 'Turned off', 'data-act="tw-remove"')}`
@@ -262,12 +291,11 @@ export async function showSettings(section = 'sources', arg) {
       <p class="muted">${dev.kind === 'pc' ? 'TesFlix for PC stays installed on the PC. To link it again, add it under Sources → Games.' : 'To link it again, add it under Sources → Games.'}</p>`;
   } else if (section === 'playback') {
     body = `<h1>Playback</h1>
-      <p class="group-h">Starting quality</p>
+      <p class="group-h">Video quality</p>
       <div class="group"><div class="set-row col">${seg('quality', p.quality, [['auto', 'Auto'], ['1080', '1080p'], ['720', '720p'], ['480', '480p'], ['360', '360p']])}
         <span class="hint">Auto follows your connection speed.</span></div></div>
-      ${isFriend() && !session.xbox && !session.gfn && !session.psn ? '' : `<p class="group-h">Games</p>
-      <div class="group"><div class="set-row col">${seg('gameQuality', GAME_QUALITY[p.gameQuality] ? p.gameQuality : 'auto', [['auto', 'Auto'], ['high', 'Best'], ['balanced', 'Balanced'], ['data', 'Data saver']])}
-        <span class="hint" id="gq-say">${GAME_SAY[p.gameQuality] || GAME_SAY.auto}</span></div></div>`}
+      ${isFriend() && !session.xbox && !session.gfn && !session.psn ? '' : `<p class="group-h">Game quality</p>
+      <div class="group" id="gq">${gameRows()}</div>`}
       <p class="group-h">Player</p>
       <div class="group">
         ${toggle('resume', p.resume, 'Resume where you left off')}
@@ -296,7 +324,7 @@ export async function showSettings(section = 'sources', arg) {
     // The other devices: everyone following this screen, however it joined (signed in as a following screen, or a tablet
     // or phone watching along with a code), in one list with each one's level; then phone remotes.
     body = `<h1>Devices</h1>
-      <p class="group-h">Following this screen</p>
+      <p class="group-h">Joined to this screen</p>
       <div class="group" id="scr-list">${SCREEN_ROW_SK.repeat(2)}</div>
       <p class="group-h">Phone remotes</p>
       <div class="group" id="rm-list">
@@ -311,11 +339,10 @@ export async function showSettings(section = 'sources', arg) {
     body = `<h1>Display</h1>
       <p class="group-h">This screen</p>
       <div class="group" id="this-screen"><button class="set-row" type="button" id="scr-name"><span class="set-label grow">Name</span><span class="hint" id="scr-name-v">${esc(myScreen.name || '')}</span>${CHEVRON}</button>
-        <div class="set-row col"><div class="seg" role="radiogroup" aria-label="This screen" data-screen>${[['front', 'Main'], ['rear', 'Following']].map(([v, label]) => `<button type="button" role="radio" aria-checked="${v === role}" class="${v === role ? 'on' : ''}" data-v="${v}">${label}</button>`).join('')}</div>
-        <span class="hint">${role === 'rear' ? 'Shows what a main screen plays, or plays its own with headphones.' : 'Other screens can follow this one.'}</span></div>
-        ${role === 'rear' ? `<button class="set-row" type="button" id="scr-follows"><span class="grow"><span class="set-label">Follows</span><span class="hint" id="scr-follows-net"></span></span><span class="hint" id="scr-follows-v"></span>${CHEVRON}</button>` : ''}
-        <div class="set-row tap"><span class="grow"><span class="set-label">Follow screen</span><span class="hint">When another screen is on</span></span><button class="btn-s" type="button" id="follow-show">Show it</button></div>
-        <div class="set-row col">${seg('followLook', p.followLook, [['card', 'Card'], ['full', 'Full screen']])}</div></div>
+        <div class="set-row col"><div class="seg" role="radiogroup" aria-label="This screen" data-screen>${[['front', 'Main'], ['rear', 'Joined']].map(([v, label]) => `<button type="button" role="radio" aria-checked="${v === role}" class="${v === role ? 'on' : ''}" data-v="${v}">${label}</button>`).join('')}</div>
+        <span class="hint">${role === 'rear' ? 'Shows what a main screen plays, or plays its own with headphones.' : 'Other screens can join this one.'}</span></div>
+        ${role === 'rear' ? `<button class="set-row" type="button" id="scr-follows"><span class="grow"><span class="set-label">Joined to</span><span class="hint" id="scr-follows-net"></span></span><span class="hint" id="scr-follows-v"></span>${CHEVRON}</button>` : ''}
+        </div>
       <p class="group-h">Controller</p>
       <div class="group"><div class="set-row col">${seg('pad', p.pad, [['all', 'Everywhere'], ['pages', 'Not in videos'], ['off', 'Only games']])}
         <span class="hint wrap">What a paired controller moves on this screen. A game always gets it.</span></div></div>
@@ -592,7 +619,7 @@ async function wireThisScreen() {
     };
   };
   if (!$('scr-follows')) return;
-  $('scr-follows').onclick = () => showPicker();
+  $('scr-follows').onclick = () => showPicker(true);
   try {
     const m = ((await api(`/api/car/mains?car=${enc(carId)}`)).mains || []).find(x => x.following || x.picked) || null;
     if ($('scr-follows-v')) { $('scr-follows-v').textContent = m ? m.name : 'Choose'; $('scr-follows-net').textContent = m ? (m.near ? 'This network' : 'Another network') : ''; }
@@ -629,7 +656,7 @@ async function renderScreens() {
   const row = (x) => {
     const sc = x.screen, d = x.device, seen = Math.max((sc && sc.seen) || 0, (d && d.seen) || 0);
     const live = (sc && sc.following) || (d && d.online);
-    const state = sc && sc.following ? 'Following' : d && d.online ? (d.car === carId ? 'Following' : `With ${esc(d.carName || 'another screen')}`) : sc && sc.on ? 'On its own' : `Off${seen ? ` · last on ${esc(dayOf(seen))}` : ''}`;
+    const state = sc && sc.following ? 'Joined' : d && d.online ? (d.car === carId ? 'Joined' : `With ${esc(d.carName || 'another screen')}`) : sc && sc.on ? 'On its own' : `Off${seen ? ` · last on ${esc(dayOf(seen))}` : ''}`;
     const how = [sc ? 'signed in' : '', d ? 'watch along' : ''].filter(Boolean).join(' · ');
     const net = (sc && sc.on ? (sc.near ? ' · this network' : ' · another network') : '') + (sc && !sc.allowed ? ' · asks first' : '');
     // (A device's level is the screen it joined from's to set (server.js myDevice): one of another screen's shows its level
@@ -643,8 +670,8 @@ async function renderScreens() {
     const ids = `data-pf="${esc(sc ? sc.id : '')}" data-pw="${esc(d ? d.id : '')}"`;
     return `<div class="set-row scr"><button type="button" class="scr-who" ${ids} aria-label="Show which one is ${esc(x.name)}">${ringedInitial(x.name, rowLevel(x), !live)}</button><span class="grow"><button type="button" class="set-label scr-name" ${ids} aria-label="Rename ${esc(x.name)}">${esc(x.name)}${PEN_ICON}</button><span class="hint"><span class="dot ${live ? 'ok' : 'na'}"></span>${state} · ${how}${net}</span></span>${seg}<div class="scr-acts">${stop}${rm}</div></div>${say}`;
   };
-  box.innerHTML = `<div class="set-row scr"><span class="app-g">${SCR_ICON}</span><span class="grow"><span class="set-label">${esc(myScreen.name || 'This screen')}</span><span class="hint">${isMain ? 'Main screen' : 'Following screen'}</span></span><span class="tag ok">This screen</span></div>
-    ${asks.map(a => `<div class="set-row scr ask"><span class="app-g">${SCR_ICON}</span><span class="grow"><span class="set-label">${esc(a.name)} wants to follow</span><span class="hint">${a.near ? 'This network' : 'Another network'}</span></span><div class="row-btns"><button class="btn-s" type="button" data-no="${esc(a.id)}">Not now</button><button class="btn-s hold allow" type="button" data-yes="${esc(a.id)}"><span class="fill"></span><span class="lbl">Hold to allow</span></button></div></div>`).join('')}
+  box.innerHTML = `<div class="set-row scr"><span class="app-g">${SCR_ICON}</span><span class="grow"><span class="set-label">${esc(myScreen.name || 'This screen')}</span><span class="hint">${isMain ? 'Main screen' : 'Joined screen'}</span></span><span class="tag ok">This screen</span></div>
+    ${asks.map(a => `<div class="set-row scr ask"><span class="app-g">${SCR_ICON}</span><span class="grow"><span class="set-label">${esc(a.name)} wants to join</span><span class="hint">${a.near ? 'This network' : 'Another network'}</span></span><div class="row-btns"><button class="btn-s" type="button" data-no="${esc(a.id)}">Not now</button><button class="btn-s hold allow" type="button" data-yes="${esc(a.id)}"><span class="fill"></span><span class="lbl">Hold to allow</span></button></div></div>`).join('')}
     ${rows.map(row).join('')}
     ${session.watchAlong ? '<div class="set-row tap"><span class="grow"><span class="set-label">Tablets and phones</span><span class="hint">Watch along, with a code</span></span><button class="btn-s" type="button" data-join="1">Join</button></div>' : ''}`;
   box.querySelectorAll('[data-yes]').forEach(b => holdButton(b, async () => { await answerFollow(b.dataset.yes, true); renderScreens(); }));
@@ -665,7 +692,7 @@ async function renderScreens() {
         b.disabled = true;
         if (b.dataset.rm) await api('/api/car/followers/remove', { body: { car: carId, id: b.dataset.rm } });
         if (b.dataset.wrm) await api('/api/car/watchers/remove', { body: { car: carId, id: b.dataset.wrm } });
-        toast(b.dataset.rm ? 'Removed. It must ask to follow again.' : 'Removed. It needs a new code to watch again.'); renderScreens();
+        toast(b.dataset.rm ? 'Removed. It must ask to join again.' : 'Removed. It needs a new code to watch again.'); renderScreens();
       }
     } catch (err) { toast(err.message); renderScreens(); }
   };
@@ -692,12 +719,12 @@ let devicesTimer = null;
 export function devicesChanged() { clearTimeout(devicesTimer); devicesTimer = setTimeout(() => { const box = $('scr-list'); if (box && box.querySelector('form.rename')) return devicesChanged(); if (box) renderScreens(); }, 200); }
 
 function wireSettings() {
+  wireGameRows();
   view.querySelectorAll('.seg[data-pref]').forEach(g => g.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
     const v = JSON.parse(b.dataset.v);
     pref.set(g.dataset.pref, v);
     g.querySelectorAll('button').forEach(x => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-checked', String(on)); });
-    if (g.dataset.pref === 'gameQuality') $('gq-say').textContent = GAME_SAY[v];
     if (g.dataset.pref === 'capSize') view.querySelector('.cap-preview').className = `cap-preview cap-${v}`;
   }));
   // Main or following: the page starts again in its new part (a following screen connects as one and follows).
@@ -710,7 +737,6 @@ function wireSettings() {
     i.onchange = () => { pref.set(i.dataset.pref, i.checked); if (i.dataset.pref === 'flat') document.body.classList.toggle('flat', i.checked); };
   });
   view.querySelectorAll('input.switch[data-pin]').forEach(i => { i.onchange = async () => { if (!await togglePin(i.dataset.pin)) i.checked = pins().includes(i.dataset.pin); }; });
-  if ($('follow-show')) $('follow-show').onclick = () => askScreenRole(true);
   if ($('reload-now')) $('reload-now').onclick = () => location.reload();
   if ($('logout')) slideOn($('logout'), async () => { forgetHome(); await api('/api/logout', { body: {} }).catch(() => {}); }, showLogin);
   view.querySelectorAll('[data-src-tab]').forEach(b => { b.onclick = () => { srcTab = b.dataset.srcTab; showSettings('sources'); }; });
@@ -762,7 +788,13 @@ function wireSettings() {
     if ($('st-friends')) $('st-friends').onchange = async (e) => {
       try { await api('/api/stremio/friend-torrents', { body: { on: e.target.checked } }); await reloadSession(); } catch (err) { e.target.checked = !e.target.checked; toast(err.message); }
     };
-    slideOn(act('st-signout'), async () => { await api('/api/stremio/signout', { body: {} }); await tidy(); }, leave);
+    group.querySelectorAll('[data-addon]').forEach(b => holdButton(b, async () => {
+      forgetHome();
+      try { await api('/api/stremio/addons/remove', { body: { id: b.dataset.addon } }); toast('Add-on removed'); } catch (err) { toast(err.message); }
+      await reloadSession();
+      if (sources().some(x => x.id === 'stremio')) showSettings('source', 'stremio'); else goTo('#/settings/sources');
+    }));
+    if (act('st-signout')) slideOn(act('st-signout'), async () => { await api('/api/stremio/signout', { body: {} }); await tidy(); }, leave);
     return;
   }
   if (sk === 'twitch') {

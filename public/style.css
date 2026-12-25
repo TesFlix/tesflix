@@ -178,8 +178,11 @@ body.scrolled:has(#bb) .bar { background: linear-gradient(var(--bg) 30%, rgba(5,
 @media (max-width: 1000px) {
   :root { --gut: 24px; }
   .bb { height: 600px; margin-bottom: -150px; }
-  .bb-text { bottom: 225px; }
-  .bb-text h1 { font-size: 60px; }
+  /* (the words start under the header, and a tall logo gives way for it) */
+  .bb-text { top: calc(var(--bar-h, 92px) + 4px); bottom: 225px; justify-content: flex-end; gap: 8px; }
+  .bb-text > * { flex-shrink: 0; }
+  .bb-text > .bb-logo { flex-shrink: 1; min-height: 0; }
+  .bb-text h1 { font-size: 48px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .bb-ticks { bottom: 176px; }
 }
 @media (max-width: 640px) {
@@ -333,6 +336,17 @@ body.scrolled:has(#bb) .bar { background: linear-gradient(var(--bg) 30%, rgba(5,
 /* A pin reads like a tab: its icon and name (the icon alone when there's little room). No app has a color of its own. */
 .dock a.dock-pin { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
 @media (max-width: 900px) { .dock a.dock-pin { padding: 0 14px; } .dock a.dock-pin .pin-name { display: none; } }
+/* More tabs and pins than the row holds (app.js fitDock): each icon over its name, as on a phone, so all of them show. */
+@media (min-width: 641px) {
+  .dock.snug { gap: 2px; }
+  .dock.snug a, .dock.snug a.dock-pin { flex: 0 1 auto; width: 88px; min-width: 60px; padding: 0 6px; flex-direction: column; justify-content: center; gap: 3px; font-size: 13px; line-height: 16px; }
+  .dock.snug a > svg:not(.mark) { flex: none; width: 24px; height: 24px; }
+  .dock.snug .dl, .dock.snug a.dock-pin .pin-name:not(.sr-only) { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  .dock.snug a.dock-pin:has(svg.mark) { width: auto; }
+  .dock.snug a.dock-pin svg.mark { --C: 14px; --slotW: 84px; }
+  .dock.snug .dock-up { display: none; }
+  .dock.snug .dock-sep { margin: 12px 2px; }
+}
 .set-row .app-g { width: 40px; height: 40px; border-radius: 11px; } .set-row .app-g svg { width: 22px; height: 22px; }
 .set-row.pin-row { justify-content: flex-start; } .set-row.pin-row .switch { margin-left: auto; }
 @media (prefers-reduced-motion: reduce) { .shelf, .shelf-tile, .dock a .dock-up { transition: none; } .shelf, .shelf.open { transform: translate(-50%, 0); transition: opacity .15s; } }
@@ -769,7 +783,8 @@ body.has-news #view:not(:has(.bb)) { padding-top: 84px; } /* (Home without the b
 .tour-btns { display: flex; flex-wrap: wrap; gap: 12px; }
 .tour-back { min-height: 60px; padding: 0 22px; border: 0; border-radius: 30px; background: none; color: var(--fg-2); font-size: 19px; font-weight: 600; cursor: pointer; }
 @keyframes tour-in { from { opacity: 0; transform: translateY(6px); } }
-@media (max-width: 900px) { .sheet-card.tour { grid-template-columns: minmax(0, 1fr); min-height: 0; } .tour-art { padding: 24px; } .tour-body { padding: 24px; } .tour-body h2 { font-size: 30px; } }
+@media (max-width: 900px), (max-height: 640px) { .sheet-card.tour { min-height: 0; overflow: hidden auto; } }
+@media (max-width: 640px), (max-width: 900px) and (orientation: portrait) { .sheet-card.tour { grid-template-columns: minmax(0, 1fr); } .tour-art { padding: 24px; } .tour-body { padding: 24px; } .tour-body h2 { font-size: 30px; } }
 /* The slides' pictures (ART in news.js). */
 .ta-svcs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; width: 100%; }
 .ta-svc { display: flex; align-items: center; gap: 14px; min-width: 0; padding: 12px 14px; border-radius: 18px; background: #1C1C1F; font-size: 17px; }
@@ -1797,6 +1812,28 @@ body.flat .setup.has-games .ob-glow { display: block; }
 .game-menu { position: absolute; z-index: 5; width: min(460px, calc(100% - 32px)); padding: 18px; border-radius: 32px; display: flex; flex-direction: column; gap: 10px; }
 .game-menu .btn { width: 100%; }
 .game-menu p { margin: 6px 0 0; text-align: center; font-size: 15px; }
+.game-menu { max-height: calc(100% - 24px); overflow-y: auto; scrollbar-width: none; } .game-menu[hidden] { display: none; } .game-menu > * { flex: none; } /* (a low window: it scrolls) */
+/* Advanced options, in the menu's place */
+.ga-head { display: flex; align-items: center; gap: 6px; margin: -6px 0 0 -8px; }
+.ga-head h2 { margin: 0; font-size: 22px; line-height: 28px; }
+.ga-head button { width: 48px; height: 48px; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; display: grid; place-items: center; }
+.game-menu p.ga-say { margin: 0 4px 6px; text-align: left; font-size: 16px; line-height: 22px; color: var(--fg-on); }
+.ga-l { margin: 4px 0 -2px 4px; font-size: 17px; font-weight: 600; }
+.ga-fit { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 60px; padding: 0 4px; font-size: 17px; font-weight: 600; }
+.ga-fit small { display: block; font-size: 15px; font-weight: 400; line-height: 20px; color: var(--fg-on); }
+/* …and in Settings → Playback, under Game quality */
+.gq-open { width: 100%; font: inherit; color: inherit; background: none; border-width: 0; text-align: left; cursor: pointer; }
+.gq-open .chev { transition: transform .2s ease; } .gq-open[aria-expanded="true"] .chev { transform: rotate(90deg); }
+#gq-adv { border-top: 1px solid var(--line); }
+.set-row.gq-say { min-height: 0; padding-bottom: 2px; border-bottom: 0; }
+.set-row.gq-say .hint, .set-row.gq-fit .hint { white-space: normal; }
+.set-row.gq-fit { flex-wrap: nowrap; }
+#gq-adv .seg.sm button { min-width: 84px; min-height: 48px; }
+@media (max-width: 480px) {
+  #gq [data-gq-seg] button, .game-q:has([data-gq="custom"]) button { flex: 1 1 auto; padding: 0 2px; font-size: 13px; white-space: nowrap; }
+  #gq-adv .seg.sm button { min-width: 58px; padding: 0 10px; }
+}
+@media (prefers-reduced-motion: reduce) { .gq-open .chev { transition: none; } }
 @media (prefers-reduced-motion: reduce) { .game-msg .spin { animation: none; } }
 
 /* PS5 card: PlayStation blue, the face-button shapes, a Play pill */
@@ -1963,7 +2000,7 @@ body.flat .setup.has-games .ob-glow { display: block; }
 .fw h1 { margin-bottom: 4px; }
 .fw .btn { margin-top: 18px; }
 
-/* Who's watching */
+/* Select User */
 .whos { min-height: calc(100vh - 200px); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 56px; text-align: center; }
 .whos h1 { margin: 0; font-size: 52px; letter-spacing: -.03em; }
 .who-list { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 48px; }
@@ -1974,6 +2011,15 @@ body.flat .setup.has-games .ob-glow { display: block; }
 .who-p.on .who-av { box-shadow: 0 0 0 4px var(--fg), 0 20px 50px rgba(0,0,0,.45); }
 .who-lock { position: absolute; right: 4px; bottom: 4px; width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; background: var(--glass); border: 1px solid var(--glass-line); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); }
 .who-name { font-size: 22px; font-weight: 600; }
+/* (Before one is picked there is no bar: the middle of the screen; and on a phone, either way up, all of it is seen at once.) */
+.whos.first { position: fixed; inset: 0; min-height: 0; overflow-y: auto; box-sizing: border-box; padding: max(24px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom)); justify-content: safe center; }
+.whos.first > * { flex: none; }
+@media (max-width: 640px), (max-height: 520px) {
+  .whos { gap: 36px; } .whos h1 { font-size: 40px; } .who-list { gap: 32px; } .who-av { width: 120px; height: 120px; font-size: 48px; } .who-lock { width: 40px; height: 40px; right: 0; bottom: 0; }
+  .who-ask { font-size: 17px; }
+}
+@media (max-height: 520px) { .whos { gap: 18px; } .whos.first { padding-block: 16px; } .whos h1 { font-size: 32px; } .who-av { width: 96px; height: 96px; font-size: 40px; } .who-p { gap: 8px; } .who-name { font-size: 19px; } .who-lock { width: 34px; height: 34px; } .who-lock svg { width: 15px; height: 15px; } }
+.who-join { min-width: 200px; transition: opacity .2s; } .who-join.off { opacity: 0; visibility: hidden; }
 .who-ask { display: flex; align-items: center; gap: 18px; padding: 10px 12px 10px 24px; border-radius: 30px; background: var(--glass); border: 1px solid var(--glass-line); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); color: var(--fg-2); font-size: 19px; cursor: pointer; }
 
 /* A profile's PIN */
@@ -2295,11 +2341,6 @@ body.following .toast { z-index: 61; } /* (its messages over it: level with it, 
 #p-rear { display: inline-flex; align-items: center; gap: 6px; }
 #p-rear[hidden] { display: none; }
 
-/* On its own: "Follow Tesla", while the main screen plays. */
-.follow-offer { position: fixed; left: 50%; top: calc(16px + env(safe-area-inset-top)); transform: translateX(-50%); z-index: 45; display: flex; align-items: center; gap: 12px; height: 52px; padding: 0 22px; border-radius: 999px; color: var(--fg); font: 600 16px var(--font); }
-.follow-offer[hidden] { display: none; }
-.follow-offer .fo-t { font-weight: 400; color: #D1D1D6; max-width: 36vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.follow-offer .fo-t:empty { display: none; }
 /* A main screen, asked to sign a following screen in. */
 .rear-ask { z-index: 70; }
 .rear-ask h2 { margin: 0 0 12px; font-size: 24px; }
@@ -2400,10 +2441,8 @@ h2 .un-clear { margin-left: 12px; vertical-align: middle; font-size: 15px; }
 .f-sheet { z-index: 70; padding: 16px; overflow: auto; background: rgba(5,5,6,.66); animation: f-in .25s ease-out; }
 .fs-card { position: relative; isolation: isolate; width: min(640px, 100%); border-radius: 32px; background: var(--pane); border: 0; box-shadow: inset 0 0 0 1px rgba(255,255,255,.12), 0 24px 80px rgba(0,0,0,.5); outline: none; animation: f-up .5s cubic-bezier(.2,.8,.2,1); }
 body .f-sheet .fs-card:focus { outline: none; }
-body:has(.f-sheet) .follow-offer { visibility: hidden; }
 .f-sheet.wide .fs-card { width: min(880px, 100%); }
 .fs-in { padding: 24px; }
-.fs-asking { display: none; }
 .fs-in h2 { margin: 0; font-size: 22px; line-height: 28px; font-weight: 700; }
 .fs-in p { margin: 4px 0 0; font-size: 17px; line-height: 22px; color: var(--fg-on); }
 /* What the main screen plays: a still, its poster, or a screen with nothing on it. */
@@ -2413,6 +2452,13 @@ body:has(.f-sheet) .follow-offer { visibility: hidden; }
 .fs-in > .fs-live { margin-bottom: 16px; border-radius: 8px; max-height: 44vh; }
 .fs-bar { position: absolute; left: 16px; right: 16px; bottom: 16px; height: 4px; border-radius: 2px; overflow: hidden; background: rgba(255,255,255,.35); box-shadow: 0 0 12px rgba(0,0,0,.5); }
 .fs-bar i { display: block; height: 100%; background: var(--fg); transition: width .4s; }
+.fs-x { position: absolute; z-index: 2; top: 32px; right: 32px; width: 48px; height: 48px; background: rgba(28,28,32,.72); }
+.f-sheet.wide .fs-x { top: 16px; right: 16px; }
+@media (max-width: 640px) { .f-sheet .fs-x { top: 24px; right: 24px; } .f-sheet.wide .fs-x { top: 6px; right: 8px; } }
+.fs-prog { display: flex; align-items: center; gap: 12px; margin-top: 12px; font-size: 15px; line-height: 20px; color: var(--fg-on); }
+.fs-prog .fs-bar { position: static; flex: 1; box-shadow: none; background: rgba(255,255,255,.22); }
+.fs-left { flex: none; font-variant-numeric: tabular-nums; } .fs-left:empty { display: none; }
+.fs-in p.fs-now { margin: 0 0 4px; font-size: 15px; line-height: 20px; }
 .f-sheet.waits .fs-live > img { filter: brightness(.4); }
 .fs-ring { position: absolute; inset: 0; display: grid; place-items: center; color: var(--fg); } .fs-ring svg { animation: spin 1.1s linear infinite; }
 .fs-acts { display: flex; gap: 12px; margin-top: 24px; }
@@ -2431,38 +2477,60 @@ body:has(.f-sheet) .follow-offer { visibility: hidden; }
    the bar, for its words over a white film. */
 .f-sheet.full { padding: 0; overflow: hidden; background: #050506; }
 .f-sheet.full .fs-card { position: absolute; inset: 0; width: auto; border-radius: 0; background: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; animation: none; }
-.f-sheet.full .fs-in { position: absolute; inset: 0; padding: 0; }
+.f-sheet.full .fs-in { position: absolute; inset: 0; display: block; padding: 0; }
 .f-sheet.full .fs-live { position: absolute; inset: 0; margin: 0; max-height: none; height: 100%; aspect-ratio: auto; border-radius: 0; }
-.f-sheet.full .fs-live > :is(.fs-bar, .fs-ring) { display: none; }
-.f-sheet.full.waits .fs-live > img { filter: none; }
+.f-sheet.full .fs-live > .fs-bar { display: none; }
+.f-sheet.full .fs-x { top: calc(env(safe-area-inset-top, 0px) + 24px); right: 24px; }
+.f-sheet.full .fs-shade { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse 760px 420px at 0 100%, rgba(5,5,6,.94) 0, rgba(5,5,6,.86) 45%, transparent 100%), linear-gradient(0deg, rgba(5,5,6,.44) 0, rgba(5,5,6,.4) 130px, rgba(5,5,6,.12) 320px); }
 .f-sheet.full .fs-words { position: absolute; z-index: 1; left: 40px; bottom: 40px; width: min(480px, 40%); min-height: 66px; display: flex; flex-direction: column; justify-content: center; animation: f-up .6s cubic-bezier(.2,.8,.2,1) backwards; }
 .f-sheet.full .fs-words h2 { font-size: 28px; line-height: 34px; text-wrap: balance; }
-.f-sheet.full .fs-shade { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse 760px 420px at 0 100%, rgba(5,5,6,.94) 0, rgba(5,5,6,.86) 45%, transparent 100%), linear-gradient(0deg, rgba(5,5,6,.44) 0, rgba(5,5,6,.4) 130px, rgba(5,5,6,.12) 320px); }
-.f-sheet.full .fs-acts { position: absolute; z-index: 1; isolation: isolate; right: 40px; bottom: max(40px, env(safe-area-inset-bottom)); width: max-content; height: 66px; margin: 0; padding: 5px; box-sizing: border-box; flex-direction: row; align-items: center; gap: 8px; border-radius: 33px; background: rgba(36,36,42,.72); backdrop-filter: blur(16px) saturate(160%); -webkit-backdrop-filter: blur(16px) saturate(160%); box-shadow: inset 0 0 0 1px rgba(255,255,255,.16), 0 12px 40px rgba(0,0,0,.4); touch-action: none; white-space: nowrap; }
-.f-sheet.full .fs-acts .btn { position: relative; flex: none; min-width: 0; min-height: 56px; background: none; color: var(--fg); transition: none; }
-.f-sheet.full .fs-acts .btn:active { scale: none; }
-.f-sheet.full .fs-acts:not(.liquid) .btn.on { background: rgba(255,255,255,.14); }
-.f-sheet.full .fs-acts .btn[data-a="go"]:not(.fs-name) { min-width: 150px; }
-.f-sheet.full .fs-asking { display: flex; align-items: center; gap: 12px; padding: 0 8px 0 16px; font-size: 17px; font-weight: 600; }
-.f-sheet.full .fs-asking .fs-ring { position: static; } .fs-asking .fs-ring svg { width: 28px; height: 28px; }
-/* (Two or more on: each picture a part of the screen, its name at the top, and the one the lens is at lit.) */
-.f-sheet.full .fs-two { position: absolute; inset: 0; margin: 0; gap: 2px; grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
-.f-sheet.full .fs-pick { position: relative; padding: 0; border-radius: 0; overflow: hidden; } .f-sheet.full .fs-pick .fs-live { transition: opacity .35s; } .f-sheet.full .fs-pick:active { scale: none; }
-.f-sheet.full .fs-two:has(.on) .fs-pick:not(.on) .fs-live { opacity: .55; }
+.f-sheet.full .fs-acts { position: absolute; z-index: 1; right: 40px; bottom: max(40px, env(safe-area-inset-bottom)); height: 66px; margin: 0; padding: 5px; box-sizing: border-box; flex-direction: row; gap: 8px; border-radius: 33px; background: rgba(36,36,42,.82); box-shadow: inset 0 0 0 1px rgba(255,255,255,.16), 0 12px 40px rgba(0,0,0,.4); }
+.f-sheet.full .fs-acts .btn { flex: none; min-width: 120px; }
+.f-sheet.full .fs-acts .btn.quiet { background: none; } .f-sheet.full .fs-acts .btn:only-child.quiet { background: rgba(36,36,42,.82); }
+.f-sheet.full .fs-acts:has(> .btn:only-child) { height: 56px; padding: 0; background: none; box-shadow: none; }
+/* (Two to four: every picture has its name at the top and its Join, and the whole of it is the button.) */
+.f-sheet.full .fs-two { position: absolute; inset: 0; margin: 0; gap: 2px; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); }
+.f-sheet.full .fs-two.n3 > :first-child { grid-row: span 2; }
+.f-sheet.full .fs-pick { position: relative; padding: 0; border-radius: 0; overflow: hidden; } .f-sheet.full .fs-pick:active { scale: none; } .f-sheet.full .fs-pick:focus-visible { outline-offset: -4px; }
+.f-sheet.full .fs-pick .fs-live > span:not(.fs-bar) { display: none; }
 .f-sheet.full .fs-pick .fs-t { position: absolute; inset: 0 0 auto; padding: 32px 40px 80px; background: linear-gradient(180deg, rgba(5,5,6,.86) 0, rgba(5,5,6,.8) 96px, transparent); }
 .f-sheet.full .fs-pick .fs-t > b { font-size: 28px; line-height: 34px; font-weight: 700; } .f-sheet.full .fs-pick .fs-t > span { font-size: 17px; line-height: 22px; }
-.f-sheet.full.wide .fs-words { position: absolute; width: 1px; min-height: 0; height: 1px; overflow: hidden; clip-path: inset(50%); } /* (said, not shown: the pictures and the bar ask it) */
-.f-sheet.full.wide .fs-shade { background: linear-gradient(0deg, rgba(5,5,6,.44) 0, rgba(5,5,6,.4) 130px, transparent 320px); }
-.f-sheet.full.wide .fs-acts { left: 0; right: 0; margin: auto; }
+.f-sheet.full .fs-go { position: absolute; right: 24px; bottom: max(24px, env(safe-area-inset-bottom)); min-width: 96px; height: 48px; padding: 0 20px; display: grid; place-items: center; box-sizing: border-box; border-radius: 24px; background: rgba(36,36,42,.82); box-shadow: inset 0 0 0 1px rgba(255,255,255,.16); font-size: 17px; font-weight: 600; transition: background .15s, color .15s; }
+@media (hover: hover) { .f-sheet.full .fs-pick:hover .fs-go { background: var(--fg); color: var(--bg); } }
+.f-sheet.full.wide .fs-words { width: 1px; min-height: 0; height: 1px; overflow: hidden; clip-path: inset(50%); } /* (said, not shown: the pictures ask it) */
+.f-sheet.full.wide .fs-shade, .f-sheet.full:has(.fs-live.idle) .fs-shade { display: none; }
+/* (Not now is where the ✕ is, and does its work; Leave stands beside it. The name under them makes room.) */
+.f-sheet.full.wide .fs-acts { left: auto; right: 24px; top: calc(env(safe-area-inset-top, 0px) + 24px); bottom: auto; height: 48px; padding: 0; }
+.f-sheet.full.wide .fs-acts .btn { min-width: 0; min-height: 48px; padding: 0 20px; box-shadow: inset 0 0 0 1px rgba(255,255,255,.16); }
+.f-sheet.full.wide:has(.fs-acts):not(:has(.fs-leave)) .fs-x { display: none; }
+.f-sheet.full.wide:has(.fs-leave) .fs-acts { right: 84px; }
+.f-sheet.full { --corner: 88px; } .f-sheet.full:has(.fs-acts) { --corner: 144px; } .f-sheet.full:has(.fs-leave) { --corner: 188px; }
+.f-sheet.full .fs-two > :nth-child(2) .fs-t { padding-right: var(--corner); }
 @media (max-width: 640px) {
-  .f-sheet.full .fs-words { left: 16px; right: 16px; width: auto; top: calc(env(safe-area-inset-top, 0px) + 24px); bottom: auto; }
+  .f-sheet.full .fs-x { right: 16px; }
+  .f-sheet.full .fs-words { left: 16px; right: 16px; width: auto; top: calc(env(safe-area-inset-top, 0px) + 24px); bottom: auto; justify-content: flex-start; }
+  .f-sheet.full:has(.fs-x) .fs-words > :is(p, h2) { padding-right: 56px; }
   .f-sheet.full .fs-shade { background: linear-gradient(180deg, rgba(5,5,6,.88) 0, rgba(5,5,6,.8) 130px, transparent 300px), linear-gradient(0deg, rgba(5,5,6,.44) 0, rgba(5,5,6,.4) 130px, transparent 280px); }
-  .f-sheet.full .fs-acts { left: 0; right: 0; bottom: max(32px, env(safe-area-inset-bottom)); margin: auto; } .f-sheet.full .fs-acts .btn { padding: 0 16px; }
-  .f-sheet.full .fs-acts .btn[data-a="go"]:not(.fs-name) { min-width: 120px; }
-  .f-sheet.full .fs-two { grid-auto-flow: row; grid-auto-columns: auto; grid-auto-rows: minmax(0, 1fr); }
-  .f-sheet.full .fs-pick .fs-t { padding: 24px 16px 64px; } .f-sheet.full .fs-pick .fs-t > b { font-size: 22px; line-height: 28px; }
+  .f-sheet.full .fs-acts { left: 0; right: 0; width: max-content; margin: auto; bottom: max(32px, env(safe-area-inset-bottom)); }
+  .f-sheet.full .fs-two { grid-template-columns: minmax(0, 1fr); } .f-sheet.full .fs-two.n3 > :first-child { grid-row: auto; }
+  .f-sheet.full .fs-go { right: 16px; bottom: 16px; }
+  .f-sheet.full.wide .fs-acts { right: 16px; margin: 0; } .f-sheet.full.wide:has(.fs-leave) .fs-acts { right: 72px; }
+  .f-sheet.full .fs-two > :nth-child(2) .fs-t { padding-right: 16px; } .f-sheet.full .fs-two > :first-child .fs-t { padding-top: calc(env(safe-area-inset-top, 0px) + 24px); padding-right: var(--corner); }
+}
+@media (max-width: 640px), (max-height: 520px) {
+  .f-sheet.full .fs-pick .fs-t { padding: 24px 16px 32px; background: linear-gradient(180deg, rgba(5,5,6,.82) 0, rgba(5,5,6,.7) 60%, transparent); }
+  .f-sheet.full .fs-pick .fs-t > b { font-size: 22px; line-height: 28px; } .f-sheet.full .fs-pick .fs-t > span { margin-top: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .f-sheet.full .fs-words { animation: f-in .2s; } }
+/* Five or more on: a list that scrolls, its heading and the ✕ staying where they are. */
+.f-sheet.many .fs-in { display: flex; flex-direction: column; max-height: calc(100dvh - 32px); box-sizing: border-box; }
+.f-sheet.many .fs-words { flex: none; padding-right: 48px; } .f-sheet.many .fs-x { top: 14px; right: 14px; }
+.f-sheet.many .fs-acts { flex: none; margin-top: 16px; } .f-sheet.many .fs-acts .btn { flex: 1 1 0; }
+.fs-list { min-height: 0; margin: 16px -8px 0; padding: 0 8px; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 8px; }
+.fs-list .fs-pick { flex: none; display: flex; align-items: center; gap: 8px; border-radius: 20px; }
+.fs-list .fs-live { flex: none; width: 128px; border-radius: 12px; } .fs-list .fs-live > svg { width: 32px; height: 32px; } .fs-list .fs-live > .fs-bar { left: 8px; right: 8px; bottom: 8px; }
+.fs-list .fs-live > span:not(.fs-bar) { display: none; }
+.fs-list .fs-t { flex: 1; min-width: 0; padding: 0 8px; }
 /* The picture on its way from the sheet to the whole screen (over the player, which takes the touches). */
 .f-grow { position: fixed; inset: 0; z-index: 69; width: 100%; height: 100%; object-fit: contain; background: #000; pointer-events: none; }
 @keyframes f-in { from { opacity: 0; } }
@@ -2559,6 +2627,7 @@ body:not(.rm) .follow.locked .f-np .np-ctl .np-play { background: rgba(245,245,2
 .set-row.scr.ask .row-btns { margin: 0 0 0 auto; flex-wrap: nowrap; gap: 10px; }
 .set-row.scr .sk-av { width: 40px; height: 40px; border-radius: 11px; }
 @media (max-width: 640px) { .set-row.scr .seg.sm { order: 1; margin-left: 56px; flex: 1 1 calc(100% - 56px); } .set-row.scr .seg.sm button { flex: 1 1 0; padding: 0 8px; } .set-row.scr .scr-acts { margin-left: auto; } .set-row.scr .scr-acts > * { min-width: 0; padding: 0 14px; } .set-row.scr .scr-gap { display: none; } .set-row.scr .hint { white-space: normal; } } /* (narrow: the buttons beside the name, its state on as many lines as it takes, the levels under it) */
+@media (min-width: 641px) and (max-width: 1000px) { .sheet-card:has(> .news-sheet) { padding: 24px; } .svc-choices { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; } .svc-choice.mid { min-height: 92px; padding: 12px; } .svc-choice.mid b { font-size: 17px; } }
 @media (max-width: 640px) { .svc-choice { min-height: 76px; padding: 12px; gap: 12px; flex-wrap: wrap; } }
 
 /* A window narrower than 1000px stacks the card (code above, words below), which needs up to 1120px of height.
@@ -2725,6 +2794,9 @@ body.flat .glass-btn.bt-white { background-color: var(--fg) !important; }
 @keyframes ii-ripple { 0% { opacity: .6; transform: scale(1); animation-timing-function: cubic-bezier(.2,.6,.3,1); } 26%, 100% { opacity: 0; transform: scale(1.45); } }
 :root.bt-hidden .ii-btn::after { animation-play-state: paused; }
 @media (prefers-reduced-motion: reduce) { .ii-btn::after { animation: none; } }
+/* The Join button (public/join.js): another screen is on; white with its screen filled, this one has joined it. */
+.join-btn.on { background: var(--fg); color: var(--bg); }
+.join-btn.on rect { fill: currentColor; }
 /* Several notices: a short list (the compact sheet, as the gear's "Sign in again"). */
 .ii-list .so-head h2 { font-size: 26px; }
 .ii-row { display: flex; align-items: center; gap: 16px; width: 100%; min-height: 72px; padding: 0; border: 0; border-top: 1px solid var(--line); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
@@ -3143,7 +3215,7 @@ body.scrolled:has(#pv-bb) .bar { background: linear-gradient(var(--bg) 30%, rgba
 .flw-i.lvl-watch { box-shadow: 0 0 0 3px #AEAEB2, 0 0 0 5px #1c1c1e; } .flw-i.lvl-control { box-shadow: 0 0 0 3px #64D2FF, 0 0 0 5px #1c1c1e; } .flw-i.lvl-choose { box-shadow: 0 0 0 3px #30D158, 0 0 0 5px #1c1c1e; }
 .flw-i.off { opacity: .45; box-shadow: 0 0 0 3px #636366, 0 0 0 5px #1c1c1e; }
 .flw .flw-i + .flw-i { margin-left: -4px; }
-#p-rear:has(.flw) { padding-left: 12px; gap: 10px; }
+#p-rear:has(.flw) { padding: 0 8px; gap: 10px; } /* (one follower: as round as the icons beside it) */
 .fl-top .flw-i { width: 36px; height: 36px; }
 /* Two of a kind are numbered ("iPad 2"): the badge carries the number ("I2") inside the same ring, in smaller type. */
 .flw-i.n2 { font-size: 13px; letter-spacing: -.02em; } .flw-i.n3 { font-size: 11px; letter-spacing: -.04em; }
@@ -3211,6 +3283,22 @@ body.flat .lk-card { backdrop-filter: none; -webkit-backdrop-filter: none; backg
 .joins-at > .seg { justify-self: start; }
 .joins-at > .lv-say { grid-column: 2; font-size: 17px; line-height: 1.35; }
 @media (max-width: 1000px) { .joins-at { justify-content: center; } .joins-at > .lv-say { grid-column: 1 / -1; justify-items: center; text-align: center; } } /* (the sheet stacked and centred) */
+/* Between a phone and the vehicle (a small tablet, a folding phone opened): the code beside its words, and no larger than they need. */
+@media (min-width: 641px) and (max-width: 1000px) {
+  .sheet-card:has(> .pair-sheet) { width: min(700px, 100%); padding: 24px; border-radius: 32px; }
+  .pair-tabs { margin-bottom: 20px; }
+  .pair-sheet { flex-direction: row; justify-content: center; gap: 24px; text-align: left; }
+  .pair-sheet .qr { width: 220px; height: 220px; padding: 14px; border-radius: 20px; }
+  .pair-sheet .sc-body { align-items: flex-start; gap: 12px; }
+  .pair-sheet .sc-body h1 { font-size: 34px; }
+  .pair-sheet .sc-lede, .pair-sheet .sc-count { font-size: 17px; }
+  .pair-sheet .row-btns { margin: 4px 0 0; gap: 8px; }
+  .pair-sheet .btn { min-height: 48px; padding: 0 20px; font-size: 17px; }
+  .joins-at { justify-content: start; margin: 0; }
+  .joins-at > .lv-say { justify-items: start; text-align: left; }
+  .sheet-foot { margin-top: 16px; }
+}
+@media (min-width: 641px) and (max-width: 1000px) and (max-height: 600px) { .pair-sheet .sc-tile { display: none; } }
 .pair-sheet .qr, .sheet-foot { transition: opacity .15s ease; }
 .pair-sheet .qr.swapping, .sheet-foot.swapping { opacity: .35; }
 /* A row's level just set (the player's list of followers, Settings → Devices, the phones on the pairing sheet): a line under
@@ -3238,7 +3326,7 @@ body.flat .lk-card { backdrop-filter: none; -webkit-backdrop-filter: none; backg
 .guest-back { flex: 0 0 auto; padding: 0 22px 0 18px; cursor: pointer; }
 .guest-pill[hidden], .guest-back[hidden] { display: none; }
 body.flat .guest-pill { backdrop-filter: none; -webkit-backdrop-filter: none; background-color: var(--panel-2); }
-body.guest :is(.brand, .bar-name, #info-btn, #remote-btn, #fs-btn, #settings-btn, #who-btn, #news), body.guest button[data-fav] { display: none !important; }
+body.guest :is(.brand, .bar-name, #info-btn, #join-btn, #remote-btn, #fs-btn, #settings-btn, #who-btn, #news), body.guest button[data-fav] { display: none !important; }
 .guest-where { margin: 18px 0 0; font-size: 17px; }
 .item-sheet .guest-where { margin: 6px 0 0; font-size: 15px; text-align: center; }
 .is-head img.square { width: 72px; height: 72px; object-fit: contain; }
@@ -3274,6 +3362,9 @@ body:has(> .game) .toast { z-index: 61; } /* (who chose the game, over it: level
   .bar .brand { display: none; }
   .bar-name { display: block; flex: 1 1 auto; min-width: 0; font-size: 22px; line-height: 1.2; font-weight: 700; letter-spacing: -.03em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 12px rgba(0,0,0,.5); }
   .bar.titled .bar-name { display: none; }
+  /* (room for the marks that float in the bar: the Join button, the (i)) */
+  .bar:has(:is(#join-btn, #info-btn):not([hidden])) .bar-name { padding-right: 54px; }
+  .bar:has(#join-btn:not([hidden])):has(#info-btn:not([hidden])) .bar-name { padding-right: 108px; }
   .bar.titled .back-pill { margin-right: auto; }
   .bar .search { display: none; }
   .bar .s-open { display: grid; }

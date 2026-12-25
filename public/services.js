@@ -53,7 +53,7 @@ export const SERVICES = [
   { id: 'plexlive', name: 'Plex Channels', type: 'watch', shelf: 'services', what: 'Uses your Plex sign-in', tile: { cls: 'kind-plex', icon: 'plex' }, kinds: ['plexlive'], add: { post: '/api/plexlive/enable', body: { on: true } }, after: 'plex' }, // (Plex's free channels, on the Live TV page)
   { id: 'youtube', name: 'YouTube', type: 'watch', shelf: 'services', what: 'Your Google account', tile: { cls: 'kind-youtube', icon: 'youtube' }, kinds: ['youtube'], add: { post: '/api/yt/enable', body: {} }, signin: '#/yt-signin' },
   { id: 'twitch', name: 'Twitch', type: 'watch', shelf: 'services', what: 'Live streams and past broadcasts', tile: { cls: 'kind-twitch', icon: 'twitch' }, kinds: ['twitch'], add: { post: '/api/twitch/enable', body: {} }, signin: '#/twitch-signin' },
-  { id: 'stremio', name: 'Stremio', type: 'watch', shelf: 'services', what: 'Your Stremio account and add-ons', tile: { cls: 'kind-stremio', icon: 'stremio' }, kinds: ['stremio'], add: { go: '#/stremio-signin' }, billboard: true },
+  { id: 'stremio', name: 'Stremio', type: 'watch', shelf: 'services', what: 'Your Stremio account, or add-ons by link', tile: { cls: 'kind-stremio', icon: 'stremio' }, kinds: ['stremio'], add: { go: '#/stremio-signin' }, billboard: true },
   { id: 'browser', name: 'Browser', type: 'watch', shelf: 'services', what: 'Any website', tile: { cls: 'kind-plain', icon: 'globe' }, flag: 'browser', plain: true, add: { post: '/api/browse/enable' }, manage: '#/settings/browser', needs: 'browserOk', fixed: true }, // (`plain`: nothing to sign in to)
   web('disney', 'Disney+', 'Sign in with your account', true), // (at most 480p seen, 2026-12)
   web('hbomax', 'HBO Max', 'Sign in with your account', true),
