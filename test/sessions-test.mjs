@@ -75,6 +75,10 @@ ok(sessions.note({ sid: 'meas-old', who: 'owner', kind: 'video', svc: 'youtube',
   ok(pace.since('owner|car', 0, t).gaps === 1 && pace.since('owner|car', t, t).gaps === 0 && pace.since('42|car', 0, t) === null, 'streams of one session add up; another time or person is apart');
   const c = stream(false); pace.watch(c, 'file|car', () => t); c.write('x');
   ok(pace.since('file|car', 0, t) === null, 'a video that isn’t recorded as it plays is not counted');
+  // Why it stopped, in words; anything else a page sends is left out.
+  { const s = { start: 0, troubles: sessions.cleanTroubles([[30, 's', 'quiet', 3], [163, 'r', 'silent', 15], [164, 'r', 'constructor', 1], [165, 'r', 'answer', 502], [278, 'b', 'x', 112.4], ['<b>', 'q', 'net'], 7]), pace: { runs: [{ at: 0, ms: 172e3, by: 'vehicle', took: 14e3 }, { at: 172e3, ms: 95e3, by: 'vehicle', took: 0 }] } };
+    ok(JSON.stringify(sessions.troubleFacts(s)) === JSON.stringify([['Why it stopped', '0:30 ran dry, nothing arrived for 3 s; 2:43 connected again, nothing arrived for 15 s; 2:45 connected again, the server answered 502; 4:38 arriving again after 112.4 s'],
+      ['Sent by the server', '0:00 for 2:52, ended by the vehicle, nothing taken for the last 14 s; 2:52 for 1:35, ended by the vehicle']]) && !sessions.troubleFacts({}).length, 'why a playback stopped is told, beside what the server sent'); }
   const kept = sessions.note({ sid: 'paced', who: 'owner', kind: 'video', svc: 'netflix', secs: 60, done: true, pace: w }, now);
   ok(JSON.stringify(sessions.paceFacts(kept.pace)) === JSON.stringify([['Recording', 'kept up'], ['Waited for the connection', '3.0 s, 3.0 s at most']]) && sessions.paceFacts(undefined).length === 0, 'the admin page says which it was');
   // The pictures: how many the service's player showed beside how many were recorded.

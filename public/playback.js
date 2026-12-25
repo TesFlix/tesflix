@@ -1820,7 +1820,7 @@ function reportHealth(done = true) {
   api('/api/health', { body: { kind: (sources().find(x => x.id === current.sk) || {}).kind || current.sk, live: !!current.live, size: s.size, screen: `${innerWidth}×${innerHeight} at ${Math.round(devicePixelRatio * 100) / 100}x`, mode: s.mode, codec: s.codec,
     drawn: s.drawn, dropped: s.dropped, stalls: s.stalls, reconnects: s.reconnects, secs, over: s.over, turns: s.turns, playMs: Math.round(s.playMs), fps: s.fps, step: s.step, unseen: s.unseen, // (what the screen could draw: player.js stats)
     gaps: s.gaps, gapMax: s.gapMax, leadMin: s.leadMin, long: s.long, longMax: s.longMax, hitch: s.hitch, speed: pageSpeed().ms, cores: pageSpeed().cores, // (how the sound kept up, and what class of device: player.js)
-    sid: current.sid, done, title: current.title || '', sub: current.about ?? current.subtitle ?? '', tl: current.tl, build: myBuild() } }).catch(() => {});
+    sid: current.sid, done, title: current.title || '', sub: current.about ?? current.subtitle ?? '', tl: current.tl, troubles: s.troubles, build: myBuild() } }).catch(() => {});
 }
 export function closePlayer(silent, nextSk = '') {
   if (shortsOn) renderShorts(false); // (a Short's own look goes with it: renderShorts)

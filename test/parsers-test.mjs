@@ -1990,7 +1990,12 @@ lines
 // Moving a title about in a player on the server (lib/seek.js): where it is and how long it is, read off a page made up here, and a move made in it.
 {
   const vm = await import('node:vm');
-  const { seeker, whereOf } = await import('../lib/seek.js');
+  const { seeker, whereOf, grown, unsure } = await import('../lib/seek.js');
+  // Live though its player gives it a length, on any service: that length grows. A film's doesn't, and isn't held up to tell.
+  { const it = {}, look = (secs, end, vt, id = 'a') => grown(it, id, { end, vt }, secs * 1000);
+    const first = look(0, 100, 90), ask = unsure(it, { dur: 100, end: 100, vt: 90 }), second = look(1, 101, 91), film = {};
+    grown(film, 'f', { end: 6000, vt: 60 }, 0); const quick = !unsure(film, { dur: 6000, end: 6000, vt: 60 });
+    check(first === null && ask && second === 10 && look(2, 0, 0) === 0 && look(3, 6000, 5, 'b') === null && quick && grown(film, 'f', { end: 6000, vt: 61 }, 1000) === null, 'live told by a length that grows', { first, ask, second, quick }); }
   const page = (v, labels = []) => {
     const label = (s) => ({ textContent: s, children: [] });
     const all = (q) => q === '*' ? [v] : /video/.test(q) ? [v] : q === 'span, div, time, p' ? labels.map(label) : [];
