@@ -344,7 +344,7 @@ export function playGame(canvas, opts) {
   ws.onerror = () => {};
 
   // ---- controller ----
-  let lastSent = '', lastAt = 0, comboSince = 0, menuOpen = false;
+  let lastSent = '', lastAt = 0, comboSince = 0, menuOpen = false, letGo = false;
   const pad = new DataView(new ArrayBuffer(17));
   pad.setUint8(0, 1);
   const allPads = () => navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [];
@@ -364,6 +364,7 @@ export function playGame(canvas, opts) {
     }
     comboSince = 0;
     if (menuOpen) return; // the menu has the controller
+    if (letGo) { if (gp && gp.buttons.some(x => x && x.pressed)) return; letGo = false; } // (the press that closed it isn't one in the game)
     let buttons = touch.buttons;
     for (const [i, bit] of MAP) if (b(i)) buttons |= bit;
     const val = (i) => (gp && gp.buttons[i] && gp.buttons[i].value) || 0;
@@ -414,7 +415,8 @@ export function playGame(canvas, opts) {
     setQuiet(on) { quiet = !!on; if (vol) vol.gain.setTargetAtTime(quiet ? 0 : 1, audio.currentTime, 0.015); },
     /** Xbox: the data limit chosen during the game, {kbps, auto} (lib/games/xbox.js). */
     rate(r) { if (ws.readyState === 1) ws.send(JSON.stringify({ cmd: 'rate', ...r })); },
-    menuClosed() { menuOpen = false; comboSince = 0; lastSent = ''; },
+    menuOpened() { menuOpen = true; },
+    menuClosed() { menuOpen = false; letGo = true; comboSince = 0; lastSent = ''; },
     /** The touch controller's state: {buttons, l2, r2, lx, ly, rx, ry} (sticks -1…1). */
     setTouch(t) { Object.assign(touch, t); readPad(); },
     send(cmd) { if (ws.readyState === 1) ws.send(JSON.stringify({ cmd })); },

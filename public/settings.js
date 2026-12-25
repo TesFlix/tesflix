@@ -56,7 +56,7 @@ const gameRows = (open = false) => {
     <button type="button" class="set-row gq-open" id="gq-open" aria-expanded="${open}" aria-controls="gq-adv"><span class="set-label grow">Advanced options</span>${CHEVRON}</button>
     <div id="gq-adv"${open ? '' : ' hidden'}><div class="set-row gq-say"><span class="hint">${ADVANCED_SAY}</span></div>
       <div class="set-row"><span class="set-label">Resolution</span>${optSeg('height', o.height, [[1080, '1080p'], [720, '720p']])}</div>
-      <div class="set-row"><span><span class="set-label">Frames a second</span><span class="hint">Xbox is always 60</span></span>${optSeg('fps', o.fps, [[60, '60'], [30, '30']])}</div>
+      <div class="set-row"><span class="set-label">Frames a second</span>${optSeg('fps', o.fps, [[60, '60'], [30, '30']])}</div>
       <label class="set-row gq-fit"><span><span class="set-label">Adjust to my connection</span><span class="hint">${FIT_SAY(o)}</span></span><input type="checkbox" class="switch" id="gq-fit" ${o.fit ? 'checked' : ''}></label></div>`;
 };
 const optSeg = (k, now, list) => `<div class="seg sm" role="radiogroup" data-gq-opt="${k}">${list.map(([v, l]) => `<button type="button" role="radio" aria-checked="${v === now}" class="${v === now ? 'on' : ''}" data-v="${v}">${l}</button>`).join('')}</div>`;
