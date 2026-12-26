@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 // (the slowest first, so none is left running by itself at the end)
 const TOGETHER = ['run-friends', 'pickup-test', 'phone-test', 'watch-test', 'games-test', 'moonlight-test', 'pagevideo-test', 'game-delay-test', 'mirror-test', 'multiview-follow-test', 'follow-sound-test',
-  'relay-check', 'relay-live-check', 'demux-test', 'devbrowse-test', 'routes-test', 'parsers-test', 'playlist-test', 'plex-lookup-test', 'remote-test', 'follow-test', 'takeover-test', 'browsers-test',
+  'relay-check', 'relay-live-check', 'demux-test', 'devbrowse-test', 'routes-test', 'parsers-test', 'playlist-test', 'plex-lookup-test', 'remote-test', 'follow-test', 'takeover-test', 'browsers-test', 'bringup-test',
   'multiview-ui-test', 'profiles-test', 'touchpad-test', 'notices-test', 'signins-test', 'tickets-test', 'sessions-test', 'warm-test', 'browsermem-test', 'rollup-test', 'live-test', 'rename-test', 'name-check-test'];
 const ALONE = ['multiview-test', 'devices-test', 'devices-home-test', 'devices-title-test'];
 const NOT_RUN = ['friends-test']; // (run-friends runs it)
