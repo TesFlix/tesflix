@@ -246,7 +246,7 @@ async function today() {
     : `<b>The server started</b> on build ${esc(x.build)} ${x.ok ? 'and passed its start-up checks.' : 'and a start-up check failed.'}`}</td><td class="r">${
     x.kind === 'worked' ? `<button class="link" data-open="${x.ticket.n}">#${x.ticket.n}</button>` : x.kind === 'restart' ? '<button class="link" data-go="server">Server</button>' : ''}</td></tr>`).join('');
   el.innerHTML = `<h1 class="lead">${n ? `${n < WORDS.length ? WORDS[n] : n} ${n === 1 ? 'thing' : 'things'} for you to do` : 'Nothing for you to do'}</h1>
-    <p class="muted">${d.dealt.length ? `${plural(d.dealt.length, 'other thing')} today needed nothing from you.` : 'Nothing else has happened today.'}</p>
+    <p class="muted">${d.dealt.length ? `${plural(d.dealt.length, 'other thing')} today needed nothing from you.` : 'Nothing else has happened today.'} <button class="link" id="day-copy">Copy the last day’s report</button></p>
     ${n ? `<h2>For you</h2><div class="todo">${todo}</div>${d.more ? `<p class="muted gap">And ${d.more} more under <button class="link" data-go="problems">Problems</button>.</p>` : ''}` : ''}
     ${d.week ? `<div class="hrow"><h2>This week</h2><span class="sub">against the week before</span><span class="grow"></span>${numbersLink('tw-n')}</div>
     <div class="tiles" id="tw">${['sessions', 'sessions', 'speed', 'problems'].map((g, k) => `<button class="tile" data-go="${g}"><div class="l">${['Watched', 'Went smoothly', 'A video’s first picture, usually', 'Times something failed'][k]}</div><div class="v" id="tw-v${k}"></div><div class="d" id="tw-d${k}"></div><div id="tw-s${k}"></div></button>`).join('')}</div>` : ''}
@@ -255,6 +255,9 @@ async function today() {
     <h2>Asked for and refused</h2>
     <p class="muted read">One asked for again and again is likely our own page asking by itself: worth passing on.</p>
     ${d.refusals.length ? `<table class="wide gap"><thead><tr><th>Who</th><th>What their page asked for</th><th class="r">Times in 30 days</th><th>Last</th><th></th></tr></thead><tbody>${d.refusals.map(r => `<tr><td>${esc(r.name)}</td><td>${asked(r.op)}</td><td class="r">${r.n}</td><td class="muted">${esc(when(r.last))}</td><td>${r.often ? '<span class="tag x">asked often</span>' : ''}</td></tr>`).join('')}</tbody></table>` : '<p class="ok-line gap">Nothing has been refused in the last 30 days.</p>'}`;
+  $('day-copy').addEventListener('click', async () => {
+    try { const r = await fetch('/api/admin/report', { credentials: 'same-origin' }); if (!r.ok) throw new Error(); await navigator.clipboard.writeText(await r.text()); say('Copied. Names and titles are left out.'); } catch { say('Couldn’t copy the report.'); }
+  });
   if (d.week) { redraw = () => weekTiles(d.week); redraw(); }
 }
 // This week's four tiles, each with its last 14 days (the week before in grey).

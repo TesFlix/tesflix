@@ -183,6 +183,27 @@ ok(slept.holes.length === 1 && sessions.watched(slept) === 600, `a page not hear
 const two = sessions.sittings([{ sid: 'a', kind: 'video', who: 'o', svc: 'plex', title: 'T', start: now - 9000e3, end: now - 8000e3, secs: 1000, tl: [[0, 'p'], [100, 'z']] }, { sid: 'b', kind: 'video', who: 'o', svc: 'plex', title: 'T', start: now - 7900e3, end: now - 7800e3, secs: 100, tl: [[0, 'p']] }])[0];
 ok(two.starts === 2 && two.secs === 1100 && sessions.watched(two) === 200, 'a sitting of two starts is watched for its parts together');
 
+// A playback that went badly is a problem of its own, once a session for each kind, and the day's report says all of it.
+{
+  const start = now - 3600e3, base = { sid: 'bad1', kind: 'video', who: 'friend:42', car: 'abcdef123456', svc: 'netflix', title: 'Harbor Lights', start, end: now, secs: 600, drawn: 9000, dropped: 0, over: 0, done: true, build: 'abc1234' };
+  const paused = { ...base, tl: [[0, 'p'], [100, 's'], [112, 'p'], [300, 's'], [304, 'p']], troubles: [[100, 's', 'quiet', 12], [300, 's', 'quiet', 4]] };
+  const codes = (s, began) => sessions.findings(s, began).map(f => f.code).join();
+  const f = sessions.findings(paused)[0];
+  ok(codes(paused) === 'PLAY_PAUSED' && f.error === 'Playback paused to load: nothing arrived from the server' && f.detail.startsWith('2 pauses, 16 s'), `playback that kept pausing is a problem, with its reason (${f.error}; ${f.detail})`);
+  ok(codes({ ...base, tl: [[0, 'p'], [100, 's'], [104, 'p']] }) === '' && codes({ ...base, tl: [[0, 'p']] }) === '' && codes({ ...paused, kind: 'music' }) === '', '…one short pause, a smooth one and music are not');
+  ok(codes({ ...base, tl: [[0, 'p'], [500, 'e']], troubles: [[500, 'e', 'decode', 0]] }) === 'PLAY_STOPPED' && codes({ ...base, tl: [[0, 'p']], troubles: [[1, 'r', 'net', 0], [2, 'r', 'net', 0], [9, 'r', 'ended', 0]], gaps: 6, dropped: 900 }) === 'PLAY_DROPPED,PLAY_PICTURES,PLAY_SOUND', '…stopped by an error, connected again and again, pictures left out and broken sound are');
+  ok(codes(paused, start + 200e3) === '' && codes(paused, start + 2000e3) === 'PLAY_PAUSED', '…but not what a restart of the server did');
+  ok(codes({ ...base, secs: 9000, tl: [[0, 'p'], [600, 's']], holes: [[602, 9000]] }) === '', '…nor a screen that slept while it loaded');
+  ok(sessions.newFindings(paused).length === 1 && sessions.newFindings(paused).length === 0, '…told once for a session, however often its page reports');
+  const { report } = await import('../lib/report.js');
+  const t = { n: 1030, state: 'open', first: now - 600e3, last: now - 600e3, count: 1, svc: 'netflix', op: 'playback', title: f.error, code: f.code, people: ['friend:42'], firstBuild: 'abc1234', times: [{ at: now - 600e3, detail: f.detail }] };
+  const text = report({ now, tickets: [t, { ...t, n: 1001, state: 'fixed' }], list: [{ ...paused, id: 'netflix', wait: 2400, ...sessions.verdict(paused, now) }],
+    records: [{ kind: 'problem', at: now - 60e3, svc: 'browser', op: 'start', error: 'Chrome didn’t start on the server.', who: 'owner', ms: 32000, steps: ['sound and screen 700'] }, { kind: 'time', at: now, svc: 'netflix', op: 'first picture', ms: 9000, steps: [] }], svcName: (x) => ({ netflix: 'Netflix' }[x] || x) });
+  ok(/#1030 \[new\] Netflix, playback/.test(text) && !text.includes('#1001') && /Why it stopped: 1:40 ran dry/.test(text) && /Chrome didn’t start/.test(text) && /first picture: 9\.0 s/.test(text), 'the day’s report has the open problems, why playback stopped, each failure and the slowest starts');
+  ok(!/Harbor|friend:42|abcdef/.test(text) && /friend 1/.test(text), '…with no title, account or screen’s own id in it');
+  ok(report({}).includes('OPEN PROBLEMS (0)\n  none'), '…and says so when there is nothing');
+}
+
 fs.rmSync(dir, { recursive: true, force: true });
 if (failed) { console.error(`sessions: ${failed} failed`); process.exit(1); }
 console.log('sessions: all good');

@@ -2161,7 +2161,8 @@ app.post('/api/health', (req, res) => {
   if (b.music || (b.sid && b.done === false)) playbacks.pop(); // (music, or (still going: only the session is brought up to date)
   if (playbacks.length > 30) playbacks.shift();
   // (a page from before sessions sends no id: each of its reports is a session that has ended)
-  sessions.note({ ...b, pace: b.music ? null : pace.since(paceKey(req, req.get('x-tc-car')), Date.now() - n(b.secs, 1e6) * 1000 - 10e3), sid: b.sid || crypto.randomBytes(9).toString('base64url'), done: b.done !== false, kind: b.music ? 'music' : 'video', svc: t(b.kind), who: w.role === 'friend' ? `friend:${w.uid}` : 'owner', car: String(req.get('x-tc-car') || '').slice(0, 12), build: b.build });
+  const s = sessions.note({ ...b, pace: b.music ? null : pace.since(paceKey(req, req.get('x-tc-car')), Date.now() - n(b.secs, 1e6) * 1000 - 10e3), sid: b.sid || crypto.randomBytes(9).toString('base64url'), done: b.done !== false, kind: b.music ? 'music' : 'video', svc: t(b.kind), who: w.role === 'friend' ? `friend:${w.uid}` : 'owner', car: String(req.get('x-tc-car') || '').slice(0, 12), build: b.build });
+  if (s) for (const f of sessions.newFindings(s, Date.now() - process.uptime() * 1000)) log.problem({ svc: s.svc, op: 'playback', who: s.who, car: s.car, ...f }); // (into Problems: a film that keeps stopping fails no request)
   res.status(204).end();
 });
 // The steering-wheel presses the check page received lately, for the owner to read after a drive.
