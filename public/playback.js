@@ -15,6 +15,7 @@ import { parseVtt, CaptionLayer } from './captions.js';
 import { goFullscreen, leavePlayer, message, pageBehind, renderFs } from './app.js';
 import { PAUSE_SVG, PLAY_SVG, SUB_LANGS, api, clockSpan, fmt, myBuild, pref, prefs, sized, sourceName, sources, toast, versionChoice } from './core.js';
 import { askWhere, setFollowerLevel } from './follow.js';
+import { canPickUp, serverUp, waitBack } from './pickup.js';
 import { playNetflix } from './netflix.js';
 import { playPrime } from './prime.js';
 import { playAppleTv } from './appletv.js';
@@ -315,7 +316,7 @@ export function netflixSync(s) {
     nfLine = `${String((current && current.sk) || 'netflix').padEnd(8)} ${s.w}×${s.h}${fps != null ? `, ${fps.toFixed(1)} a second` : ''}${s.shown ? `, ${s.shown.d} dropped` : ''}${s.own || (current && current.sk) !== 'netflix' ? '' : ' (its player not found)'}`
       + (s.rec ? `\nrecorded ${s.rec.h || ''}p by ${s.rec.by || ''}, ${s.rec.fps.toFixed(1)} a second, ${s.rec.drop} dropped, ${s.rec.dup} repeated` : '');
   }
-  if (ofNetflix() && s && s.has) raiseTop(s);
+  if (ofNetflix() && s && s.has) { raiseTop(s); if (s.item) current.item = s.item; }
   if (!ofNetflix() || !player || !s || !s.has || player.rebasing || !player.wantPlay || player.state !== 'playing') { nfWas = null; nfOff = 0; return; }
   // (The next episode, or a name that came late. Netflix's page calls itself just "Netflix" whenever its player's controls are away: that never replaces a real name.)
   if (s.title && (s.show || (s.title !== 'Netflix' && !current.nfShow)) && $('p-title').textContent !== 'Couldn’t load this') {
@@ -410,8 +411,40 @@ function showPlayError(text, reopen, code) {
     e.stopPropagation(); unlockAudio();
     if (signin) { leavePlayer(); setTimeout(() => goTo('#/yt-signin'), 0); return; }
     if (reopen && current) return openPlayer(current.sk, current.id);
-    if (player) { el.hidden = true; player.play(); }
+    if (player && !pickUp(true)) { el.hidden = true; player.play(); }
   };
+  $('perror-close').onclick = (e) => { e.stopPropagation(); $('p-back').click(); };
+}
+
+// The server went away under what plays (an update, a restart): waited for, the title opened again in its service where it was
+// a tab there, and on from the same second (public/pickup.js). False when that isn't what happened. `asked`: Try again was
+// pressed. By itself only for something that was playing, and four times in ten minutes at most.
+function pickUp(asked = false) {
+  const c = current, p = player, lost = p && p.lost;
+  if (!c || c.sk === 'multi' || !canPickUp(lost) || (!asked && (p.paused || !(p.stats.drawn > 0)))) return false;
+  if (c.picking) { sayAway(); return true; }
+  const byId = ['prime', 'appletv', 'ytv'].includes(c.sk), item = byId ? c.id : c.item, tab = lost.why === 'gone';
+  c.picks = (c.picks || []).filter(at => Date.now() - at < 10 * 60e3);
+  if ((tab && !item) || (!asked && c.picks.length >= 4)) return false;
+  c.picks.push(Date.now()); c.picking = true;
+  const t = Math.max(0, pageTime());
+  mark('s');
+  sayAway();
+  waitBack({ alive: () => current === c && player === p && p.state === 'error', up: serverUp,
+    reopen: tab ? () => api(`${c.sk === 'ytv' ? '/api/ytv' : svcApi(c.sk)}/open`, { body: { id: String(item), title: c.title || '', ...(c.sk === 'prime' && c.onAir ? { station: c.about || '', onAir: true } : {}) }, timeout: 90000 }) : null })
+    .then((said) => {
+      c.picking = false;
+      if (said === null) return;
+      if (said) { mark('e'); failed(said); return; }
+      if (tab) { nfAt = null; nfWas = null; nfOff = 0; nfSaw = null; nfStill = 0; webShift = 0; webDiffs = []; showAd(null); }
+      p.open(t);
+    });
+  return true;
+}
+function sayAway() {
+  const el = $('perror');
+  el.innerHTML = '<p id="perror-text">Reconnecting…</p><div class="row-btns"><button class="btn ghost" type="button" id="perror-close">Close</button></div>';
+  el.hidden = false;
   $('perror-close').onclick = (e) => { e.stopPropagation(); $('p-back').click(); };
 }
 
@@ -513,7 +546,7 @@ export async function openPlayer(sk, id, here = false, opened = false) {
     mark({ playing: 'p', paused: 'z', error: 'e', ended: 'x' }[e.detail.state]);
     renderPlayState();
     keepPlaying(e.detail.state === 'playing' || e.detail.state === 'buffering'); // (the steering wheel's play/pause toggles the right way: util.js)
-    if (e.detail.state === 'error') failed(e.detail.error);
+    if (e.detail.state === 'error') { if (!pickUp()) failed(e.detail.error); }
     else $('perror').hidden = true;
     if (e.detail.state === 'paused') report('paused');
     if (e.detail.state === 'playing' && inBrowser(sk) && current && !current.svcCc && !current.ccAsking) loadSvcCc(); // (its audio languages known, so Audio shows where there is a choice)
@@ -572,6 +605,7 @@ export async function openPlayer(sk, id, here = false, opened = false) {
     if (player !== me) return;
     current.unreached = !!meta.unreached;
     if (meta.error) { $('p-title').textContent = 'Couldn’t load this'; failed(meta.error, true, meta.code); return; }
+    current.item = meta.item || ''; // (a service's own title, 'film' here: pickUp)
     current.live = !!meta.live;
     current.relay = !!meta.relay; // (live as it plays, but a title, not a channel: no LIVE badge and no favorite star)
     current.onAir = !!meta.onAir; // (relayed, but on the air: a live channel or event of a service's own, with the LIVE badge and still no star)
