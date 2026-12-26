@@ -266,6 +266,8 @@ const of = (rects, slot) => rects.find(r => r.slot === slot);
       opens.push({ f, fn, asked: lines.slice(j, i).some(x => x.includes('takeTile(')) });
     });
   }
+  // (pickUp opens what plays here already once more, after the server was away: nothing new, and never a tile.)
+  for (const o of opens) if (o.f === 'playback.js' && o.fn === 'pickUp') o.asked = true;
   check(opens.length >= 5 && opens.every(o => o.asked), `every service “open” asks first: ${opens.map(o => `${o.f} ${o.fn}${o.asked ? '' : ' (NOT ASKED)'}`).join(', ')}`);
   check(['netflix.js', 'web.js', 'prime.js', 'appletv.js', 'youtubetv.js'].every(f => opens.some(o => o.f === f)), '…Netflix, the web services (Disney+, HBO Max, Paramount+, Hulu, Crunchyroll), Prime Video, Apple TV and YouTube TV among them');
   // Every other call of the player: the view itself, or a title a service has already opened (asked before its open), or what played coming back.

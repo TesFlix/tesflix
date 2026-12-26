@@ -2012,7 +2012,7 @@ app.get('/api/src/netflix/item/:id', wrap(async (req, res) => {
   const now = await netflix.playingSoon();
   if (!now.has) return res.status(409).json({ error: 'Nothing is playing on Netflix. Start a film, then watch it here.' });
   const top = await topOf(now, () => netflix.playing());
-  res.json({ type: now.episode ? 'episode' : 'movie', title: now.title || 'Netflix', grandparent: now.show || '', parentIndex: now.season || null, index: now.episode || null, live: !(now.dur > 0), duration: now.dur || 0, viewOffset: now.live ? 0 : now.t || 0, top, topSeen: true, thumb: netflix.openedArt() || undefined, tracks: { audio: [], subs: [] } });
+  res.json({ type: now.episode ? 'episode' : 'movie', title: now.title || 'Netflix', grandparent: now.show || '', parentIndex: now.season || null, index: now.episode || null, live: !(now.dur > 0), item: now.item, duration: now.dur || 0, viewOffset: now.live ? 0 : now.t || 0, top, topSeen: true, thumb: netflix.openedArt() || undefined, tracks: { audio: [], subs: [] } });
 }));
 app.get('/api/src/netflix/next/:id', (req, res) => res.json({ next: null })); // (Netflix goes on to the next episode by itself)
 app.post('/api/src/netflix/progress', (req, res) => res.status(204).end()); // (Netflix keeps its own place)
@@ -2024,7 +2024,7 @@ app.get('/api/src/:sk/item/:id', (req, res, next) => {
     const now = await s.playingSoon();
     if (!now.has) return res.status(409).json({ error: `Nothing is playing on ${s.name}. Start something, then watch it here.` });
     const top = await topOf(now, () => s.playing(), s.spec.top);
-    res.json({ type: 'movie', title: now.title || s.name, live: !(now.dur > 0), duration: now.dur || 0, viewOffset: now.live ? 0 : now.t || 0, top, topSeen: !s.spec.top, ...(now.station ? { station: now.station } : {}), ...(now.live && now.back ? { began: Date.now() - Math.round(now.back * 1000) } : {}), thumb: relayed.picUrl(s.id, s.openedArt()) || s.openedArt() || undefined, tracks: { audio: [], subs: [] } }); // (ours where it can be: what the vehicle shows is passed on to phones)
+    res.json({ type: 'movie', title: now.title || s.name, live: !(now.dur > 0), item: now.item, duration: now.dur || 0, viewOffset: now.live ? 0 : now.t || 0, top, topSeen: !s.spec.top, ...(now.station ? { station: now.station } : {}), ...(now.live && now.back ? { began: Date.now() - Math.round(now.back * 1000) } : {}), thumb: relayed.picUrl(s.id, s.openedArt()) || s.openedArt() || undefined, tracks: { audio: [], subs: [] } }); // (ours where it can be: what the vehicle shows is passed on to phones)
   })(req, res);
 });
 app.get('/api/src/:sk/next/:id', (req, res, next) => (WEB.has(req.params.sk) ? res.json({ next: null }) : next()));

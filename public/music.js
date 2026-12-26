@@ -11,6 +11,7 @@ import { itemHref, pageArt, skeletonRows, skeletonShow } from './cards.js';
 import { watchEnd } from './library.js';
 import { QUEUE_AT, carId, publishState } from './phones.js';
 import { isOne, mayPlay } from './takeover.js';
+import { canPickUp, serverUp, waitBack } from './pickup.js';
 
 // ---- Music (Plex, Jellyfin) --------------------------------------------------------
 // A Music tab per music library: For you (its rows, artists, playlists), Albums,
@@ -241,7 +242,7 @@ function playerFor(t, standby, after) {
     if (music.player !== me) return;
     sitting(me, t, e.detail.state);
     keepPlaying(e.detail.state === 'playing' || e.detail.state === 'buffering'); // (util.js)
-    if (e.detail.state === 'error') { if (t.sk === 'spotify') spotifyWait(me, t, e.detail.error); else toast(e.detail.error || 'This song didn’t play'); }
+    if (e.detail.state === 'error') { songLost(me, t, e.detail.error); }
     if (e.detail.state === 'paused') reportMusic('paused');
     // Playing again after a pause: said at once (Spotify's player on the server waits for it).
     if ((e.detail.state === 'playing' || e.detail.state === 'buffering') && me.wantPlay && music.reported === 'paused') reportMusic('playing');
@@ -260,6 +261,16 @@ function playerFor(t, standby, after) {
 function heardTold(p) {
   const now = !!p.liveSeek && soundHeard(p);
   if (now !== !!p.heardTold) { p.heardTold = now; publishState(true); }
+}
+// The server went away under a song (an update, a restart): waited for, and on from the same second (public/pickup.js).
+async function songLost(me, t, said) {
+  const now = Date.now(), at = me.currentTime;
+  me.picks = (me.picks || []).filter(x => now - x < 10 * 60e3);
+  if (!canPickUp(me.lost) || me.paused || !(at > 0) || me.picks.length >= 4) return t.sk === 'spotify' ? spotifyWait(me, t, said) : toast(said || 'This song didn’t play');
+  me.picks.push(now);
+  toast('Reconnecting…');
+  const back = await waitBack({ alive: () => music.player === me && me.state === 'error', up: serverUp });
+  if (back === '') me.open(at); else if (back) toast(back);
 }
 // A Spotify song that didn't start just after an update or restart: Spotify is still being put in on the server. Said,
 // waited for, and the song starts by itself.

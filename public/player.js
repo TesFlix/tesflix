@@ -945,10 +945,10 @@ export class Player extends EventTarget {
       };
       const res = await within(fetch(this.urlFor(start, this.liveBehind || 0), { signal: abort.signal, cache: 'no-store', credentials: 'same-origin' }), START_TIMEOUT_MS, 'TesFlix took too long to start this. Try again.', 'start');
       if (!res.ok) {
-        let msg = 'TesFlix didn’t answer. Try again.';
+        let msg = 'TesFlix didn’t answer. Try again.', code = '';
         console.warn('Stream answered', res.status);
-        try { const j = await res.json(); msg = j.error || msg; if (j.ref) msg += ` (ref ${j.ref})`; } catch {} // (the reference of the server's record of it)
-        throw Object.assign(new Error(msg), { fatal: res.status !== 503 && res.status < 500, why: 'answer', n: res.status });
+        try { const j = await res.json(); msg = j.error || msg; code = String(j.code || ''); if (j.ref) msg += ` (ref ${j.ref})`; } catch {} // (the reference of the server's record of it)
+        throw Object.assign(new Error(msg), { fatal: res.status !== 503 && res.status < 500, why: /_IDLE$/.test(code) ? 'gone' : 'answer', n: res.status, code }); // (gone: its service has no title open)
       }
       if (epoch !== this.epoch) return;
       if (!join) {
@@ -1061,7 +1061,10 @@ export class Player extends EventTarget {
       setTimeout(() => { if (!this.destroyed) this._open(at); }, 800 * this.retries);
       return;
     }
+    const at = this.currentTime;
     this._teardown();
+    this.target = at; // (where Play goes on from)
+    this.lost = { why, n: err.n || 0, code: err.code || '' }; // (public/pickup.js)
     this._set('error', err.message || String(err));
   }
 
