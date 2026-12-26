@@ -1995,6 +1995,9 @@ lines
   { const it = {}, look = (secs, end, vt, id = 'a') => grown(it, id, { end, vt }, secs * 1000);
     const first = look(0, 100, 90), ask = unsure(it, { dur: 100, end: 100, vt: 90 }), second = look(1, 101, 91), film = {};
     grown(film, 'f', { end: 6000, vt: 60 }, 0); const quick = !unsure(film, { dur: 6000, end: 6000, vt: 60 });
+    // (What a service's page answers, before it is known to be live, says enough to look again.)
+    const src = fs.readFileSync(new URL('../lib/webvideo.js', import.meta.url), 'utf8'), made = /const out = \{ watch:[^\n]*/.exec(src);
+    check(!!made && /end: s\.end, vt: s\.vt/.test(made[0]) && unsure({ grows: { looks: 1, grew: 0 } }, { dur: 100 }) === false, 'a service’s look carries what telling live needs');
     check(first === null && ask && second === 10 && look(2, 0, 0) === 0 && look(3, 6000, 5, 'b') === null && quick && grown(film, 'f', { end: 6000, vt: 61 }, 1000) === null, 'live told by a length that grows', { first, ask, second, quick }); }
   const page = (v, labels = []) => {
     const label = (s) => ({ textContent: s, children: [] });
