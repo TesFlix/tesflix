@@ -321,7 +321,7 @@ ok(/\/api\/src\/plex-friendown01x\/img/.test((h.body.continue[0] || {}).thumb ||
 // What a friend can't do.
 for (const [m, p] of [['GET', '/api/games'], ['POST', '/api/sources/plex'], ['GET', '/api/friends'], ['GET', '/api/access'], ['POST', '/api/pair'], ['GET', '/api/diag'], ['POST', '/api/sources/youtube/remove'],
   // (2026-12-10: the admin page's data, the owner's tools, and a method a route doesn't have, refused by the list itself)
-  ['GET', '/api/admin/live'], ['GET', '/api/admin/today'], ['GET', '/api/admin/sessions'], ['GET', '/api/games/telemetry'], ['POST', '/api/diag/notify-test'], ['POST', '/api/stremio/friend-torrents'], ['GET', '/api/stremio/server'],
+  ['GET', '/api/admin/live'], ['GET', '/api/admin/report'], ['GET', '/api/admin/today'], ['GET', '/api/admin/sessions'], ['GET', '/api/games/telemetry'], ['POST', '/api/diag/notify-test'], ['POST', '/api/stremio/friend-torrents'], ['GET', '/api/stremio/server'],
   ['GET', '/api/car/state'], ['POST', '/api/car/events'], ['POST', '/api/profiles'], ['GET', '/api/sources/0a1b2c3d'], ['POST', '/api/src/plex/home'], ['GET', '/api/twitch/top/x']]) {
   const r = await car.req(m, p, {});
   ok(r.status === 403 && r.body.code === 'FRIEND_DENIED', `a friend can’t ${m} ${p}`);
@@ -517,6 +517,9 @@ await car5.req('POST', '/api/health', { sid: 'test-session-2', done: true, music
 const ses = await boss.req('GET', '/api/admin/sessions');
 const sv = (ses.body.list || []).find(x => x.id === 'test-session-1'), sm = (ses.body.list || []).find(x => x.id === 'test-session-2');
 ok(ses.status === 200 && ses.body.list.filter(x => x.id === 'test-session-1').length === 1 && sv.who === 'owner' && sv.name === 'mockowner' && sv.what === 'Harbor Lights, S2 E4' && sv.svc === 'Plex' && sv.secs === 114 && sv.open === 120 && sv.rough && /2.4% dropped; 1 stall, 5 s/.test(sv.went) && sv.segs.some(s => s[0] === 'stall'), `a playback reported twice is one session on the admin page, with how it went (${sv && sv.went})`);
+await boss.req('POST', '/api/health', { sid: 'test-session-3', done: false, kind: 'plex', title: 'Harbor Lights', drawn: 1800, dropped: 0, secs: 600, tl: [[0, 'p'], [400, 's'], [430, 'p']], troubles: [[400, 's', 'quiet', 30]] });
+const rep = await (await boss.req('GET', '/api/admin/report', null, true)).text(), left = (await boss.req('GET', '/api/admin/tickets')).body.list.some(x => x.op === 'playback');
+ok(rep.startsWith('TesFlix report, 24 hours') && rep.includes('Plex') && !rep.includes('Harbor Lights') && !left, 'the owner reads the day’s report, without titles; what stopped as the server started is no problem of its own');
 ok(sm && sm.kind === 'music' && /^friend:/.test(sm.who) && sm.what === '3 songs' && sm.v === 'good', 'a friend’s sitting of music is a session under their name');
 // Live (GET /api/admin/live): a screen that is on and says it is playing counts as playing, the same in the line at the top
 // of every view (Today's answer too) and on Live; paused, it is here but not playing; browsing, it is here and not playing.

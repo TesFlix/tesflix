@@ -56,6 +56,53 @@ const meas = sessions.note({ sid: 'meas', who: 'owner', kind: 'video', svc: 'you
 ok(meas.over === 90 && meas.turns === 3500 && meas.playMs === 58400 && meas.fps === 25 && meas.step === 42.7 && meas.unseen === 7, 'the loop, the stream and the clock are kept with the session');
 ok(sessions.note({ sid: 'meas-old', who: 'owner', kind: 'video', svc: 'youtube', secs: 60, drawn: 10, done: true }, now).over === undefined, 'an older page has no count of them, so it can be told apart');
 
+// How a recording got out of the server (lib/pace.js): a recording that stops and a connection that doesn't take it are told apart.
+{
+  const pace = await import('../lib/pace.js'), { EventEmitter } = await import('node:events');
+  let t = 1e6, full = false;
+  const stream = (realtime) => Object.assign(new EventEmitter(), { getHeader: (h) => (h === 'X-Realtime' && realtime ? '1' : undefined), write: () => !full });
+  const a = stream(true); pace.watch(a, 'owner|car', () => t);
+  for (let i = 0; i < 5; i++) { a.write('x'); t += 200; }
+  ok(pace.since('owner|car', 0, t).gaps === 0 && pace.since('owner|car', 0, t).waited === 0, 'a recording that keeps coming has no gap and no wait');
+  full = true; a.write('x'); t += 3000; full = false;
+  ok(pace.since('owner|car', 0, t).waited === 3000, 'a wait still going on is counted');
+  a.emit('drain'); t += 200; a.write('x');
+  const w = pace.since('owner|car', 0, t);
+  ok(w.waited === 3000 && w.waitMax === 3000 && w.gaps === 0, 'the connection holding it up is a wait, not a gap');
+  t += 2500; a.write('x');
+  ok(pace.since('owner|car', 0, t).gaps === 1 && pace.since('owner|car', 0, t).gapMax === 2500, 'nothing recorded with the connection free is a gap');
+  const b = stream(true); pace.watch(b, 'owner|car', () => t); t += 10; b.write('x');
+  ok(pace.since('owner|car', 0, t).gaps === 1 && pace.since('owner|car', t, t).gaps === 0 && pace.since('42|car', 0, t) === null, 'streams of one session add up; another time or person is apart');
+  const c = stream(false); pace.watch(c, 'file|car', () => t); c.write('x');
+  ok(pace.since('file|car', 0, t) === null, 'a video that isn’t recorded as it plays is not counted');
+  // Why it stopped, in words; anything else a page sends is left out.
+  { const s = { start: 0, troubles: sessions.cleanTroubles([[30, 's', 'quiet', 3], [163, 'r', 'silent', 15], [164, 'r', 'constructor', 1], [165, 'r', 'answer', 502], [278, 'b', 'x', 112.4], ['<b>', 'q', 'net'], 7]), pace: { runs: [{ at: 0, ms: 172e3, by: 'vehicle', took: 14e3 }, { at: 172e3, ms: 95e3, by: 'vehicle', took: 0 }] } };
+    ok(JSON.stringify(sessions.troubleFacts(s)) === JSON.stringify([['Why it stopped', '0:30 ran dry, nothing arrived for 3 s; 2:43 connected again, nothing arrived for 15 s; 2:45 connected again, the server answered 502; 4:38 arriving again after 112.4 s'],
+      ['Sent by the server', '0:00 for 2:52, ended by the vehicle, nothing taken for the last 14 s; 2:52 for 1:35, ended by the vehicle']]) && !sessions.troubleFacts({}).length, 'why a playback stopped is told, beside what the server sent'); }
+  const kept = sessions.note({ sid: 'paced', who: 'owner', kind: 'video', svc: 'netflix', secs: 60, done: true, pace: w }, now);
+  ok(JSON.stringify(sessions.paceFacts(kept.pace)) === JSON.stringify([['Recording', 'kept up'], ['Waited for the connection', '3.0 s, 3.0 s at most']]) && sessions.paceFacts(undefined).length === 0, 'the admin page says which it was');
+  // The pictures: how many the service's player showed beside how many were recorded.
+  const page = { n: 0, d: 0, w: 1280, h: 720, paused: false }, cdp = { send: async () => ({ result: { value: { ...page } } }) };
+  const r = stream(true); pace.watch(r, 'pics|car', () => t); r.write('x');
+  let rec = 0;
+  const go = async (secs, src, got) => { for (let i = 0; i < secs; i += 2) { t += 2000; page.n += src * 2; rec += got * 2; await pace.frames(r, rec, cdp, () => t); } };
+  await pace.frames(r, 0, cdp, () => t);
+  await go(60, 30, 30); await go(30, 30, 24);
+  const pics = () => pace.since('pics|car', 0, t).pics;
+  ok(JSON.stringify(pics()) === JSON.stringify({ size: '1280×720', src: 30, rec: 28, lost: 0, low: 24, lowSrc: 30 }), 'a recording that loses pictures is told from the service, with its worst half minute');
+  ok(JSON.stringify(sessions.paceFacts(pace.since('pics|car', 0, t)).slice(0, 2)) === JSON.stringify([['Sent by the service', '1280×720, 30.0 pictures a second'], ['Recording', 'kept up; 28.0 pictures a second; 24.0 in its lowest half minute, when the service sent 30.0']]), 'the admin page says both');
+  page.paused = true; await go(60, 0, 2); page.paused = false; await go(2, 0, 2);
+  ok(pics().rec === 28 && pics().src === 30, 'a pause is not counted');
+  page.n = 0; await pace.frames(r, rec += 240, cdp, () => (t += 2000));
+  ok(pics().src === 30 && pics().rec > 28, 'another video on the page: its count begins again');
+  rec = 0; await pace.frames(r, 0, cdp, () => (t += 2000));
+  ok(pics().rec > 0 && pics().rec <= 30, 'another recorder: its count begins again');
+  await pace.frames(r, 60, { send: async () => { throw new Error('gone'); } }, () => (t += 2000));
+  ok(pics().src === 30, 'a page that doesn’t answer still leaves what was recorded');
+  await pace.frames({}, 60, cdp, () => t); // (an answer that was never watched: nothing to add to)
+  new Function(`return ${pace.SHOWN_JS}`); // (sound JavaScript)
+}
+
 // The wait to start, from the server's own timing, kept with the session.
 const rec = (o) => ({ at: now - 30e3, kind: 'time', who: 'owner', svc: 'youtube', op: 'video start', ms: 2300, steps: ['found and checked 900'], ...o });
 ok(sessions.waitFor({ who: 'owner', svc: 'youtube', car: 'c1', start: now - 31e3 }, [rec({ car: 'c1' }), rec({ who: 'friend:1', ms: 9 }), rec({ op: 'catalogue', ms: 8 })]).wait === 2300, 'the start timed for that person and service is the wait');
@@ -135,6 +182,27 @@ const slept = sessions.note({ sid: 'slept', who: 'owner', kind: 'video', svc: 'p
 ok(slept.holes.length === 1 && sessions.watched(slept) === 600, `a page not heard from for two hours was held still: that is not watched (${sessions.watched(slept)} s)`);
 const two = sessions.sittings([{ sid: 'a', kind: 'video', who: 'o', svc: 'plex', title: 'T', start: now - 9000e3, end: now - 8000e3, secs: 1000, tl: [[0, 'p'], [100, 'z']] }, { sid: 'b', kind: 'video', who: 'o', svc: 'plex', title: 'T', start: now - 7900e3, end: now - 7800e3, secs: 100, tl: [[0, 'p']] }])[0];
 ok(two.starts === 2 && two.secs === 1100 && sessions.watched(two) === 200, 'a sitting of two starts is watched for its parts together');
+
+// A playback that went badly is a problem of its own, once a session for each kind, and the day's report says all of it.
+{
+  const start = now - 3600e3, base = { sid: 'bad1', kind: 'video', who: 'friend:42', car: 'abcdef123456', svc: 'netflix', title: 'Harbor Lights', start, end: now, secs: 600, drawn: 9000, dropped: 0, over: 0, done: true, build: 'abc1234' };
+  const paused = { ...base, tl: [[0, 'p'], [100, 's'], [112, 'p'], [300, 's'], [304, 'p']], troubles: [[100, 's', 'quiet', 12], [300, 's', 'quiet', 4]] };
+  const codes = (s, began) => sessions.findings(s, began).map(f => f.code).join();
+  const f = sessions.findings(paused)[0];
+  ok(codes(paused) === 'PLAY_PAUSED' && f.error === 'Playback paused to load: nothing arrived from the server' && f.detail.startsWith('2 pauses, 16 s'), `playback that kept pausing is a problem, with its reason (${f.error}; ${f.detail})`);
+  ok(codes({ ...base, tl: [[0, 'p'], [100, 's'], [104, 'p']] }) === '' && codes({ ...base, tl: [[0, 'p']] }) === '' && codes({ ...paused, kind: 'music' }) === '', '…one short pause, a smooth one and music are not');
+  ok(codes({ ...base, tl: [[0, 'p'], [500, 'e']], troubles: [[500, 'e', 'decode', 0]] }) === 'PLAY_STOPPED' && codes({ ...base, tl: [[0, 'p']], troubles: [[1, 'r', 'net', 0], [2, 'r', 'net', 0], [9, 'r', 'ended', 0]], gaps: 6, dropped: 900 }) === 'PLAY_DROPPED,PLAY_PICTURES,PLAY_SOUND', '…stopped by an error, connected again and again, pictures left out and broken sound are');
+  ok(codes(paused, start + 200e3) === '' && codes(paused, start + 2000e3) === 'PLAY_PAUSED', '…but not what a restart of the server did');
+  ok(codes({ ...base, secs: 9000, tl: [[0, 'p'], [600, 's']], holes: [[602, 9000]] }) === '', '…nor a screen that slept while it loaded');
+  ok(sessions.newFindings(paused).length === 1 && sessions.newFindings(paused).length === 0, '…told once for a session, however often its page reports');
+  const { report } = await import('../lib/report.js');
+  const t = { n: 1030, state: 'open', first: now - 600e3, last: now - 600e3, count: 1, svc: 'netflix', op: 'playback', title: f.error, code: f.code, people: ['friend:42'], firstBuild: 'abc1234', times: [{ at: now - 600e3, detail: f.detail }] };
+  const text = report({ now, tickets: [t, { ...t, n: 1001, state: 'fixed' }], list: [{ ...paused, id: 'netflix', wait: 2400, ...sessions.verdict(paused, now) }],
+    records: [{ kind: 'problem', at: now - 60e3, svc: 'browser', op: 'start', error: 'Chrome didn’t start on the server.', who: 'owner', ms: 32000, steps: ['sound and screen 700'] }, { kind: 'time', at: now, svc: 'netflix', op: 'first picture', ms: 9000, steps: [] }], svcName: (x) => ({ netflix: 'Netflix' }[x] || x) });
+  ok(/#1030 \[new\] Netflix, playback/.test(text) && !text.includes('#1001') && /Why it stopped: 1:40 ran dry/.test(text) && /Chrome didn’t start/.test(text) && /first picture: 9\.0 s/.test(text), 'the day’s report has the open problems, why playback stopped, each failure and the slowest starts');
+  ok(!/Harbor|friend:42|abcdef/.test(text) && /friend 1/.test(text), '…with no title, account or screen’s own id in it');
+  ok(report({}).includes('OPEN PROBLEMS (0)\n  none'), '…and says so when there is nothing');
+}
 
 fs.rmSync(dir, { recursive: true, force: true });
 if (failed) { console.error(`sessions: ${failed} failed`); process.exit(1); }

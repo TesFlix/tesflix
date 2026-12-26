@@ -4,7 +4,7 @@ import { openNews, openTour, releasesFor, tourFor } from './news.js';
 import { LEVEL_SAY, followerRows, goTo, levelChip, levelSaid, levelSeg, ringedInitial, rowLevel, rowSay } from './util.js';
 import { runDiagnostics, checkSpeed, checkLocation, setup as diagSetup } from './diagnostics.js';
 import { HELD, MAX_PINS, backdrop, chrome, dockApps, goFullscreen, isTesla, pins, renderFs, togglePin } from './app.js';
-import { ADVANCED_SAY, FIT_SAY, SUB_LANGS, allSections, api, forgetHome, gameLevel, gameOptions, gameSay, lastCustom, myBuild, pref, prefs, reloadSession, session, setCustom, signedOutBy, sized, sourceName, sources, toast, undoable, view } from './core.js';
+import { ADVANCED_SAY, FIT_SAY, SUB_LANGS, allSections, api, forgetHome, gameLevel, gameOptions, gameSay, isStale, lastCustom, myBuild, pref, prefs, reloadSession, session, setCustom, signedOutBy, sized, sourceName, sources, toast, undoable, view } from './core.js';
 import { BRAND, ICONS } from './icons.js';
 import { nameLogo } from './mark.js'; // (each imports the other: neither uses the other's until a page is drawn)
 import { BACK_SVG, showLogin } from './setup.js';
@@ -365,7 +365,7 @@ export async function showSettings(section = 'sources', arg) {
     body = `<h1>About</h1>
       <div class="group">
         <div class="set-row"><span class="set-label grow">Version</span><span class="hint">${versionLinks(session.version || '', session.repo)}</span></div>
-        ${myBuild() && session.version && !String(session.version).includes(`(${myBuild()})`) ? `<div class="set-row tap"><span class="grow"><span class="set-label">This screen is behind</span><span class="hint">It is still running build ${esc(myBuild())}.</span></span><button class="btn-s" id="reload-now">Reload</button></div>` : ''}
+        ${isStale() ? `<div class="set-row tap"><span class="grow"><span class="set-label">This screen is behind</span><span class="hint">It is still running build ${esc(myBuild())}.</span></span><button class="btn-s" id="reload-now">Reload</button></div>` : ''}
         ${session.update && session.update.available ? `<div class="set-row"><span class="grow"><span class="set-label">Update available</span><span class="hint">Build ${esc(session.update.latest)} is out. On Unraid: Docker → Check for Updates → Apply Update.</span></span><span class="dot ok"></span></div>` : ''}
         <div class="set-row"><span class="grow"><span class="set-label">Sign out of this screen</span><span class="hint">Other vehicles stay signed in.</span></span>${slideHtml('Slide to sign out', 'Signing out', 'Signed out', { at: 'id="logout"', small: true })}</div>
       </div>
