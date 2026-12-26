@@ -231,8 +231,12 @@ ok(followSongKey(null) === '' && followSongKey({ view: 'browse' }) === '', 'noth
   const j = p.join; p._swapIn(j);
   const last = p.aq[p.aq.length - 1];
   ok(p.lastV === 55 && p.vq[p.vq.length - 1].time === 54.5 && last.mark && Math.abs(last.end - 55) <= D && p.lastA === last.end && !j.swap, '…then takes the place of what is held from there, picture and sound');
-  const late = at(); late.carryOn(); late.clock.now = () => 72; late._swapIn(late.join);
-  ok(late.lastV === 75, '…from further on when it was slow to come');
+  const late = at(); late.carryOn(); late.clock.now = () => 56; late._swapIn(late.join);
+  ok(late.lastV === 60, '…from further on when it was slow to come');
+  const on = at(); on.carryOn(); on.clock.now = () => 100; const went = on._swapIn(on.join);
+  ok(went === false && on.asked.join() === '55,115' && on.vq.length === all && on.join.swap, '…and asked for again from there when the person has skipped well past it, with nothing held let go');
+  const heard = at({}, 180); heard.carryOn(); heard.aqi = Math.round(62 / D); heard.pendingAudio = heard.aq.slice(Math.round(42 / D), heard.aqi).map(s => ({ ts: s.time, buf: { duration: D } })); heard._swapIn(heard.join);
+  ok(heard.aq.every(s => s.mark || s.time < 55) && heard.aqi === heard.aq.length - 1, '…its sound taken back even where it was decoded already: a step back over it plays none of it twice');
   const whole = at({ eof: true }); whole.carryOn(); whole._fail(Object.assign(new Error('no'), { fatal: true, why: 'answer' }));
   ok(whole.eof && !whole.join && whole.vq.length === all, '…and when it doesn’t come at all, a video held to its end plays on as it was');
 }

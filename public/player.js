@@ -832,11 +832,19 @@ export class Player extends EventTarget {
     const soonest = this._place() + audioLead + 1; // (sound lined up already can't be taken back)
     let k = this._keyFrom(Math.max(j.at, soonest));
     if (k < 0) { k = this.vq.length - 1; while (k >= 0 && !(this.vq[k].key && !this.vq[k].hide)) k--; } // (skipped to near the end of what is held: from its last group)
+    // (Skipped on meanwhile, well past where it was asked for: all of that would have to come, unseen, first. Asked for again from there.)
+    if (k >= 0 && this.vq[k].time > j.at + 15) {
+      this.join = null; this.eof = j.was;
+      if (this._swap()) return false;
+      this.join = j; this.eof = false;
+      throw Object.assign(new Error('Skipped past it'), { fatal: false, why: 'changed' });
+    }
     if (k < 0 || this.vq[k].time < soonest) throw Object.assign(new Error('The stream changed'), { restart: true, why: 'changed' });
     j.at = this.lastV = this.vq[k].time;
     this.vq.length = k;
     j.end = this.hasAudio ? this._cutSound(j.at) : j.at;
     j.swap = false;
+    return true;
   }
   _place() { return this.clock && this.clock.started ? this.clock.now() : this.target; }
   _keyFrom(t) { return this.vq.findIndex(s => s.key && !s.hide && s.time >= t); }
@@ -854,6 +862,8 @@ export class Player extends EventTarget {
       p.length = m;
       end = m ? p[m - 1].ts + p[m - 1].buf.duration : Math.max(this.clock.scheduledUntil, this._place());
       this.aCut = end; // (what the decoder still has past it comes again)
+      while (n && !q[n - 1].mark && q[n - 1].time + q[n - 1].duration / 2 > end) n--; // (nor twice after a step back)
+      q.length = this.aqi = n;
     }
     q.push({ mark: true, time: end, duration: 0, end });
     this.lastA = end;
@@ -975,7 +985,7 @@ export class Player extends EventTarget {
           vcfg = this.vlast;
         }
         if (epoch !== this.epoch) return;
-        if (join && join.swap && out.samples.length) this._swapIn(join);
+        if (join && join.swap && out.samples.length && !this._swapIn(join)) return;
         if (out.samples.length) { this.retries = 0; this.resumeTries = 0; this.dryTries = 0; if (join) join.got = true; }
         for (const s of out.samples) {
           if (s.trackId !== (s.kind === 'video' ? this.vTrack : this.aTrack)) { this._otherSample(s); continue; } // (a track this player doesn't play)
@@ -1033,6 +1043,7 @@ export class Player extends EventTarget {
   }
 
   _fail(err) {
+    if (this.join && this.join.swap && err.why) err.fatal = false; // (what is held plays on, and its rest is asked for from its end)
     const again = !err.fatal && !this.destroyed && this.retries < MAX_RETRIES;
     const why = err.why || 'decode', j = this.join;
     if (j && j.swap && j.was && err.why && !this.destroyed) { this.join = null; this.eof = true; return; } // (all of it is held, and the better one didn't come)
