@@ -1189,7 +1189,7 @@ async function maybeRaise() {
   const steps = autoLadder(), i = steps.indexOf(c.level), now = Date.now();
   if (i <= 0) return;
   if (!c.upAt) { c.upAt = now + UP_FIRST; return; }
-  if (now < c.upAt) return;
+  if (now < c.upAt || p.eof) return; // (eof: all of it is here already)
   c.upAt = now + (c.upHold || UP_FIRST);
   net.at = 0; // (measured afresh: what is to spare beside the video playing now)
   const spare = await sampleSpeed();
@@ -1198,7 +1198,7 @@ async function maybeRaise() {
   if (!(spare >= (LEVEL_KBPS[up] - LEVEL_KBPS[c.level] + 200) * 1.5)) return;
   c.level = up; c.raisedAt = Date.now(); c.stalls = [];
   mark('l', up);
-  p.reload();
+  if (!p.carryOn()) p.reload(); // (what is held plays on while the better one is found: started over, a YouTube video stood still for 5 s at each step)
 }
 
 function onStall() {

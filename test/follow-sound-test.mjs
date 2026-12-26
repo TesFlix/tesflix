@@ -199,6 +199,20 @@ ok(followSongKey(null) === '' && followSongKey({ view: 'browse' }) === '', 'noth
   ok(asked.length === 1 && asked[0] === 1406.1, `a follower’s stream cut short: asked again where the main screen is (${asked[0]} s), not at its own 156.8 s, which only the ended stream held`);
 }
 
+// ---- A better quality, changed to with no stop: the stream asked for again from the end of what is held ----
+{
+  const at = (o) => { const p = Object.create(Player.prototype), did = [];
+    Object.assign(p, { state: 'playing', eof: false, join: null, epoch: 1, live: false, realtime: false, aNext: null, rate: 1, clock: {}, hasVideo: true, hasAudio: false, vdec: { state: 'configured' }, vq: [{ key: true, time: 40 }, { time: 40.1 }],
+      dryTries: 0, resumeTries: 0, stats: { reconnects: 0 }, abort: { abort: () => did.push('left') }, _ahead: () => 30, _rejoin: () => did.push(`from ${p.join.at}`), ...o });
+    return { p, did, took: p.carryOn() }; };
+  const warn = console.warn; console.warn = () => {};
+  const a = at({}), no = [{ eof: true }, { live: true }, { realtime: true }, { _ahead: () => 5 }, { state: 'paused' }, { join: { got: false } }].map(at);
+  await new Promise(r => setTimeout(r, 900));
+  console.warn = warn;
+  ok(a.took && a.did.join() === 'left,from 40' && a.p.stats.reconnects === 0 && a.p.epoch === 1, 'a better quality: what is held is kept and plays on, the rest asked for from its end, and it is no reconnect');
+  ok(no.every(x => !x.took && !x.did.length), '…not with little held, nor live, recorded as it plays, or all here already: started over there, as before');
+}
+
 // ---- Can this browser play it at all (a watch-along device: an older iPad has the picture's decoder, not the sound's) ----
 {
   const AC = class {}, Dec = class { static async isConfigSupported(c) { return { supported: c.codec === 'mp4a.40.2' && c.sampleRate === 48000 } } }, Chunk = class {};

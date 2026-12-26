@@ -49,6 +49,7 @@ const MAX_FRAMES = 6;      // decoded frames held at once (they hold GPU memory)
 const MAX_RETRIES = 4;
 const START_TIMEOUT_MS = 45000; // the server answers once ffmpeg has something: a cold Plex conversion can take a while
 const STALL_TIMEOUT_MS = 15000; // no bytes for this long while we're asking for more: reconnect
+const CARRY_MIN = 12;      // a better quality is changed to without a stop with this much held (s): finding it can take 5
 const DRY_TRIES = 12;      // reconnects tried with nothing left to play, before starting over (and then giving up)
 
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
@@ -778,6 +779,16 @@ export class Player extends EventTarget {
 
   // Reopen at the current position, e.g. after urlFor changed (quality, audio track).
   reload() { this.retries = 0; this._open(this.currentTime); }
+  /** The stream asked for again as it is wanted now (a better quality), from the end of what is held, which plays on
+   *  meanwhile: nothing stops. False when it can't be done so (little held, live, recorded as it plays): see reload(). */
+  carryOn() {
+    if (this.state !== 'playing' || this.eof || (this.join && !this.join.got) || this._ahead() < CARRY_MIN) return false;
+    const reading = this.abort;
+    if (!this._resume()) return false;
+    this.stats.reconnects--; // (asked for, not a drop)
+    reading.abort(); // (its reader leaves quietly: _load)
+    return true;
+  }
 
   destroy() {
     this.destroyed = true;
@@ -866,7 +877,7 @@ export class Player extends EventTarget {
       this.stats.mode = res.headers.get('X-Video') || '';
       this.c0 = this.target; // (how far behind live is counted from where this stream begins)
       this._emit('info');
-      }
+      } else { this.height = Number(res.headers.get('X-Height')) || this.height; this.stats.mode = res.headers.get('X-Video') || this.stats.mode; } // (another quality: carryOn)
       let vcfg = this.vcfg; // how this stream's picture is to be decoded (on each of its keyframes)
       const demux = new Fmp4Demuxer();
       const reader = res.body.getReader();
