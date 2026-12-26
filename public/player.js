@@ -522,6 +522,7 @@ export class Player extends EventTarget {
     this.followFn = opts.follow || null;
     // opts.movedOn(): a follower's stream ending short is asked about first: a Promise, true when the screen it follows went
     // on to another title (the server ends the stream it copied as that one starts). Expected then: no warning, no reconnect.
+    // Of a title recorded from a service's own player: true when it has finished there.
     this.movedOn = opts.movedOn || null;
     // liveSeek(t) -> the second it really went to. For a source that plays in real time on the
     // server (Spotify): it is moved there and this stream carries on, see _rebase().

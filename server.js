@@ -1644,6 +1644,7 @@ app.get('/api/prime/search', primeOn((req) => primeplay.search(str(req.query.q, 
 app.get('/api/src/prime/item/:id', primeOn(async (req) => ({ type: 'movie', title: 'Amazon Prime Video', relay: true, top: primeplay.TOP, ...(await primeplay.timing(req.params.id)), quality: prime.quality(), ...primeplay.info(req.params.id, Number(req.query.at) || 0) })));
 app.post('/api/prime/seek', primeOn((req) => primeplay.seek(str((req.body || {}).id, 40), (req.body || {}).t))); // move the title playing (the vehicle's player's time bar)
 app.post('/api/prime/control', primeOn((req) => primeplay.control(str((req.body || {}).id, 40), !!(req.body || {}).play))); // play or pause it
+app.get('/api/prime/playing', primeOn(() => primeplay.finished())); // whether the title has finished, as its recording ends
 app.get('/api/prime/subs', primeOn((req) => primeplay.subs(str(req.query.id, 40), req.query.fresh === '1'))); // its own subtitles and audio languages
 app.post('/api/prime/subs', primeOn((req) => primeplay.setSubs(str((req.body || {}).id, 40), str((req.body || {}).kind, 8), str((req.body || {}).track, 200))));
 
@@ -1678,6 +1679,7 @@ app.get('/api/src/appletv/next/:id', (req, res) => res.json({ next: null }));
 app.get('/api/src/appletv/item/:id', appletvOn(async (req) => ({ type: 'movie', title: 'Apple TV', relay: true, top: appletv.TOP, ...(await appletv.timing(req.params.id)), quality: appletv.quality(), ...appletv.info(req.params.id) })));
 app.post('/api/appletv/seek', appletvOn((req) => appletv.seek(str((req.body || {}).id, 400), (req.body || {}).t))); // move the title playing (the vehicle's player's time bar)
 app.post('/api/appletv/control', appletvOn((req) => appletv.control(str((req.body || {}).id, 400), !!(req.body || {}).play))); // play or pause it
+app.get('/api/appletv/playing', appletvOn(() => appletv.finished())); // whether the title has finished, as its recording ends
 app.get('/api/appletv/subs', appletvOn((req) => appletv.subs(str(req.query.id, 400), req.query.fresh === '1'))); // its own subtitles and audio languages
 app.post('/api/appletv/subs', appletvOn((req) => appletv.setSubs(str((req.body || {}).id, 400), str((req.body || {}).kind, 8), str((req.body || {}).track, 200))));
 
