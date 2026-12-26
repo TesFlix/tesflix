@@ -2,7 +2,8 @@
 // from the front, what is done at each size of difference, the volume slider's off and on (and the main screen's, with its
 // boost: public/lift.js), and the audio clock's place staying whole through a new speed and a move.
 // Usage: node test/follow-sound-test.mjs   (part of npm test)
-import { followTrim, followHow, followVolume, followPlace, followSongKey, streamSecond, soundHeard, recordedFrom, filmShift, Player, TRIM_MAX, FOLLOW_VOL_MIN, _FollowClock, soundCapable, aacPlayable, copySound, BOOST_MAX as PLAYER_BOOST_MAX } from '../public/player.js';
+import { followTrim, followHow, followVolume, followPlace, followSongKey, streamSecond, soundHeard, recordedFrom, startNeed, pictureDry, dryWhy, filmShift, Player, TRIM_MAX, FOLLOW_VOL_MIN, _FollowClock, soundCapable, aacPlayable, copySound, BOOST_MAX as PLAYER_BOOST_MAX } from '../public/player.js';
+import { topStep } from '../public/util.js';
 import { BOOST_MAX, LIFT_SNAP, LIFT_TOP, LIFTS_KEPT, boostIn, gainOf, keepLift, liftAt, liftFor, liftHeard, liftLevel, liftOf, liftSource } from '../public/lift.js';
 
 let failed = 0;
@@ -173,10 +174,18 @@ ok(followSongKey(null) === '' && followSongKey({ view: 'browse' }) === '', 'noth
 // ---- A film recorded on the server, asked for again after its service went on by itself (2026-12-14) ----
 {
   const rec = { realtime: true, liveSeek: () => 0, live: false };
+  const film = { realtime: true, hasVideo: true };
+  ok(startNeed(film) === 0.8 && startNeed({ ...film, rt: 1.2 }) === 1.2 && startNeed({ ...film, quick: true }) === 0.3, 'a video recorded as it plays starts on 0.8 s, less after a move');
+  ok(startNeed({ ...film, dryAgo: 0 }) === 4 && startNeed({ ...film, quick: true, dryAgo: 60e3 }) === 4 && startNeed({ ...film, dryAgo: 6 * 60e3 }) === 0.8, '…on 4 s once it has run dry, for five minutes');
+  { const why = (o) => dryWhy({ held: 16, quiet: 100, videoDry: true, audioDry: true, ...o }).join();
+    ok(why({ held: 2000 }) === 'page,2' && why({ quiet: 3000 }) === 'quiet,3' && why({ audioDry: false }) === 'picture,0' && why({ videoDry: false }) === 'sound,0' && why({}) === 'slow,0', 'why it ran dry is told apart'); }
+  ok(!pictureDry({ realtime: true, behind: 0.5 }) && pictureDry({ realtime: true, behind: 1.2 }) && pictureDry({ realtime: false, behind: 0 }), 'a still scene of a recording (two pictures a second) is not a picture run dry');
+  ok(startNeed({ realtime: true, dryAgo: 0, rt: 0.8 }) === 0.8 && startNeed({ afterStall: true }) === 4 && startNeed({}) === 1.2, 'a song and a file are as they were');
+  ok(topStep(960, 540) === 540 && topStep(1280, 534) === 720 && topStep(1920, 804) === 1080 && topStep(416, 224) === 480 && topStep(0, 0) === 0, 'a service’s picture as a quality step, a wide film by its width');
   ok(recordedFrom(1428, '0.27', rec) === 0.27, 'a recording of a service’s player asked for at 1428 s that starts at 0.27 s (its next episode): its place is the stream’s');
   ok(recordedFrom(100, '101.5', rec) === 100 && recordedFrom(100, null, rec) === 100 && recordedFrom(100, '', rec) === 100 && recordedFrom(100, 'x', rec) === 100, '…within 2 s, or with no start said: where it was asked');
-  ok(recordedFrom(1428, '0', { ...rec, live: true }) === 1428 && recordedFrom(1428, '0', { ...rec, realtime: false }) === 1428 && recordedFrom(1428, '0', { realtime: true, live: false }) === 1428,
-    '…never for a live channel, a stream that isn’t a recording, or a follower (no liveSeek: it keeps the stream’s own clock)');
+  ok(recordedFrom(1428, '0', { ...rec, live: true }) === 0 && recordedFrom(160, '0', { realtime: true, live: true }) === 0 && recordedFrom(160, null, { realtime: true, live: true }) === 160 && recordedFrom(1428, '0', { live: true }) === 1428 && recordedFrom(160, '0', { realtime: true, live: true, followFn: () => null }) === 160 && recordedFrom(1428, '0', { ...rec, realtime: false }) === 1428 && recordedFrom(1428, '0', { realtime: true, live: false }) === 1428,
+    '…a live recording connected again counts from its own beginning; never a live channel, a stream that isn’t a recording, or a follower (no liveSeek: it keeps the stream’s own clock)');
   ok(filmShift({ sync: { t: 120, shift: 1247.08 } }) === 1247.08 && filmShift({ sync: { t: 1 } }) === 0 && filmShift(null) === 0 && filmShift({ sync: { shift: 'x' } }) === 0,
     'watch along: the film’s time is the stream’s plus the main screen’s shift once its film was moved on the server (none: as it is)');
   // A follower whose stream ended (the main screen opened a new stream of the film) asks again where the main screen is, not at its own place.
