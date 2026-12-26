@@ -199,6 +199,48 @@ ok(followSongKey(null) === '' && followSongKey({ view: 'browse' }) === '', 'noth
   ok(asked.length === 1 && asked[0] === 1406.1, `a follower’s stream cut short: asked again where the main screen is (${asked[0]} s), not at its own 156.8 s, which only the ended stream held`);
 }
 
+// ---- A better quality, changed to with no stop: the stream asked for again from the end of what is held ----
+{
+  const at = (o) => { const p = Object.create(Player.prototype), did = [];
+    Object.assign(p, { state: 'playing', eof: false, join: null, epoch: 1, live: false, realtime: false, aNext: null, rate: 1, clock: {}, hasVideo: true, hasAudio: false, vdec: { state: 'configured' }, vq: [{ key: true, time: 40 }, { time: 40.1 }],
+      dryTries: 0, resumeTries: 0, stats: { reconnects: 0 }, abort: { abort: () => did.push('left') }, _ahead: () => 30, _rejoin: () => did.push(`from ${p.join.at}`), ...o });
+    return { p, did, took: p.carryOn() }; };
+  const warn = console.warn; console.warn = () => {};
+  const a = at({}), no = [{ eof: true }, { live: true }, { realtime: true }, { _ahead: () => 5 }, { state: 'paused' }, { join: { got: false } }].map(at);
+  await new Promise(r => setTimeout(r, 900));
+  console.warn = warn;
+  ok(a.took && a.did.join() === 'left,from 40' && a.p.stats.reconnects === 0 && a.p.epoch === 1, 'a better quality: what is held is kept and plays on, the rest asked for from its end, and it is no reconnect');
+  ok(no.every(x => !x.took && !x.did.length), '…not with little held, nor live, recorded as it plays, or all here already: started over there, as before');
+}
+
+// ---- A video that is a file: minutes held, within a size, and a better quality put in place of what is held ----
+{
+  const D = 1024 / 48000;
+  const at = (o = {}, secs = 180, kbps = 4000) => {
+    const p = Object.create(Player.prototype), vq = [], aq = [];
+    for (let t = 0; t < secs; t += 0.5) vq.push({ key: t % 5 === 0, time: t, duration: 0.5, data: { byteLength: kbps * 1000 / 8 / 2 } });
+    for (let t = 0; t < secs; t += D) aq.push({ time: t, duration: D, data: { byteLength: 400 } });
+    return Object.assign(p, { state: 'playing', roomy: true, hasVideo: true, hasAudio: true, rate: 1, c0: 0, target: 0, weighedAt: -Infinity, vq, aq, aqi: 0, vback: [], pendingAudio: [], aback: [], lastV: secs, lastA: secs, aSkip: -Infinity, aCut: null, aWait: null,
+      eof: false, join: null, epoch: 1, stats: {}, abort: { abort() { p.left = true; } }, vdec: { state: 'configured' }, adec: { state: 'configured' }, clock: { started: true, now: () => 40, scheduledUntil: 41 }, asked: [], _load(t) { p.asked.push(t); } }, o); };
+  ok(at()._room() === 180 && at({ c0: 40 })._room() === 60 && at({ c0: 30 })._room() === 100, 'a file holds three minutes ahead, grown to from one as it is watched');
+  ok(at({ roomy: false })._room() === 60 && at({ standby: true })._room() === 15 && at({}, 180, 20000)._room() === 60, '…one for anything else, and for one so big that three would be past 100 MB');
+  const back = (kbps, roomy) => { const p = at({ roomy }, 0); for (let t = 0; t < 240; t += 0.5) p._keepBack({ key: t % 5 === 0, time: t, data: { byteLength: kbps * 1000 / 8 / 2 } }); return 239.5 - p.vback[0].time; };
+  ok(back(4000, true) >= 90 && back(4000, true) < 120 && back(4000, false) < 55 && back(20000, true) >= 25 && back(20000, true) < 55, `90 s of what has played is kept, less of a big one (${[back(4000, true), back(4000, false), back(20000, true)].join(', ')} s)`);
+  const p = at(), took = p.carryOn(), all = p.vq.length;
+  ok(took && p.left && p.asked.join() === '55' && p.vq.length === all, 'a better quality is asked for from 15 s ahead, and all that is held stays until it is here');
+  const j = p.join; p._swapIn(j);
+  const last = p.aq[p.aq.length - 1];
+  ok(p.lastV === 55 && p.vq[p.vq.length - 1].time === 54.5 && last.mark && Math.abs(last.end - 55) <= D && p.lastA === last.end && !j.swap, '…then takes the place of what is held from there, picture and sound');
+  const late = at(); late.carryOn(); late.clock.now = () => 56; late._swapIn(late.join);
+  ok(late.lastV === 60, '…from further on when it was slow to come');
+  const on = at(); on.carryOn(); on.clock.now = () => 100; const went = on._swapIn(on.join);
+  ok(went === false && on.asked.join() === '55,115' && on.vq.length === all && on.join.swap, '…and asked for again from there when the person has skipped well past it, with nothing held let go');
+  const heard = at({}, 180); heard.carryOn(); heard.aqi = Math.round(62 / D); heard.pendingAudio = heard.aq.slice(Math.round(42 / D), heard.aqi).map(s => ({ ts: s.time, buf: { duration: D } })); heard._swapIn(heard.join);
+  ok(heard.aq.every(s => s.mark || s.time < 55) && heard.aqi === heard.aq.length - 1, '…its sound taken back even where it was decoded already: a step back over it plays none of it twice');
+  const whole = at({ eof: true }); whole.carryOn(); whole._fail(Object.assign(new Error('no'), { fatal: true, why: 'answer' }));
+  ok(whole.eof && !whole.join && whole.vq.length === all, '…and when it doesn’t come at all, a video held to its end plays on as it was');
+}
+
 // ---- Can this browser play it at all (a watch-along device: an older iPad has the picture's decoder, not the sound's) ----
 {
   const AC = class {}, Dec = class { static async isConfigSupported(c) { return { supported: c.codec === 'mp4a.40.2' && c.sampleRate === 48000 } } }, Chunk = class {};

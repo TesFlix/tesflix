@@ -492,7 +492,8 @@ export async function openPlayer(sk, id, here = false, opened = false) {
   closeMenu();
   $('p-eps').hidden = true; $('p-eps').innerHTML = '';
   $('screen').hidden = false;
-  player = multi ? new MultiPlayer($('screen'), streamUrl) : new Player($('screen'), streamUrl, { liveSeek: sk === 'spotify' ? spotifySeek : inBrowser(sk) ? netflixSeek : null });
+  player = multi ? new MultiPlayer($('screen'), streamUrl) : new Player($('screen'), streamUrl, { wide: true, liveSeek: sk === 'spotify' ? spotifySeek : inBrowser(sk) ? netflixSeek : null,
+    movedOn: inBrowser(sk) ? async () => !!(await api(`${svcApi(sk)}/playing`)).over : null }); // (its recording ended: the title finished, or it was cut off and is asked for again)
   const me = player;
   $('player').classList.toggle('multi', multi); // (its tiles' controls only: style.css #player.multi)
   renderShorts((sk === 'youtube' || sk === 'xfile') && !multi && !small && inShorts(String(id), sk), sk);
@@ -542,7 +543,9 @@ export async function openPlayer(sk, id, here = false, opened = false) {
       return;
     }
     if (player !== me || !current || current.live) return;
-    if (!(await playNext(true)) && player === me && wantNextEp()) countNext(); // (the next episode, after a count of ten: countNext)
+    if (await playNext(true) || player !== me) return;
+    if (inBrowser(sk)) { leavePlayer(); return; } // (a service's title is over, and its page has nothing more of it to show)
+    if (wantNextEp()) countNext(); // (the next episode, after a count of ten: countNext)
   });
   player.addEventListener('stall', () => { if (player === me) mark('s'); });
   player.addEventListener('stall', onStall);
@@ -1189,7 +1192,7 @@ async function maybeRaise() {
   const steps = autoLadder(), i = steps.indexOf(c.level), now = Date.now();
   if (i <= 0) return;
   if (!c.upAt) { c.upAt = now + UP_FIRST; return; }
-  if (now < c.upAt) return;
+  if (now < c.upAt || (p.eof && !(p.roomy && p.held > 30))) return; // (eof: all of it is here already, and little is left to see better)
   c.upAt = now + (c.upHold || UP_FIRST);
   net.at = 0; // (measured afresh: what is to spare beside the video playing now)
   const spare = await sampleSpeed();
@@ -1198,7 +1201,7 @@ async function maybeRaise() {
   if (!(spare >= (LEVEL_KBPS[up] - LEVEL_KBPS[c.level] + 200) * 1.5)) return;
   c.level = up; c.raisedAt = Date.now(); c.stalls = [];
   mark('l', up);
-  p.reload();
+  if (!p.carryOn() && !p.eof) p.reload(); // (what is held plays on while the better one is found: started over, a YouTube video stood still for 5 s at each step)
 }
 
 function onStall() {
