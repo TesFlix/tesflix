@@ -7,7 +7,7 @@ import { $, esc, goTo, isTesla, leaveOnClose as watchClose, routeNow } from './u
 import { HELD, backdrop, chrome } from './app.js';
 import { api, dropHome, hooks, refreshing, reloadSession, signedOutBy, toast, view as page } from './core.js';
 import { playShorts } from './shorts.js';
-import { closePlayer, current, netflixSync, openPlayer, webNext } from './playback.js';
+import { closePlayer, current, netflixSync, openPlayer, renew, webNext } from './playback.js';
 import { readyLine, setupPage, waitLine } from './setup.js';
 import { attach } from './netflix-view.js';
 import { heroTurns } from './netflix-home.js';
@@ -337,7 +337,7 @@ async function begin(item, title = '', justHere = false, byId = false) {
   if (!justHere && askWhere('video', { sk: id, id: String(item), title }, () => { svc = id; return begin(item, title, true, byId); })) return;
   starting = true; watching = true; armed = false;
   try {
-    if (!(await mayPlay(svc, title))) { watching = false; return; } // (playing on another of the person's screens: asked first, public/takeover.js)
+    if (!(await mayPlay(svc, title)) || renew(id, item)) { watching = false; return; } // (playing on another of the person's screens: asked first, public/takeover.js)
     if (page.querySelector('.wv')) keep();
     stopMusic();
     const r = await api(`${base(svc)}/open`, { body: { id: String(item) }, timeout: 30000 });

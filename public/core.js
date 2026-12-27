@@ -77,6 +77,8 @@ let stale = false, staleTold = false;
 /** The build this screen is running (the server's may be newer: About shows both). */
 export const myBuild = () => MY_BUILD;
 export const isStale = () => stale;
+/** An answer of the server's says which build it is. */
+export const sawBuild = (r) => { const b = r.headers.get('X-Build'); if (b && MY_BUILD && b !== 'dev' && b !== MY_BUILD) stale = true; };
 addEventListener('hashchange', () => {
   const quiet = (id) => { const e = document.getElementById(id); return !e || e.hidden; };
   if (stale && quiet('player') && quiet('mini')) location.reload();
@@ -104,7 +106,7 @@ async function ask(path, opts, init) {
   let r;
   try { r = await fetch(chooseUrl(path), init); }
   catch (err) { throw err && err.name === 'TimeoutError' ? new Error('TesFlix took too long to answer. Try again.') : err; }
-  { const b = r.headers.get('X-Build'); if (b && MY_BUILD && b !== 'dev' && b !== MY_BUILD) stale = true; }
+  sawBuild(r);
   // Said once, with a way to do it now: a screen that goes on playing goes on running the old copy, and a change being tried in the vehicle isn't there (2026-12-05).
   if (stale && !staleTold) { staleTold = true; try { toast('TesFlix was updated. This screen reloads when nothing is playing.', { label: 'Reload now', run: () => location.reload() }); } catch {} }
   if (r.status === 204) return null;

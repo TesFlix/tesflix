@@ -12,7 +12,7 @@ import { $, esc, enc, goTo, isTesla, leaveOnClose, routeNow } from './util.js';
 import { HELD, backdrop, chrome } from './app.js';
 import { PLAY_DARK, api, hooks, reloadSession, session, signedOutBy, toast, view } from './core.js';
 import { BRAND } from './icons.js';
-import { current, openPlayer } from './playback.js';
+import { current, openPlayer, renew } from './playback.js';
 import { askUntilRead, askWhenReady, readyLine, setupPage, waitLine } from './setup.js';
 import { queueAttr, skeletonRows } from './cards.js';
 import { attach } from './netflix-view.js';
@@ -339,6 +339,7 @@ export async function playAppleTv(id, title = '', justHere = false) {
   opening = true;
   try {
     if (!(await mayPlay('appletv', title))) return; // (playing on another of the person's screens: asked first, public/takeover.js)
+    if (renew('appletv', id, { title })) return;
     toast(`Starting ${title || 'Apple TV'}…`);
     const r = await api('/api/appletv/open', { body: { id, title }, timeout: 90000 });
     stopMusic(); // (the person's one sound card on the server is Apple TV's from here)

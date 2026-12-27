@@ -7,7 +7,7 @@
 import { $, esc, goTo, isTesla, leaveOnClose, routeNow } from './util.js';
 import { HELD, backdrop, chrome } from './app.js';
 import { api, hooks, refreshing, reloadSession, signedOutBy, toast, view as page } from './core.js';
-import { closePlayer, current, netflixSync, openPlayer } from './playback.js';
+import { closePlayer, current, netflixSync, openPlayer, renew } from './playback.js';
 import { readyLine, setupPage, waitLine } from './setup.js';
 import { attach, viewUrl } from './netflix-view.js';
 import { addRows, asking, homeWaiting, profilesNow, renderHome, renderSearch, renderTitle, stopHome } from './netflix-home.js';
@@ -246,7 +246,7 @@ async function begin(id, title = '', justHere = false, byId = false) {
   if (!justHere && askWhere('video', { sk: 'netflix', id: String(id), title }, () => begin(id, title, true, byId))) return;
   starting = true; watching = true; armed = false;
   try {
-    if (!(await mayPlay('netflix', title))) { watching = false; return; } // (playing on another of the person's screens: asked first, public/takeover.js)
+    if (!(await mayPlay('netflix', title)) || renew('netflix', id)) { watching = false; return; } // (playing on another of the person's screens: asked first, public/takeover.js)
     stopMusic(); // (the person's one sound card on the server is Netflix's from here)
     stopHome(); // (the page under the player stops turning its hero over while a film plays)
     await api('/api/netflix/open', { body: { id: String(id) } }); openPlayer('netflix', 'film');

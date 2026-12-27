@@ -7,7 +7,7 @@ import { api, clock, pref, reloadSession, signedOutBy, toast, view } from './cor
 import { BRAND } from './icons.js';
 import { setupPage, waitLine } from './setup.js';
 import { EPG_HALF as HALF, EPG_PPM as PPM, epgDay, epgDragged, epgHead, epgHours, epgNow, epgPin, epgPlace, epgStep, epgWatch, fitGuide, skeletonChannels, skeletonWideCards } from './cards.js';
-import { handChannels, openPlayer } from './playback.js';
+import { handChannels, openPlayer, renew } from './playback.js';
 import { stopMusic } from './music.js';
 import { mayPlay } from './takeover.js';
 import { askWhere } from './follow.js';
@@ -230,6 +230,7 @@ export async function playYtv(id, title = '', justHere = false) {
   opening = true;
   try {
     if (!(await mayPlay('ytv', title))) return; // (playing on another of the person's screens: asked first, public/takeover.js)
+    if (renew('ytv', id, { title })) return;
     toast(`Starting ${title || 'YouTube TV'}…`);
     await api('/api/ytv/open', { body: { id }, timeout: 75000 });
     stopMusic(); // (the person's one sound card on the server is YouTube TV's from here)

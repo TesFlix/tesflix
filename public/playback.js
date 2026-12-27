@@ -1,6 +1,6 @@
 // Playing a video: opening it, the controls, Skip Intro and Credits, the next episode,
 // quality, audio and subtitles.
-import { $, esc, enc, anyPhone, onAnyPhoneChange, onPhone, onPhoneChange } from './util.js';
+import { $, CHOOSE, esc, enc, anyPhone, onAnyPhoneChange, onPhone, onPhoneChange } from './util.js';
 import { markOf, markSays } from './mark.js';
 import { cardMeta, clearCard, keepMedia, keepPlaying, keepPosition, mediaButtons, skipTally } from './util.js';
 import { LEVEL_SAY, followerRows, goTo, levelSaid, levelSeg, ringedInitial, routeNow, rowLevel, rowSay, topStep } from './util.js';
@@ -13,7 +13,7 @@ import { endMulti, heardSk, leftMulti, multiCommand, multiMedia, multiShown, sta
 import { addingDone, adding, playerClosed, startAdding, takeTile } from './mvadd.js';
 import { parseVtt, CaptionLayer } from './captions.js';
 import { goFullscreen, leavePlayer, message, pageBehind, renderFs } from './app.js';
-import { PAUSE_SVG, PLAY_SVG, SUB_LANGS, api, clockSpan, fmt, myBuild, pref, prefs, sized, sourceName, sources, toast, versionChoice } from './core.js';
+import { PAUSE_SVG, PLAY_SVG, SUB_LANGS, api, clockSpan, fmt, isStale, myBuild, pref, prefs, sized, sourceName, sources, toast, versionChoice } from './core.js';
 import { askWhere, setFollowerLevel } from './follow.js';
 import { canPickUp, serverUp, waitBack } from './pickup.js';
 import { playNetflix } from './netflix.js';
@@ -410,6 +410,8 @@ function showPlayError(text, reopen, code) {
   $('perror-retry').onclick = (e) => {
     e.stopPropagation(); unlockAudio();
     if (signin) { leavePlayer(); setTimeout(() => goTo('#/yt-signin'), 0); return; }
+    const c = current;
+    if (c && renew(c.sk, c.id === 'film' ? c.item : c.id, { title: c.title || '', t: c.live ? 0 : pageTime(), ...(c.sk === 'prime' && c.onAir ? { station: c.about || '', onAir: true } : {}) })) return;
     if (reopen && current) return openPlayer(current.sk, current.id);
     if (player && !pickUp(true)) { el.hidden = true; player.play(); }
   };
@@ -458,6 +460,38 @@ function handOff(sk, opening) {
   });
 }
 
+// A page older than the server (left open over an update) loads again before it plays what was just pressed, and opens it
+// then, over the page it was pressed on, from second `t` where there is one. An old page in a vehicle, never left, asked a
+// newer server for a finished title over and over (2026-12-26). Only for a press just made: the next episode by itself, or a
+// phone's choice, goes on as it is, for a page loaded again without a touch may not be let play sound. Once for each build,
+// so a page kept old by something between here and the server still plays.
+const RENEW = 'tf-renew', RENEWED = 'tf-renewed';
+/** True when the page is loading again, and what was asked for plays after it. `more`: what its service's open is told. */
+export function renew(sk, id, more = {}) {
+  const press = navigator.userActivation;
+  if (!isStale() || CHOOSE || !id || sk === 'multi' || (press && !press.isActive)) return false;
+  try {
+    if (sessionStorage.getItem(RENEWED) === myBuild()) return false;
+    sessionStorage.setItem(RENEW, JSON.stringify({ ...more, sk, id: String(id), at: Date.now() }));
+    sessionStorage.setItem(RENEWED, myBuild());
+  } catch { return false; }
+  if (/^#\/(play|multi)\//.test(routeNow())) history.replaceState(history.state, '', pageBehind());
+  location.reload();
+  return true;
+}
+/** The page has loaded: what it was loaded again for (renew), opened. */
+export function playRenewed() {
+  let r = null;
+  try { r = JSON.parse(sessionStorage.getItem(RENEW) || 'null'); sessionStorage.removeItem(RENEW); } catch {}
+  if (!r || Date.now() - r.at > 60e3 || /^#\/(play|multi)\//.test(routeNow())) return;
+  if (r.t > 0) { try { sessionStorage.setItem('tc-resume', JSON.stringify({ sk: r.sk, id: r.id, t: r.t, at: Date.now(), film: true })); } catch {} }
+  // (`here`: "Play where?" was answered before)
+  if (r.sk === 'prime') return handOff(r.sk, playPrime(r.id, r.title || '', r.station || '', !!r.onAir, true));
+  if (r.sk === 'appletv') return handOff(r.sk, playAppleTv(r.id, r.title || '', true));
+  if (r.sk === 'ytv') return handOff(r.sk, playYtv(r.id, r.title || '', true));
+  return openPlayer(r.sk, r.id, true);
+}
+
 /** A multi-view opened straight into the small player (adding tiles to it from the app's pages: public/mvadd.js). */
 let openSmall = false; // (a playlist's next video too, while the one before it plays there: openListed)
 export function openViewSmall(id) { openSmall = true; return openPlayer('multi', id); }
@@ -492,6 +526,7 @@ export async function openPlayer(sk, id, here = false, opened = false) {
     if (sk === 'youtube' && handedFrom(id)) { openedInList(sk, id); renderNext(); publishState(); } // (opened from a playlist now: it goes on from here)
     return restorePlayer();
   }
+  if (!opened && !stepped && !small && id !== 'film' && renew(sk, id)) return;
   stopMusic();
   const p = prefs();
   if (!supported()) {

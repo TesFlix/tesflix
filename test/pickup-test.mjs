@@ -37,8 +37,8 @@ else {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tesflix-pickup-')), PORT = 18127, INNER = `http://127.0.0.1:${PORT}`;
   fs.writeFileSync(path.join(dir, 'tesflix.json'), '{}');
   let server = null;
-  const begin = async () => {
-    server = spawn(process.execPath, ['server.js'], { cwd: root, stdio: 'ignore', env: { ...process.env, CONFIG_DIR: dir, PORT: String(PORT), ACCESS_CODE: 'DEV', TEST_SOURCE: '1', FFMPEG_PATH: FF, UPDATE_CHECK: '0', YTDLP_AUTOUPDATE: '0', PUBLIC_URL: '', SPOTIFY: '0', NETFLIX: '0', PRIMEVIDEO: '0', APPLETV: '0', PLEX_URL: 'http://127.0.0.1:9', WARM: '0' } });
+  const begin = async (build = '') => {
+    server = spawn(process.execPath, ['server.js'], { cwd: root, stdio: 'ignore', env: { ...process.env, CONFIG_DIR: dir, PORT: String(PORT), ACCESS_CODE: 'DEV', TEST_SOURCE: '1', FFMPEG_PATH: FF, UPDATE_CHECK: '0', YTDLP_AUTOUPDATE: '0', PUBLIC_URL: '', SPOTIFY: '0', NETFLIX: '0', PRIMEVIDEO: '0', APPLETV: '0', PLEX_URL: 'http://127.0.0.1:9', WARM: '0', TESFLIX_BUILD: build } });
     for (let i = 0; i < 80; i++) { try { if ((await fetch(`${INNER}/healthz`)).status) return; } catch {} await wait(250); }
   };
   // In front of it, as a proxy is: 502 while it is away. Netflix is a stand-in here, one for each screen: a recording in
@@ -108,7 +108,50 @@ else {
     await paused.ev('pb.player.play()');
     const played = await paused.until('pb.player.state === "playing"', 25000), at2 = tab2.asked[tab2.asked.length - 1];
     ok(played && tab2.opens.join() === '80012345' && Math.abs(at2 - wasPaused.t) < 3, `…and goes on from its second when Play is pressed (${wasPaused.t.toFixed(1)} s, then ${at2 == null ? '-' : at2.toFixed(1)} s)`);
-    const errors = [film, paused, held].flatMap(t => t.errors);
+    // A page left open over an update (renew, public/playback.js): what is pressed on it loads the new page first, then plays.
+    const stop = async () => { for (const e of encs) e.kill(); for (const t of tabs.values()) t.open = false; server.kill(); await new Promise(r => server.once('close', r)); };
+    // (app.js first: the pages' files need one another, in the order it brings them in)
+    const mods = "(async () => { const at = new URL('.', document.querySelector('script[src*=\"app.js\"]').src).href; await import(at + 'app.js'); const [p, c, n, h] = await Promise.all(['playback.js', 'core.js', 'netflix.js', 'phones.js'].map(f => import(at + f))); Object.assign(window, { pb: p, core: c, nf: n, car: h.carId }); return true; })()";
+    const ready = async (tab, build) => { for (let i = 0; i < 80; i++) { try { if (await tab.ev(mods) && await tab.ev(`core.session.authed && core.myBuild().startsWith(${JSON.stringify(build)})`)) return true; } catch {} await wait(250); } return false; };
+    const button = (tab, js) => tab.ev(`(() => { const b = document.createElement('button'); b.id = 'try-it'; b.style.cssText = 'position:fixed;left:40px;top:300px;width:200px;height:80px;z-index:99999'; b.onclick = () => { b.remove(); ${js}; }; document.body.append(b); })()`);
+    const OLD = 'aaaaaa1', NEW = 'bbbbbb2', playing = 'window.pb && pb.player && pb.player.state === "playing"';
+    await Promise.all([film, paused, held].map(t => t.go('healthz')));
+    await stop(); await begin(OLD);
+    const page = async () => {
+      const t = await openTab(b, VEHICLE, { base });
+      await t.go('healthz');
+      await t.ev('fetch("/api/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: \'{"code":"DEV"}\' }).then(r => r.status)');
+      await t.go('index.html');
+      if (!await ready(t, OLD)) throw new Error(`the old page didn’t load: ${await t.ev('JSON.stringify({ at: location.href, src: [...document.scripts].map(s => s.src), b: window.core && core.myBuild(), auth: window.core && core.session.authed, says: document.body.innerText.slice(0, 200) })')}`);
+      await wait(1500);
+      return { t, its: tabOf(await t.ev('car')) };
+    };
+    const [tapped, again, alone] = await Promise.all([page(), page(), page()]);
+    again.t.ev("nf.playNetflix('80012345')").catch(() => {});
+    if (!await again.t.until(playing, 15000)) console.log('  not playing:', await again.t.ev('JSON.stringify({ says: document.querySelector("#perror").textContent, toast: (document.querySelector("#toast") || {}).textContent, s: pb.player && pb.player.state })'), again.its);
+    await wait(2000);
+    await again.t.ev('pb.player.pause()');
+    const was2 = await again.t.ev('pb.player.currentTime');
+    await stop(); await begin(NEW);
+    const stale = await Promise.all([tapped, again, alone].map(x => x.t.until('core.isStale()', 15000)));
+    ok(stale.every(Boolean), `a page left open over an update knows it is older than the server (${stale.join(', ')})`);
+    for (const x of [tapped, again, alone]) x.its.opens.length = 0;
+    // (One after another: Netflix plays on one screen of a person's at a time, and the next would be asked about it.)
+    const done = async (t) => { await t.ev('pb.closePlayer()'); await t.go('healthz'); await wait(500); };
+    const asks = (t) => t.ev('document.querySelector("#sheet").hidden ? "" : document.querySelector("#sheet").innerText');
+    await again.t.ev('pb.player.dispatchEvent(new CustomEvent("state", { detail: { state: "error", error: "Open Netflix and start something first." } }))');
+    await again.t.until('!document.querySelector("#perror").hidden'); await again.t.press('#perror-retry', { stay: true });
+    const fresh2 = await ready(again.t, NEW), plays2 = await again.t.until(playing, 15000), at3 = again.its.asked[again.its.asked.length - 1];
+    ok(fresh2 && plays2 && again.its.opens.join() === '80012345' && Math.abs(at3 - was2) < 3, `…Try again on it: the new page loads and plays on from the same second (new page ${fresh2}, plays ${plays2}; opened ${again.its.opens.join() || 'nothing'}; ${was2.toFixed(1)} s, then ${at3.toFixed(1)} s) ${await asks(again.t)}`);
+    await done(again.t);
+    await button(tapped.t, "nf.playNetflix('80055555')"); await tapped.t.press('#try-it', { stay: true });
+    const fresh1 = await ready(tapped.t, NEW), plays1 = await tapped.t.until(playing, 15000);
+    ok(fresh1 && plays1 && tapped.its.opens.join() === '80055555', `…a title pressed on it: the same, opened once (new page ${fresh1}, plays ${plays1}; opened ${tapped.its.opens.join() || 'nothing'}) ${await asks(tapped.t)}`);
+    await done(tapped.t);
+    alone.t.ev("nf.playNetflix('80066666')").catch(() => {});
+    const plays3 = await alone.t.until(playing, 15000), kept = await alone.t.ev('core.myBuild()');
+    ok(plays3 && kept.startsWith(OLD), `…one that starts by itself plays in the page as it is (${kept}) ${await asks(alone.t)}`);
+    const errors = [film, paused, held, tapped.t, again.t, alone.t].flatMap(t => t.errors);
     ok(!errors.length, `no script errors (${errors.join('; ') || 'none'})`);
   } finally {
     if (b) await b.cleanup();

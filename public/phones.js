@@ -5,7 +5,7 @@ import { goTo, routeNow } from './util.js';
 import { audioUnlocked, soundHeard } from './player.js';
 import { NAMED } from './pcinput.js';
 import { leavePlayer, settingsChangedElsewhere } from './app.js';
-import { api, myBuild, pref, session, sized, toast, undoable } from './core.js';
+import { api, myBuild, pref, sawBuild, session, sized, toast, undoable } from './core.js';
 import { ICONS } from './icons.js';
 import { PHONE_SVG, noCamera, waitLine } from './setup.js';
 import { curTrack, music, musicFrom, musicPlaying, nextTrack, playMusic, prevTrack, queueTrack, renderMusic, setShuffle, startTrack, stopMusic, toggleMusic } from './music.js';
@@ -209,7 +209,7 @@ export function publishState(now) {
     if (state.view === 'music' && Array.isArray(state.queue)) { state.qkey = qkeyOf(state.queue); if (state.qkey === sentQKey) delete state.queue; }
     const qkey = state.qkey || '';
     fetch('/api/car/state', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ car: carId, state }) })
-      .then(r => { sentQKey = r.ok ? qkey : ''; return r.status === 403 ? r.json().then(j => { if (j.code === 'NOT_YOUR_CAR') newCarId(); }) : null; }).catch(() => { sentQKey = ''; });
+      .then(r => { sawBuild(r); sentQKey = r.ok ? qkey : ''; return r.status === 403 ? r.json().then(j => { if (j.code === 'NOT_YOUR_CAR') newCarId(); }) : null; }).catch(() => { sentQKey = ''; });
   };
   if (now || Date.now() - lastPublish > 1000) go(); else publishTimer = setTimeout(go, 250);
 }

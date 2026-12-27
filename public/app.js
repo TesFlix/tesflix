@@ -33,7 +33,7 @@ import { isFriend, loadProfiles, mustPick, profiles, renderWhoBtn, justPicked, p
 import { carId, closeSheet, connectCar, gameNear, isRear, phoneTipAway, phoneTipVisit, publishState } from './phones.js';
 import { stepAside as followStepAside } from './follow.js';
 import { gearSync, gearTipAway, gearTipVisit } from './signedout.js';
-import { closePlayer, current, minimizePlayer, nudgeVolume, openPlayer, player, report, scrubBy, scrubEnd, wirePlayer } from './playback.js';
+import { closePlayer, current, minimizePlayer, nudgeVolume, openPlayer, playRenewed, player, report, scrubBy, scrubEnd, wirePlayer } from './playback.js';
 import { multiCommand, showMulti } from './multiview.js';
 import { initPull, pullRefresh } from './pullrefresh.js';
 import { innerPage, samePage } from './wayback.js';
@@ -556,6 +556,7 @@ export async function start() {
   gamesIndex();
   warmGameArt(); // (the console panels' pictures, fetched now so the Games page opens with them)
   route();
+  playRenewed(); // (not once the page is drawn: a service's can take seconds, and is under the player)
   placeNews();
   watchRequests();
 }

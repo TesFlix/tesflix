@@ -14,7 +14,7 @@ import { PLAY_DARK, api, reloadSession, session, signedOutBy, toast, view } from
 import { BRAND } from './icons.js';
 import { askUntilRead, askWhenReady, readyLine, setupPage, waitLine } from './setup.js';
 import { queueAttr, skeletonGrid, skeletonRows } from './cards.js';
-import { handChannels, openPlayer } from './playback.js';
+import { handChannels, openPlayer, renew } from './playback.js';
 import { stopMusic } from './music.js';
 import { mayPlay } from './takeover.js';
 import { askWhere } from './follow.js';
@@ -353,6 +353,7 @@ export async function playPrime(id, title = '', station = '', onAir = false, jus
   opening = true;
   try {
     if (!(await mayPlay('prime', title))) return; // (playing on another of the person's screens: asked first, public/takeover.js)
+    if (renew('prime', id, { title, station, onAir })) return;
     toast(`Starting ${title || 'Prime Video'}…`);
     await api('/api/prime/open', { body: { id, title, station, onAir }, timeout: 75000 });
     stopMusic(); // (the person's one sound card on the server is Prime Video's from here)
