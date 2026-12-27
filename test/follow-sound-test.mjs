@@ -176,11 +176,14 @@ ok(followSongKey(null) === '' && followSongKey({ view: 'browse' }) === '', 'noth
   const rec = { realtime: true, liveSeek: () => 0, live: false };
   const film = { realtime: true, hasVideo: true };
   ok(startNeed(film) === 0.8 && startNeed({ ...film, rt: 1.2 }) === 1.2 && startNeed({ ...film, quick: true }) === 0.3, 'a video recorded as it plays starts on 0.8 s, less after a move');
-  ok(startNeed({ ...film, dryAgo: 0 }) === 4 && startNeed({ ...film, quick: true, dryAgo: 60e3 }) === 4 && startNeed({ ...film, dryAgo: 6 * 60e3 }) === 0.8, '…on 4 s once it has run dry, for five minutes');
+  ok(startNeed({ ...film, shaky: true }) === 4 && startNeed({ ...film, quick: true, shaky: true }) === 4, '…on 4 s once it has run dry or lost its connection');
   { const why = (o) => dryWhy({ held: 16, quiet: 100, videoDry: true, audioDry: true, ...o }).join();
-    ok(why({ held: 2000 }) === 'page,2' && why({ quiet: 3000 }) === 'quiet,3' && why({ audioDry: false }) === 'picture,0' && why({ videoDry: false }) === 'sound,0' && why({}) === 'slow,0', 'why it ran dry is told apart'); }
+    ok(why({ held: 2000 }) === 'page,2' && why({ quiet: 3000 }) === 'quiet,3' && why({ audioDry: false }) === 'picture,0' && why({ videoDry: false, left: 2 }) === 'sound,0' && why({}) === 'slow,0', 'why it ran dry is told apart');
+    ok(why({ videoDry: false, quiet: 650, left: 0.15 }) === 'quiet,0.65' && why({ videoDry: false, quiet: 170, left: 0.15 }) === 'slow,0', '…and a short gap in the connection is not the sound missing');
+    const lost = (reason, drawn = 100) => { const q = Object.assign(Object.create(Player.prototype), { stats: { drawn, troubles: [], since: Date.now() }, retries: 99, realtime: true, hasVideo: true, _teardown() {}, _set() {} }); Object.defineProperty(q, 'currentTime', { value: 9 }); q._fail(Object.assign(new Error('x'), { fatal: false, why: reason })); return !!q.shaky; };
+    ok(['net', 'quiet', 'start', 'silent'].every(r => lost(r)) && !lost('changed') && !lost('decode') && !lost('net', 0), 'a video that was playing and lost its connection keeps 4 s in hand from then on; another fault, or one that never played, does not'); }
   ok(!pictureDry({ realtime: true, behind: 0.5 }) && pictureDry({ realtime: true, behind: 1.2 }) && pictureDry({ realtime: false, behind: 0 }), 'a still scene of a recording (two pictures a second) is not a picture run dry');
-  ok(startNeed({ realtime: true, dryAgo: 0, rt: 0.8 }) === 0.8 && startNeed({ afterStall: true }) === 4 && startNeed({}) === 1.2, 'a song and a file are as they were');
+  ok(startNeed({ realtime: true, shaky: true, rt: 0.8 }) === 0.8 && startNeed({ afterStall: true }) === 4 && startNeed({}) === 1.2, 'a song and a file are as they were');
   ok(topStep(960, 540) === 540 && topStep(1280, 534) === 720 && topStep(1920, 804) === 1080 && topStep(416, 224) === 480 && topStep(0, 0) === 0, 'a service’s picture as a quality step, a wide film by its width');
   ok(recordedFrom(1428, '0.27', rec) === 0.27, 'a recording of a service’s player asked for at 1428 s that starts at 0.27 s (its next episode): its place is the stream’s');
   ok(recordedFrom(100, '101.5', rec) === 100 && recordedFrom(100, null, rec) === 100 && recordedFrom(100, '', rec) === 100 && recordedFrom(100, 'x', rec) === 100, '…within 2 s, or with no start said: where it was asked');

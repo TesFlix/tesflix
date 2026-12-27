@@ -26,12 +26,13 @@ const SOUND_HELD = 12;     // its sound is decoded only this far ahead (s): deco
 const SWAP_IN = 15;        // a better quality takes over from what is held this far ahead (s): time to find it, and soon seen
 const START_BUFFER = 1.2;  // seconds buffered before starting or resuming
 const STALL_BUFFER = 4;    // …after running dry mid-play: enough that it doesn't stop again at once
-const DRY_RECENT = 5 * 60e3; // …and a video recorded as it plays starts on as much for this long after running dry (ms)
+const GONE = ['net', 'quiet', 'start', 'silent']; // the connection went, not the title (_fail)
 /** Seconds to hold before playing. Of a stream that arrives only as fast as it plays, what is held at the start is all there
- *  ever is: `rt` for sound, 0.8 at least with a picture, and STALL_BUFFER for a picture that ran dry `dryAgo` ms ago. */
-export const startNeed = ({ realtime, hasVideo, quick, afterStall, rt = 0.4, dryAgo = Infinity }) => {
+ *  ever is: `rt` for sound, 0.8 at least with a picture, and STALL_BUFFER for the rest of a video that ran dry or lost its connection (`shaky`):
+ *  five minutes after a stall it went back to 0.8, and a reconnection ran dry again at once (2026-12-27). */
+export const startNeed = ({ realtime, hasVideo, quick, afterStall, rt = 0.4, shaky = false }) => {
   if (!realtime) return afterStall ? STALL_BUFFER : START_BUFFER;
-  if (hasVideo && dryAgo < DRY_RECENT) return STALL_BUFFER;
+  if (hasVideo && shaky) return STALL_BUFFER;
   return quick ? 0.3 : hasVideo ? Math.max(rt, 0.8) : rt;
 };
 /** Has the picture run dry, with none left to show? A service's recording leaves out pictures that repeat (lib/netflix.js
@@ -40,8 +41,10 @@ export const startNeed = ({ realtime, hasVideo, quick, afterStall, rt = 0.4, dry
 const STILL_FOR = 1;
 export const pictureDry = ({ realtime, behind }) => !realtime || behind > STILL_FOR;
 /** Why it ran dry, and seconds: the page itself was held up, nothing arrived, only the picture or only the sound was missing,
- *  or what arrived was too little (`held`, `quiet`: ms). */
-export const dryWhy = ({ held, quiet, videoDry, audioDry }) => (held > 700 ? ['page', held / 1000] : quiet > 700 ? ['quiet', quiet / 1000] : videoDry && !audioDry ? ['picture', 0] : audioDry && !videoDry ? ['sound', 0] : ['slow', 0]);
+ *  or what arrived was too little (`held`, `quiet`: ms). The sound counts as dry first, so it is the one missing only when
+ *  there is picture past it (`left`: seconds): with both at their end, a short gap in the connection was called that (2026-12-27). */
+export const dryWhy = ({ held, quiet, videoDry, audioDry, left = 0 }) => (held > 700 ? ['page', held / 1000] : quiet > 700 ? ['quiet', quiet / 1000] : videoDry && !audioDry ? ['picture', 0]
+  : audioDry && !videoDry && left > 0.5 ? ['sound', 0] : quiet > 300 ? ['quiet', quiet / 1000] : ['slow', 0]);
 let rtNeed = 0.4;         // …for sound that arrives only as fast as it plays; grows after a gap, for the rest of the drive
 // Sound is lined up this far ahead of the clock (s), from this page's thread: a hold-up of the page longer than that is a
 // gap in the sound. 1 s on a quick page; from the start on one that measures slow (pageSpeed); and, for the rest of the
@@ -633,7 +636,7 @@ export class Player extends EventTarget {
    *  that arrives only as it plays, this one waits once until it holds STALL_BUFFER, and they all have that much in hand. */
   holdBack() {
     if (this.followFn || !this.realtime || !this.hasVideo || this.state !== 'playing' || this.eof || this.held > STALL_BUFFER - 1) return false;
-    this.dryAt = Date.now(); this.afterStall = true;
+    this.shaky = true; this.afterStall = true;
     this.clock.pause();
     this._set('buffering');
     return true;
@@ -1046,6 +1049,7 @@ export class Player extends EventTarget {
     if (this.join && this.join.swap && err.why) err.fatal = false; // (what is held plays on, and its rest is asked for from its end)
     const again = !err.fatal && !this.destroyed && this.retries < MAX_RETRIES;
     const why = err.why || 'decode', j = this.join;
+    if (GONE.includes(why) && this.stats.drawn > 0) this.shaky = true; // (startNeed)
     if (j && j.swap && j.was && err.why && !this.destroyed) { this.join = null; this.eof = true; return; } // (all of it is held, and the better one didn't come)
     if (!this.destroyed && !(again && this.lostAt && this.lostWhy === why)) this._trouble(again ? 'r' : 'e', why, err.n); // (tried over and over for one reason: said once, and when it is back)
     if (again) { this.lostWhy = why; this.lostAt = this.lostAt || performance.now(); }
@@ -1436,7 +1440,7 @@ export class Player extends EventTarget {
   _readyToStart() {
     if (this.hasVideo && !this.frames.length) return false;
     if (!this.hasVideo && !this.pendingAudio.length && !this.eof) return false;
-    const need = startNeed({ realtime: this.realtime, hasVideo: this.hasVideo, quick: this.quick, afterStall: this.afterStall, rt: rtNeed, dryAgo: this.followFn ? Infinity : Date.now() - (this.dryAt || 0) }); // (a screen that follows keeps to its main screen's place: more in hand comes from that one, holdBack)
+    const need = startNeed({ realtime: this.realtime, hasVideo: this.hasVideo, quick: this.quick, afterStall: this.afterStall, rt: rtNeed, shaky: !this.followFn && !!this.shaky }); // (a screen that follows keeps to its main screen's place: more in hand comes from that one, holdBack)
     // The sound counts as far as it is decoded, not as far as it has arrived: on a slow processor the decoded sound trailed
     // what had arrived by seconds, and starting on what had only arrived ran dry at once, again and again.
     const allIn = this.eof && this.aqi >= this.aq.length && (!this.adec || this.adec.decodeQueueSize === 0);
@@ -1549,9 +1553,9 @@ export class Player extends EventTarget {
         this._set('buffering');
         if (this.realtime) rtNeed = Math.min(START_BUFFER, rtNeed + 0.4);
         this.stats.stalls++;
-        const [why, n] = dryWhy({ held, quiet: performance.now() - (this.cameAt || 0), videoDry, audioDry });
+        const [why, n] = dryWhy({ held, quiet: performance.now() - (this.cameAt || 0), videoDry, audioDry, left: this.hasVideo ? this.lastV - this.clock.now() : 0 });
         this._trouble('s', why, n);
-        this.afterStall = true; this.dryAt = Date.now();
+        this.afterStall = true; this.shaky = true;
         this._emit('stall'); // ran dry mid-play: the network can't keep up
       } else if (this.eof && !this.frames.length && !this.vq.length && t >= (this.realtime && !this.hasVideo ? this.lastA : Math.min(this.hasVideo ? this.lastV : this.lastA, this.duration || Infinity)) - 0.15) { // (a song from Spotify ends where its sound does: after a skip its clock can be a second ahead of the sound)
         this.wantPlay = false;

@@ -60,8 +60,8 @@ else {
       if (!tab.open) return json(409, { error: 'Open Netflix and start something first.', code: 'NF_IDLE' });
       const a = buildArgs({ input: 'testsrc2=size=640x360:rate=24', inputFormat: 'lavfi', extraInputs: [{ input: 'sine=frequency=330:sample_rate=48000', inputFormat: 'lavfi' }], start: 0, duration: 600 - t, maxHeight: 360, maxKbps: 800, encoder: 'libx264' });
       const e = spawn(FF, ['-re', ...a.slice(0, -1), '-tune', 'zerolatency', '-output_ts_offset', String(t), a[a.length - 1]], { stdio: ['ignore', 'pipe', 'ignore'] });
-      encs.add(e); r.on('close', () => { encs.delete(e); e.kill(); });
-      r.writeHead(200, { 'X-Duration': '600', 'X-Start': String(t), 'X-Realtime': '1', 'X-Live': '0', 'X-Height': '360' }); return e.stdout.pipe(r);
+      encs.add(e); r.on('close', () => { encs.delete(e); e.kill(); }); tab.cut = () => r.destroy();
+      r.writeHead(200, { 'X-Duration': '600', 'X-Start': String(t), 'X-Realtime': '1', 'X-Live': '0', 'X-Height': '360' }); e.stdout.on('data', c => { (tab.kept = tab.kept || []).push(c); if (!tab.hold) for (const x of tab.kept.splice(0)) r.write(x); }); return e.stdout.on('end', () => r.end());
     }
     const f = http.request(INNER + q.url, { method: q.method, headers: q.headers }, (a) => { r.writeHead(a.statusCode, a.headers); a.pipe(r); a.on('error', () => r.destroy()); });
     f.on('error', () => { if (r.headersSent) r.destroy(); else json(502, {}); }); r.on('close', () => f.destroy()); q.pipe(f);
@@ -84,9 +84,22 @@ else {
       return tab;
     };
     const look = (tab) => tab.ev('({ s: pb.player.state, t: pb.player.currentTime, lost: pb.player.lost || null, says: document.querySelector("#perror").hidden ? "" : document.querySelector("#perror-text").textContent })');
-    const [film, paused, held] = await Promise.all([screen('netflix', 'film'), screen('netflix', 'film'), screen('test', 'x')]);
+    const [film, paused, held, weak] = await Promise.all([screen('netflix', 'film'), screen('netflix', 'film'), screen('test', 'x'), screen('netflix', 'film')]);
     const cars = await Promise.all([film, paused].map(t => t.ev('import("/phones.js").then(m => m.carId)')));
-    await wait(4000);
+    // A weak connection (2026-12-27): nothing arrives for a moment, and later the stream is cut. Each time it goes on with 4 s in hand.
+    const its = tabOf(await weak.ev('import("/phones.js").then(m => m.carId)'));
+    await weak.ev('(() => { const p = pb.player; window.went = []; p.addEventListener("state", () => { if (p.state === "playing") went.push(p._soundAhead()); }); })()');
+    await wait(1500);
+    its.hold = true;
+    const dry = await weak.until('pb.player.state === "buffering"', 12000), why = await weak.ev('pb.player.stats.troubles.at(-1)');
+    its.hold = false;
+    await weak.until('went.length > 0', 12000);
+    ok(dry && why[1] === 's' && why[2] === 'quiet', `nothing arriving for a moment is said to be that (${why.slice(1).join(' ')})`);
+    its.kept = []; its.cut();
+    await weak.until('went.length > 1', 20000);
+    const went = await weak.ev('went');
+    ok(went.length > 1 && went.every(n => n > 3.8), `…and it goes on with 4 s in hand after that, and after its connection is lost (${went.map(n => n.toFixed(1)).join(' s, ')} s)`);
+    await weak.go('healthz');
     await paused.ev('pb.player.pause()');
     await wait(500);
     const was = await look(film), wasPaused = await look(paused);
@@ -151,7 +164,7 @@ else {
     alone.t.ev("nf.playNetflix('80066666')").catch(() => {});
     const plays3 = await alone.t.until(playing, 15000), kept = await alone.t.ev('core.myBuild()');
     ok(plays3 && kept.startsWith(OLD), `…one that starts by itself plays in the page as it is (${kept}) ${await asks(alone.t)}`);
-    const errors = [film, paused, held, tapped.t, again.t, alone.t].flatMap(t => t.errors);
+    const errors = [film, paused, held, weak, tapped.t, again.t, alone.t].flatMap(t => t.errors);
     ok(!errors.length, `no script errors (${errors.join('; ') || 'none'})`);
   } finally {
     if (b) await b.cleanup();
