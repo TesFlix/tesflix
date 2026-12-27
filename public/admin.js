@@ -340,7 +340,7 @@ async function detail() {
   shownTicket = want;
   const b = p.began || {}, ran = b.buildSince ? (p.first - b.buildSince) / 1000 : -1;
   const began = `First seen ${full(p.first)} on build ${p.firstBuild || 'unknown'}${p.firstBuild && p.firstBuild === b.running ? ', the one running now' : ''}.`
-    + (ran < 0 ? '' : ran < 3600 ? ' That build had been running for under an hour: it may have come in with that update.' : ` That build had been running for ${span(ran)} by then, so it is unlikely to have come in with the update.`)
+    + (ran < 0 ? '' : ` That build had been running for ${span(ran)} by then.`)
     + (b.buildSince && !b.earlier ? ' The server has no record of an earlier build to compare with.' : '')
     + (p.builds.length > 1 ? ` Seen on ${p.builds.length} builds: ${p.builds.join(', ')}.` : '');
   el.innerHTML = `<div class="head"><h1><span class="faint mono">#${p.n}</span> ${esc(p.title)}</h1></div>
