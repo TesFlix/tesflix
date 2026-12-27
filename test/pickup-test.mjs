@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { VEHICLE, findChrome, openTab, startChrome, wait } from './headless-chrome.mjs';
 import { BACK_MS, canPickUp, waitBack } from '../public/pickup.js';
 import { buildArgs } from '../lib/ffmpeg-args.js';
+import { segments, troubleFacts, verdict } from '../lib/sessions.js';
 
 let failed = 0;
 const ok = (cond, what) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${what}`); if (!cond) failed++; };
@@ -50,6 +51,7 @@ else {
     const u = new URL(q.url, 'http://x'), json = (n, b) => { r.writeHead(n, { 'content-type': 'application/json' }); r.end(JSON.stringify(b)); };
     if (away) { r.writeHead(502, { 'content-type': 'text/html' }); return r.end('<h1>502</h1>'); }
     const tab = tabOf(u.searchParams.get('car') || q.headers['x-tc-car'] || (/tab=(\w+)/.exec(q.headers.cookie || '') || [])[1] || '');
+    if (u.pathname === '/api/health') { let b = ''; for await (const c of q) b += c; tab.told = JSON.parse(b); return json(200, {}); }
     if (u.pathname === '/api/netflix/open') { let b = ''; for await (const c of q) b += c; tab.opens.push(JSON.parse(b).id); tab.open = true; return json(200, { ok: true }); }
     if (u.pathname === '/api/netflix/playing') return json(200, { has: tab.open, watch: tab.open, over: false });
     if (u.pathname === '/api/netflix/subs') return json(200, { subs: [], audio: [] });
@@ -99,7 +101,9 @@ else {
     await weak.until('went.length > 1', 20000);
     const went = await weak.ev('went');
     ok(went.length > 1 && went.every(n => n > 3.8), `…and it goes on with 4 s in hand after that, and after its connection is lost (${went.map(n => n.toFixed(1)).join(' s, ')} s)`);
-    await weak.go('healthz');
+    // The vehicle goes to sleep with it on: nothing in the page runs until well after the server has been away.
+    await weak.ev('pb.player.stats.troubles.length = 0');
+    const slept = Date.now(); await weak.s('Debugger.enable'); await weak.s('Debugger.pause');
     await paused.ev('pb.player.pause()');
     await wait(500);
     const was = await look(film), wasPaused = await look(paused);
@@ -116,6 +120,13 @@ else {
     const now = await look(film), tab = tabOf(cars[0]), at = tab.asked[tab.asked.length - 1];
     ok(back && !now.says && tab.opens.join() === '80012345', `the server back, the title is opened again in its service, once, and plays by itself (${now.s}; opened ${tab.opens.join() || 'nothing'})`);
     ok(at >= was.t - 1 && at < was.t + 8, `…from the second it stopped at (${was.t.toFixed(1)} s, then ${at.toFixed(1)} s)`);
+    const nap = (Date.now() - slept) / 1000; await weak.s('Debugger.resume'); await weak.s('Debugger.disable');
+    await wait(6000);
+    const woke = await weak.until('pb.player.state === "playing"', 25000);
+    await wait(1500); await weak.ev('pb.closePlayer()'); await wait(500);
+    const told = its.told, rec = told && { ...told, kind: 'video', done: true }, segs = rec ? segments(rec) : [], asleep = segs.filter(x => x[0] === 'asleep'), wakeAt = rec ? rec.tl.findIndex(e => e[1] === 'i') : -1;
+    ok(woke && asleep.length === 1 && Math.abs(asleep[0][1] - nap) < 3 && Math.abs(told.slept - nap) < 3, `a page that was asleep says so, and plays on once awake (${nap.toFixed(0)} s asleep; ${JSON.stringify(segs)})`);
+    ok(wakeAt > 0 && !segs.slice(segs.findIndex(x => x[0] === 'asleep')).some(x => x[0] === 'stall') && !/reconnect/.test(verdict({ ...rec, reconnects: rec.troubles.filter(e => e[1] === 'r').length }).went), `…with none of it called a stall or a reconnection (${rec && troubleFacts(rec).map(f => f[1]).join()})`);
     const still = await look(paused), tab2 = tabOf(cars[1]);
     ok(still.s !== 'playing' && !tab2.opens.length, `the paused one stays as it was (${still.s})`);
     await paused.ev('pb.player.play()');

@@ -566,7 +566,7 @@ async function server() {
 // shown: a row with no timeline has no strip, and a game's record doesn't say which vehicle.
 let sData = null, sKind = 'all', sRough = false, sWho = 'all';
 const mins = (s) => s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.round(s % 3600 / 60)} min` : s >= 60 ? `${Math.round(s / 60)} min` : `${s || 0} s`;
-const SEG = { wait: 'Starting', ok: 'Playing', low: 'Playing at a lower picture', stall: 'Stalled', pause: 'Paused', error: 'Stopped by an error', end: 'After its end', gap: 'Not recorded', lag: 'Slow to respond', slow: 'Pictures lost' };
+const SEG = { wait: 'Starting', ok: 'Playing', low: 'Playing at a lower picture', stall: 'Stalled', pause: 'Paused', error: 'Stopped by an error', end: 'After its end', asleep: 'Page asleep', gap: 'Not recorded', lag: 'Slow to respond', slow: 'Pictures lost' };
 const SEG_ORDER = Object.keys(SEG);
 // The filters are the server's (lib/sessions.js view): the counts beside them and the line under them follow all three.
 async function sessions() {

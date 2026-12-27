@@ -616,6 +616,7 @@ export async function openPlayer(sk, id, here = false, opened = false) {
     if (wantNextEp()) countNext(); // (the next episode, after a count of ten: countNext)
   });
   player.addEventListener('stall', () => { if (player === me) mark('s'); });
+  player.addEventListener('asleep', (e) => { if (player === me) slept(e.detail); });
   player.addEventListener('stall', onStall);
   renderPlayState();
   renderLive();
@@ -1872,7 +1873,7 @@ function togglePic() {
 // playback cut off by the screen closing is still kept up to its last minute.
 const sessionId = () => Array.from(crypto.getRandomValues(new Uint8Array(9)), x => x.toString(36)).join('').slice(0, 16);
 // Something happened along this playback: [seconds from its start, what, value]. 'p' playing, 's' ran dry, 'z' paused,
-// 'l' the picture's height asked for, 'e' stopped by an error, 'x' played to its end. The height it began at goes in before
+// 'l' the picture's height asked for, 'e' stopped by an error, 'x' played to its end, 'i' the page asleep (slept). The height it began at goes in before
 // the first picture. The server keeps 200: the last place says 'c', the list was full (lib/sessions.js draws the rest as not recorded).
 function mark(what, v) {
   const s = player && player.stats, tl = current && current.tl;
@@ -1883,14 +1884,26 @@ function mark(what, v) {
   if (what !== 'l' && tl.length && tl[tl.length - 1][1] === what) return;
   tl.push(v === undefined ? [t, what] : [t, what, v]);
 }
+// The page was asleep (player.js wasAsleep): that stretch, and then what it was doing before. One that runs for a turn now and
+// then (out of view for long) is asleep all through.
+function slept({ from, to }) {
+  const s = player && player.stats, tl = current && current.tl;
+  if (!s || !tl || tl.length >= 196) return;
+  const sec = (at) => Math.max(0, Math.round((at - s.since) / 1000)), n = tl.length, was = tl.filter(e => e[1] !== 'l' && e[1] !== 'i').pop();
+  if (was && !['p', 's', 'z'].includes(was[1])) return; // (stopped or over: it stays that)
+  if (n > 1 && tl[n - 2][1] === 'i' && tl[n - 1] === was && sec(from) - was[0] < 2) tl.pop();
+  else tl.push([Math.max(sec(from), n ? tl[n - 1][0] : 0), 'i']);
+  tl.push([sec(to), was ? was[1] : 's']);
+}
 setInterval(() => { if (player && current) { reportHealth(false); maybeRaise().catch(() => {}); } }, 60000);
 function reportHealth(done = true) {
+  if (player) player.wasAsleep(); // (woken by this very report: the sleep goes in first)
   const s = player && player.stats;
   if (!s || !current || !(s.drawn > 0)) return;
   const secs = Math.round((Date.now() - (s.since || Date.now())) / 1000);
   if (secs < 20) return; // (too short to say anything)
   api('/api/health', { body: { kind: (sources().find(x => x.id === current.sk) || {}).kind || current.sk, live: !!current.live, size: s.size, screen: `${innerWidth}×${innerHeight} at ${Math.round(devicePixelRatio * 100) / 100}x`, mode: s.mode, codec: s.codec,
-    drawn: s.drawn, dropped: s.dropped, stalls: s.stalls, reconnects: s.reconnects, secs, over: s.over, turns: s.turns, playMs: Math.round(s.playMs), fps: s.fps, step: s.step, unseen: s.unseen, // (what the screen could draw: player.js stats)
+    drawn: s.drawn, dropped: s.dropped, stalls: s.stalls, reconnects: s.reconnects, secs, over: s.over, turns: s.turns, playMs: Math.round(s.playMs), fps: s.fps, step: s.step, unseen: s.unseen, slept: Math.round(s.slept), // (what the screen could draw: player.js stats)
     gaps: s.gaps, gapMax: s.gapMax, leadMin: s.leadMin, long: s.long, longMax: s.longMax, hitch: s.hitch, speed: pageSpeed().ms, cores: pageSpeed().cores, // (how the sound kept up, and what class of device: player.js)
     sid: current.sid, done, title: current.title || '', sub: current.about ?? current.subtitle ?? '', tl: current.tl, troubles: s.troubles, build: myBuild() } }).catch(() => {});
 }

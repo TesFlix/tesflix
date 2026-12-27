@@ -60,6 +60,7 @@ const MAX_FRAMES = 6;      // decoded frames held at once (they hold GPU memory)
 const MAX_RETRIES = 4;
 const START_TIMEOUT_MS = 45000; // the server answers once ffmpeg has something: a cold Plex conversion can take a while
 const STALL_TIMEOUT_MS = 15000; // no bytes for this long while we're asking for more: reconnect
+const ASLEEP_MS = 15000;   // the page didn't run for this long: it was asleep (wasAsleep)
 const CARRY_MIN = 12;      // a better quality is changed to without a stop with this much held (s): finding it can take 5
 const DRY_TRIES = 12;      // reconnects tried with nothing left to play, before starting over (and then giving up)
 
@@ -553,7 +554,8 @@ export class Player extends EventTarget {
     this.volume = 1;
     this.epoch = 0;
     this.lostAt = 0; this.cameAt = 0; // (_arrived)
-    this.stats = { troubles: [], drawn: 0, dropped: 0, stalls: 0, reconnects: 0, mode: '', codec: '', size: '', since: Date.now(), // (what Diagnostics shows of this playback)
+    this.ranAt = 0; // (wasAsleep)
+    this.stats = { troubles: [], slept: 0, drawn: 0, dropped: 0, stalls: 0, reconnects: 0, mode: '', codec: '', size: '', since: Date.now(), // (what Diagnostics shows of this playback)
       gaps: 0, gapMax: 0, leadMin: null, long: 0, longMax: 0, hitch: 0, // (how the sound kept up: see pageSpeed above)
       // What the screen could draw, while playing in view: of the pictures dropped, those the drawing loop had no turn for
       // (`over`: a 60-a-second video on a screen drawing 50) as against those lost; the loop's `turns` and the time they
@@ -1034,10 +1036,25 @@ export class Player extends EventTarget {
     }
   }
   // What went wrong along the way and why, for the owner's Sessions (lib/sessions.js troubles): [seconds from the start, what,
-  // why, a number]. 's' ran dry, 'r' the connection was given up and made again, 'b' something arrived again, 'e' stopped.
+  // why, a number]. 's' ran dry, 'r' the connection was given up and made again, 'b' something arrived again, 'e' stopped,
+  // 'a' the page ran again after being asleep.
   _trouble(what, why, n = 0) {
     const s = this.stats;
     if (s.troubles && s.troubles.length < 40) s.troubles.push([Math.round((Date.now() - s.since) / 1000), what, why, Math.round(n * 10) / 10]);
+  }
+  // Was the page asleep until now (the vehicle asleep, the browser put aside)? Nothing on it ran meanwhile, so that time is
+  // neither watched nor a stall (lib/sessions.js). By the clock on the wall: the page's own can stand still in a sleep. Asked
+  // each turn, and before anything is told of a playback, whichever comes first once it runs again.
+  wasAsleep() {
+    const now = Date.now(), from = this.ranAt, s = this.stats;
+    this.ranAt = now;
+    if (!from || now - from < ASLEEP_MS || this.destroyed || this.state === 'idle' || this.state === 'ended') return false;
+    const n = (now - from) / 1000, last = s.troubles[s.troubles.length - 1];
+    s.slept += n;
+    if (last && last[1] === 'a' && (from - s.since) / 1000 - last[0] < 2) { last[0] = Math.round((now - s.since) / 1000); last[3] = Math.round(last[3] + n); } // (still asleep, but for a turn now and then)
+    else this._trouble('a', '', n);
+    this._emit('asleep', { from, to: now });
+    return true;
   }
   _arrived() {
     const now = performance.now();
@@ -1046,6 +1063,7 @@ export class Player extends EventTarget {
   }
 
   _fail(err) {
+    this.wasAsleep();
     if (this.join && this.join.swap && err.why) err.fatal = false; // (what is held plays on, and its rest is asked for from its end)
     const again = !err.fatal && !this.destroyed && this.retries < MAX_RETRIES;
     const why = err.why || 'decode', j = this.join;
@@ -1489,10 +1507,10 @@ export class Player extends EventTarget {
   }
 
   _tick() {
-    const was = this._lastTick;
+    const woke = this.wasAsleep(), was = woke ? 0 : this._lastTick;
     this._lastTick = performance.now();
     // How long the page held this turn up: past a quarter of a second, the sound is lined up at least twice that far ahead.
-    const held = this._lastTick - was;
+    const held = woke ? 0 : this._lastTick - was;
     if (this.state === 'playing' && was && document.visibilityState === 'visible') {
       if (held > this.stats.hitch) this.stats.hitch = Math.round(held);
       if (held > 250 && 2 * held / 1000 + 0.25 > audioLead) audioLead = Math.min(LEAD_MAX, 2 * held / 1000 + 0.25);
@@ -1554,7 +1572,7 @@ export class Player extends EventTarget {
         if (this.realtime) rtNeed = Math.min(START_BUFFER, rtNeed + 0.4);
         this.stats.stalls++;
         const [why, n] = dryWhy({ held, quiet: performance.now() - (this.cameAt || 0), videoDry, audioDry, left: this.hasVideo ? this.lastV - this.clock.now() : 0 });
-        this._trouble('s', why, n);
+        if (!woke) this._trouble('s', why, n);
         this.afterStall = true; this.shaky = true;
         this._emit('stall'); // ran dry mid-play: the network can't keep up
       } else if (this.eof && !this.frames.length && !this.vq.length && t >= (this.realtime && !this.hasVideo ? this.lastA : Math.min(this.hasVideo ? this.lastV : this.lastA, this.duration || Infinity)) - 0.15) { // (a song from Spotify ends where its sound does: after a skip its clock can be a second ahead of the sound)

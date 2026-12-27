@@ -194,6 +194,17 @@ ok(two.starts === 2 && two.secs === 1100 && sessions.watched(two) === 200, 'a si
   ok(codes({ ...base, tl: [[0, 'p'], [500, 'e']], troubles: [[500, 'e', 'decode', 0]] }) === 'PLAY_STOPPED' && codes({ ...base, tl: [[0, 'p']], troubles: [[1, 'r', 'net', 0], [2, 'r', 'net', 0], [9, 'r', 'ended', 0]], gaps: 6, dropped: 900 }) === 'PLAY_DROPPED,PLAY_PICTURES,PLAY_SOUND', '…stopped by an error, connected again and again, pictures left out and broken sound are');
   ok(codes(paused, start + 200e3) === '' && codes(paused, start + 2000e3) === 'PLAY_PAUSED', '…but not what a restart of the server did');
   ok(codes({ ...base, secs: 9000, tl: [[0, 'p'], [600, 's']], holes: [[602, 9000]] }) === '', '…nor a screen that slept while it loaded');
+  // A page that says when it was asleep (2026-12-27): an hour in the vehicle's sleep was called an hour of buffering.
+  const nap = { ...base, secs: 9000, slept: 7100, stalls: 2, reconnects: 3, tl: sessions.cleanTimeline([[0, 'p'], [600, 's'], [610, 'i'], [4000, 's'], [4030, 'p'], [5000, 'i'], [8700, 'p'], [8710, 's'], [8720, 'p']]),
+    troubles: sessions.cleanTroubles([[600, 's', 'quiet', 1], [4000, 'a', '', 3390], [4000, 'r', 'silent', 15], [8700, 'a', '', 3700], [8705, 'r', 'net', 0], [8720, 'r', 'net', 0]]) };
+  const kinds = sessions.segments(nap);
+  ok(codes(nap) === '' && sessions.verdict(nap, now).went === 'Smooth', `…nor one whose page was asleep, and what it connected again on waking (${codes(nap) || 'none'}; ${sessions.verdict(nap, now).went})`);
+  ok(kinds.filter(x => x[0] === 'asleep').map(x => x[1]).join() === '3390,3700' && kinds.reduce((n, x) => n + x[1], 0) === 9000 && sessions.watched(nap) === 1860, `…its sleep is a stretch of its own, and not watched (${sessions.watched(nap)} s)`);
+  ok(/66:40 awake again, asleep for 56:30/.test(sessions.troubleFacts(nap)[0][1]), '…and said among what happened');
+  const real = { ...nap, tl: [[0, 'p'], [600, 's'], [660, 'i'], [4000, 's'], [4030, 'p'], [6000, 's'], [6012, 'p']], troubles: [[600, 's', 'quiet', 1], [615, 'r', 'silent', 15], [6000, 's', 'quiet', 1]], reconnects: 1 };
+  ok(sessions.verdict(real, now).went === 'Rough: 2 stalls, 72 s; 1 reconnect' && codes(real) === 'PLAY_PAUSED', `…while a minute's stall before a sleep, and one long after it, still count (${sessions.verdict(real, now).went})`);
+  const cutOff = { ...base, secs: 1000, slept: 0, holes: [[602, 1000]], tl: [[0, 'p'], [600, 's']], troubles: [[600, 's', 'quiet', 1]] };
+  ok(codes(cutOff) === 'PLAY_PAUSED', '…and so does a page that was awake with no connection to report on');
   ok(sessions.newFindings(paused).length === 1 && sessions.newFindings(paused).length === 0, '…told once for a session, however often its page reports');
   const { report } = await import('../lib/report.js');
   const t = { n: 1030, state: 'open', first: now - 600e3, last: now - 600e3, count: 1, svc: 'netflix', op: 'playback', title: f.error, code: f.code, people: ['friend:42'], firstBuild: 'abc1234', times: [{ at: now - 600e3, detail: f.detail }] };

@@ -2,6 +2,7 @@
 // from the front, what is done at each size of difference, the volume slider's off and on (and the main screen's, with its
 // boost: public/lift.js), and the audio clock's place staying whole through a new speed and a move.
 // Usage: node test/follow-sound-test.mjs   (part of npm test)
+import fs from 'node:fs';
 import { followTrim, followHow, followVolume, followPlace, followSongKey, streamSecond, soundHeard, recordedFrom, startNeed, pictureDry, dryWhy, filmShift, Player, TRIM_MAX, FOLLOW_VOL_MIN, _FollowClock, soundCapable, aacPlayable, copySound, BOOST_MAX as PLAYER_BOOST_MAX } from '../public/player.js';
 import { topStep } from '../public/util.js';
 import { BOOST_MAX, LIFT_SNAP, LIFT_TOP, LIFTS_KEPT, boostIn, gainOf, keepLift, liftAt, liftFor, liftHeard, liftLevel, liftOf, liftSource } from '../public/lift.js';
@@ -262,6 +263,19 @@ ok(followSongKey(null) === '' && followSongKey({ view: 'browse' }) === '', 'noth
   ok(b2.ch[0].join() === '7,8' && b2.ch[1].join() === '5,6', '…planar already: a plane a channel');
   let threw = false; try { copySound({ format: 's16', numberOfChannels: 1, numberOfFrames: 1, copyTo() { throw new Error('no'); } }, bufOf(1, 1)); } catch { threw = true; }
   ok(threw, '…another format it won’t convert: an error, as before (that piece is lost, not garbled)');
+}
+
+// ---- A song made ready before its turn is started by wake(): a second method of one name quietly takes the first's place ----
+{
+  const src = fs.readFileSync(new URL('../public/player.js', import.meta.url), 'utf8'), twice = [];
+  for (const body of src.split(/^(?:export )?class /m).slice(1)) {
+    const names = [...body.split(/^}/m)[0].matchAll(/^  (?:async )?((?:get |set )?\w+)\([^\n]*\) \{/gm)].map(m => m[1]);
+    twice.push(...names.filter((x, i) => names.indexOf(x) !== i));
+  }
+  ok(!twice.length, `no method of the player is written twice (${twice.join() || 'none'})`);
+  const p = Object.assign(Object.create(Player.prototype), { standby: true, destroyed: true, clock: { held: true } });
+  p.wake();
+  ok(p.standby === false && p.clock.held === false, '…and wake() lets a song made ready play');
 }
 
 if (failed) { console.log(`${failed} failed`); process.exit(1); }
