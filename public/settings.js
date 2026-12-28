@@ -301,6 +301,8 @@ export async function showSettings(section = 'sources', arg) {
         ${toggle('autoNext', p.autoNext, 'Play the next episode')}
         ${toggle('skipIntro', p.skipIntro, 'Skip intros automatically', 'Where your server has found them')}
         ${toggle('skipCredits', p.skipCredits, 'Skip credits automatically')}
+        ${sources().some(s => s.kind === 'youtube') ? `<label class="set-row"><span><span class="set-label">Skip sponsors on YouTube</span><span class="hint">Times from SponsorBlock (sponsor.ajay.app)</span></span>
+    <input type="checkbox" class="switch" id="yt-sponsors" ${session.ytSponsors ? 'checked' : ''}></label>` : ''}
 </div>
       <p class="group-h">Subtitles</p>
       <div class="group"><div class="set-row col"><span class="set-label">Show</span>${seg('subMode', p.subMode, [['off', 'Off'], ['other', 'Other languages'], ['always', 'Always']])}
@@ -740,6 +742,10 @@ function wireSettings() {
   view.querySelectorAll('input.switch[data-pref]').forEach(i => {
     i.onchange = () => { pref.set(i.dataset.pref, i.checked); if (i.dataset.pref === 'flat') document.body.classList.toggle('flat', i.checked); };
   });
+  if ($('yt-sponsors')) $('yt-sponsors').onchange = async (e) => { // (the person's own, kept by the server: lib/youtube.js)
+    const on = e.target.checked;
+    try { await api('/api/yt/sponsors', { body: { on } }); session.ytSponsors = on; } catch (err) { e.target.checked = !on; toast(err.message); }
+  };
   view.querySelectorAll('input.switch[data-pin]').forEach(i => { i.onchange = async () => { if (!await togglePin(i.dataset.pin)) i.checked = pins().includes(i.dataset.pin); }; });
   if ($('reload-now')) $('reload-now').onclick = () => location.reload();
   if ($('logout')) holdButton($('logout'), async () => { forgetHome(); await api('/api/logout', { body: {} }).catch(() => {}); showLogin(); });

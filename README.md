@@ -77,6 +77,8 @@ Built with [Sunshine](https://github.com/LizardByte/Sunshine), [moonlight-common
 
 The touch controller's drawings are based on ["Playstation 5 Dualsense"](https://sketchfab.com/3d-models/playstation-5-dualsense-878c1f882808477ab81c2fe86d5a3936) by [AHarmlessPotato](https://sketchfab.com/AHarmlessPotato) and ["Xbox Inalambric Controller (Black)"](https://sketchfab.com/3d-models/xbox-inalambric-controller-black-29cc9624894a4f2cae7d2a675044db45) by [Chistodrako._.](https://sketchfab.com/oscar.lopez.riviello), both [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
+The sponsor times for YouTube videos are from [SponsorBlock](https://sponsor.ajay.app), used under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/): free for non-commercial use.
+
 ## Licence
 
 TesFlix is free software under the [GNU Affero General Public License, version 3 or later](LICENSE). The programs it ships with keep their own licences: see [THIRD-PARTY.md](THIRD-PARTY.md).

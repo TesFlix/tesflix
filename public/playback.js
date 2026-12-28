@@ -13,7 +13,7 @@ import { endMulti, heardSk, leftMulti, multiCommand, multiMedia, multiShown, sta
 import { addingDone, adding, playerClosed, startAdding, takeTile } from './mvadd.js';
 import { parseVtt, CaptionLayer } from './captions.js';
 import { goFullscreen, leavePlayer, message, pageBehind, renderFs } from './app.js';
-import { PAUSE_SVG, PLAY_SVG, SUB_LANGS, api, clockSpan, fmt, isStale, myBuild, pref, prefs, sized, sourceName, sources, toast, versionChoice } from './core.js';
+import { PAUSE_SVG, PLAY_SVG, SUB_LANGS, api, clockSpan, fmt, isStale, myBuild, pref, prefs, session, sized, sourceName, sources, toast, versionChoice } from './core.js';
 import { askWhere, setFollowerLevel } from './follow.js';
 import { canPickUp, serverUp, waitBack } from './pickup.js';
 import { playNetflix } from './netflix.js';
@@ -206,6 +206,7 @@ function renderTime() {
   subTick(t);
   captions.render(t);
   renderMarkers(t, d);
+  sponsorTick(t, d);
   renderLabels();
   if (!$('p-stats').hidden) {
     const s = player.stats;
@@ -1250,6 +1251,48 @@ function renderMarkers(t, d) {
     skip.onclick = (e) => { e.stopPropagation(); done.add(m.start); counting = null; if (player) player.seek(Math.min(m.end, d - 0.5)); skip.hidden = true; };
   }
 }
+// ---- A YouTube video's sponsors (Settings → Playback, lib/sponsors.js) ----
+// Marked on the bar, and skipped as playing comes to one, with Undo. One the person moved into themselves plays (they went
+// there), and one they took back plays from then on, also when the video is opened again.
+const wantedParts = new Map(); // video id -> the starts of the sponsors taken back
+function askSponsors(c, d) {
+  c.sponsors = { parts: [], last: null, inside: null };
+  api(`/api/yt/sponsors/${enc(c.id)}?d=${d}`).then(r => {
+    if (current !== c || !c.sponsors || !r.on || !r.parts.length) return;
+    c.sponsors = { parts: r.parts, last: null, inside: null };
+    drawSponsors(r.parts, d);
+  }).catch(() => {}); // (none known: it plays as it is)
+}
+function drawSponsors(parts, d) {
+  $('p-marks').replaceChildren(...(d > 0 && parts || []).map(p => {
+    const i = document.createElement('i'), pct = (x) => `${(x / d * 100).toFixed(2)}%`;
+    i.style.left = pct(p.start); i.style.width = pct(Math.min(p.end, d) - p.start); // (set here: the page's policy takes no style written in HTML)
+    return i;
+  }));
+}
+function sponsorTick(t, d) {
+  const c = current;
+  if (!c || c.sk !== 'youtube' || !c.type || c.live || !player || !d) return; // (type: what it is has come)
+  // (the switch as it is now: turned on or off with a video open, it is so for that one too)
+  if (!session.ytSponsors || c.short || isShort(String(c.id))) { if (c.sponsors) { c.sponsors = null; drawSponsors(null, 0); } return; }
+  if (!c.sponsors) askSponsors(c, d);
+  const s = c.sponsors;
+  const m = s.parts.find(p => t >= p.start && t < p.end - 0.5), last = s.last;
+  s.last = t;
+  if (!m) { s.inside = null; return; }
+  if (last != null && (t < last - 0.5 || t > last + 3) && t > m.start + 1) s.inside = m.start; // (moved into)
+  const id = String(c.id), back = wantedParts.get(id);
+  if (seeking || player.state !== 'playing' || s.inside === m.start || (back && back.has(m.start))) return;
+  s.last = m.end;
+  player.seek(Math.min(m.end, d - 0.5));
+  toast('Sponsor skipped', { label: 'Undo', run: () => {
+    wantedParts.set(id, (wantedParts.get(id) || new Set()).add(m.start));
+    if (current === c && player) { player.seek(m.start); player.play(); return; }
+    // (it was the end of the video, and the next one has begun: back to this one, there)
+    try { sessionStorage.setItem('tc-resume', JSON.stringify({ sk: c.sk, id: c.id, t: m.start, at: Date.now() })); } catch {}
+    goTo(`#/play/${c.sk}/${enc(c.id)}`);
+  } });
+}
 const left0 = (t) => (current && current.skipFrom ? Math.max(0, SKIP_IN - (t - current.skipFrom.t)) : 0);
 
 // Auto goes back up as well. A few minutes after the quality was lowered (or began below the best), what the connection
@@ -1934,7 +1977,7 @@ export function closePlayer(silent, nextSk = '') {
   $('p-seek').classList.remove('prog'); pgShown = null; progAsked = 0; $('p-seek').disabled = false;
   moreFor(null);
   // (nothing of its time is left for the next one: its bar, times and the small player's line start empty until that one's own come)
-  $('p-seek').value = '0'; setPct($('p-seek'), 0); $('p-time').textContent = ''; $('p-dur').textContent = ''; $('p-bubble').hidden = true;
+  $('p-seek').value = '0'; setPct($('p-seek'), 0); $('p-time').textContent = ''; $('p-dur').textContent = ''; $('p-bubble').hidden = true; drawSponsors(null, 0);
   if ($('mini-prog')) $('mini-prog').style.width = '0%';
   $('p-now').textContent = ''; $('p-later').hidden = true;
   $('p-golive').textContent = 'LIVE'; $('p-golive').classList.remove('behind');

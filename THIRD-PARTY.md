@@ -19,6 +19,12 @@ Each is a separate program the server starts.
 
 `express`, `qrcode`, `werift`, `ws`, `youtubei.js` and theirs: MIT, ISC, BSD, Apache-2.0, MPL-2.0. CI runs `npm run licences` on every build.
 
+## Data asked for as it runs
+
+| Data | Licence | Use |
+|---|---|---|
+| Sponsor times in YouTube videos, from [SponsorBlock](https://sponsor.ajay.app) | [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/): **non-commercial use only** | not shipped: asked for by `lib/sponsors.js`, only for a person who turns on Skip sponsors. None of SponsorBlock's code is used |
+
 ## TesFlix for PC (`pc/`)
 
 | Part | Licence | Use |
