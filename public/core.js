@@ -130,9 +130,9 @@ addEventListener('error', (e) => tellError(e.message, e.filename ? `${e.filename
 addEventListener('unhandledrejection', (e) => { const r = e.reason; if (r && /signed out|not paired/.test(String(r.message || ''))) return; tellError(r && (r.message || String(r)), r && r.stack ? String(r.stack).split('\n')[1] : ''); });
 let toastTimer = null;
 // A short message at the bottom; with `action` ({label, run}) it carries a button (e.g. Undo).
-export function toast(text, action) {
+export function toast(text, action) { // (text: words, or an element made for it)
   const t = $('toast');
-  t.textContent = text;
+  t.replaceChildren(text ?? '');
   t.classList.toggle('has-act', !!action);
   for (const a of [action].flat().filter(Boolean)) { // (one, or two: the second is the main one)
     const b = document.createElement('button');

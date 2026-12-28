@@ -1112,8 +1112,25 @@ body.sc-page-on .view { padding-bottom: calc(130px + var(--scp)); }
 .seek-wrap { position: relative; }
 /* A video's sponsors on its line (playback.js drawSponsors): under the bar, so what has been watched and the handle cover them. */
 .seek-marks { position: absolute; left: 0; right: 0; top: 12px; height: 8px; border-radius: 4px; overflow: hidden; pointer-events: none; }
-.seek-marks i { position: absolute; top: 0; bottom: 0; min-width: 4px; background: #00c853; }
+.seek-marks i { position: absolute; top: 0; bottom: 0; min-width: 4px; }
 .seek-marks ~ .seek { position: relative; }
+/* SponsorBlock's kinds, each one colour wherever it is shown: the bar, the notice of a skip and Settings. */
+.sb-sponsor { background: #00c853; }
+.sb-selfpromo { background: #ffd60a; }
+.sb-say { display: inline-flex; align-items: center; gap: 14px; }
+.sb-dots { display: inline-flex; flex: none; } .sb-dots i { width: 12px; height: 12px; border-radius: 50%; } .sb-dots i + i { margin-left: 5px; }
+.sb-len { margin-left: 6px; color: rgba(245,245,247,.75); font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.toast:has(.sb-say) { width: max-content; } /* (centred by its left edge, it would have only half a phone's width) */
+@media (max-width: 640px) { .sb-say { gap: 10px; } .sb-len { display: block; margin-left: 0; } .toast:has(.sb-say) { padding-left: 20px; gap: 12px; } }
+/* What it skips, under its own switch: set in from it, easing open as it is turned on. */
+.set-row:has(+ .sb-kinds) { border-bottom: 0; }
+.sb-kinds { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows .2s ease, opacity .2s ease; }
+.sb-kinds.open { grid-template-rows: 1fr; opacity: 1; }
+.sb-kinds > div { min-height: 0; overflow: hidden; }
+.set-row.sb-row { position: relative; margin-left: 36px; padding-left: 0; gap: 14px; flex-wrap: nowrap; border-bottom: 0; border-top: 1px solid var(--line); }
+.sb-row > i { flex: none; width: 12px; height: 12px; border-radius: 50%; }
+.sb-row .hint { white-space: normal; }
+@media (prefers-reduced-motion: reduce) { .sb-kinds { transition: none; } }
 .seek-bubble { position: absolute; bottom: 58px; transform: translateX(-50%); padding: 8px 16px; border-radius: 18px; font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; z-index: 2; }
 .seek-bubble[hidden] { display: none; }
 .seek::-moz-range-track { height: 8px; border-radius: 4px; background: rgba(255,255,255,.22); }

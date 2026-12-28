@@ -23,7 +23,7 @@ Each is a separate program the server starts.
 
 | Data | Licence | Use |
 |---|---|---|
-| Sponsor times in YouTube videos, from [SponsorBlock](https://sponsor.ajay.app) | [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/): **non-commercial use only** | not shipped: asked for by `lib/sponsors.js`, only for a person who turns on Skip sponsors. None of SponsorBlock's code is used |
+| Sponsor and self-promotion times in YouTube videos, from [SponsorBlock](https://sponsor.ajay.app) | [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/): **non-commercial use only** | not shipped: asked for by `lib/sponsors.js`, only for a person who turns on SponsorBlock. None of SponsorBlock's code is used |
 
 ## TesFlix for PC (`pc/`)
 

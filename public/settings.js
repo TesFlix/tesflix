@@ -75,6 +75,18 @@ function wireGameRows() {
   };
   box.onchange = (e) => { if (e.target.id !== 'gq-fit') return; setCustom({ ...gameOptions(), fit: e.target.checked }); draw(true, '#gq-fit'); };
 }
+// SponsorBlock: its own switch, and under it, while it is on, what it skips. Each kind's dot is its colour on the player's bar.
+function sponsorRows() {
+  const y = session.ytSponsors || { on: false, kinds: ['sponsor'] };
+  const kind = (k, label, hint) => `<label class="set-row sb-row"><i class="sb-${k}" aria-hidden="true"></i><span class="grow"><span class="set-label">${label}</span><span class="hint">${hint}</span></span>
+    <input type="checkbox" class="switch" data-sb="${k}" ${y.kinds.includes(k) ? 'checked' : ''}></label>`;
+  return `<label class="set-row"><span><span class="set-label">SponsorBlock</span><span class="hint">Skips parts of YouTube videos, with times from sponsor.ajay.app</span></span>
+    <input type="checkbox" class="switch" data-sb="on" ${y.on ? 'checked' : ''}></label>
+  <div class="sb-kinds${y.on ? ' open' : ''}" id="sb-kinds" role="group" aria-label="What SponsorBlock skips"${y.on ? '' : ' inert'}><div>
+    ${kind('sponsor', 'Sponsors', 'Paid promotions')}
+    ${kind('selfpromo', 'Self-promotion', 'Their own merch, memberships and channels')}
+  </div></div>`;
+}
 function toggle(name, on, label, hint = '') {
   return `<label class="set-row"><span><span class="set-label">${esc(label)}</span>${hint ? `<span class="hint">${esc(hint)}</span>` : ''}</span>
     <input type="checkbox" class="switch" data-pref="${name}" ${on ? 'checked' : ''}></label>`;
@@ -301,8 +313,7 @@ export async function showSettings(section = 'sources', arg) {
         ${toggle('autoNext', p.autoNext, 'Play the next episode')}
         ${toggle('skipIntro', p.skipIntro, 'Skip intros automatically', 'Where your server has found them')}
         ${toggle('skipCredits', p.skipCredits, 'Skip credits automatically')}
-        ${sources().some(s => s.kind === 'youtube') ? `<label class="set-row"><span><span class="set-label">Skip sponsors on YouTube</span><span class="hint">Times from SponsorBlock (sponsor.ajay.app)</span></span>
-    <input type="checkbox" class="switch" id="yt-sponsors" ${session.ytSponsors ? 'checked' : ''}></label>` : ''}
+        ${sources().some(s => s.kind === 'youtube') ? sponsorRows() : ''}
 </div>
       <p class="group-h">Subtitles</p>
       <div class="group"><div class="set-row col"><span class="set-label">Show</span>${seg('subMode', p.subMode, [['off', 'Off'], ['other', 'Other languages'], ['always', 'Always']])}
@@ -742,10 +753,11 @@ function wireSettings() {
   view.querySelectorAll('input.switch[data-pref]').forEach(i => {
     i.onchange = () => { pref.set(i.dataset.pref, i.checked); if (i.dataset.pref === 'flat') document.body.classList.toggle('flat', i.checked); };
   });
-  if ($('yt-sponsors')) $('yt-sponsors').onchange = async (e) => { // (the person's own, kept by the server: lib/youtube.js)
-    const on = e.target.checked;
-    try { await api('/api/yt/sponsors', { body: { on } }); session.ytSponsors = on; } catch (err) { e.target.checked = !on; toast(err.message); }
-  };
+  view.querySelectorAll('input.switch[data-sb]').forEach(i => { i.onchange = async () => { // (the person's own, kept by the server: lib/youtube.js)
+    const on = i.checked, fold = (open) => { if (i.dataset.sb === 'on') { $('sb-kinds').classList.toggle('open', open); $('sb-kinds').inert = !open; } };
+    fold(on);
+    try { session.ytSponsors = await api('/api/yt/sponsors', { body: { [i.dataset.sb]: on } }); } catch (err) { i.checked = !on; fold(!on); toast(err.message); }
+  }; });
   view.querySelectorAll('input.switch[data-pin]').forEach(i => { i.onchange = async () => { if (!await togglePin(i.dataset.pin)) i.checked = pins().includes(i.dataset.pin); }; });
   if ($('reload-now')) $('reload-now').onclick = () => location.reload();
   if ($('logout')) holdButton($('logout'), async () => { forgetHome(); await api('/api/logout', { body: {} }).catch(() => {}); showLogin(); });

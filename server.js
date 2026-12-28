@@ -909,7 +909,7 @@ app.get('/api/session', wrap(async (req, res) => {
   out.browserOk = devbrowse.on(); out.browser = devbrowse.has(w.role === 'friend' ? w.uid : 'owner'); // Browser (lib/devbrowse.js): offered on this server, and this person added it (its tab in the dock)
   out.scoresOk = scores.on(); out.scores = scores.on() && scores.mine().on; // Scores (lib/scores.js): offered on this server, and this person turned it on
   out.gfn = gfn.signedIn(); // and to GeForce NOW
-  out.ytSponsors = youtube.sponsorsOn(); // (Settings → Playback → Skip sponsors on YouTube)
+  out.ytSponsors = { on: youtube.sponsorsOn(), kinds: youtube.sponsorKinds() }; // (Settings → Playback → SponsorBlock)
   out.ytv = ytv.enabled(); out.ytvOk = ytv.on(); out.ytvAs = out.ytv ? ytv.account() : ''; // YouTube TV (ytvOk: offered on this server; ytv: a sign-in kept, with a plan)
   out.netflix = netflix.enabled() && netflix.kept(); out.netflixOk = netflix.enabled(); // netflixOk: offered on this server
   out.netflixAs = out.netflix ? netflix.account() : ''; // Netflix (a sign-in kept): shows in Watch
@@ -1787,12 +1787,12 @@ app.get('/api/yt/next/:id', wrap(async (req, res) => {
 }));
 app.get('/api/yt/autoplay', (req, res) => res.json({ on: youtube.autoplayOn() })); // (the person's Autoplay, which X's videos go on by too: public/playback.js webNext)
 app.post('/api/yt/autoplay', (req, res) => { youtube.setAutoplay((req.body || {}).on !== false); res.json({ ok: true, on: youtube.autoplayOn() }); });
-// The paid sponsors in a video, for a person who has them skipped (lib/sponsors.js). Off, SponsorBlock isn't asked.
+// The sponsors and self-promotion in a video, for a person who has them skipped (lib/sponsors.js). Off, or nothing chosen, SponsorBlock isn't asked.
 app.get('/api/yt/sponsors/:id', wrap(async (req, res) => {
-  const on = youtube.sponsorsOn();
-  res.json({ on, parts: on ? await sponsorsOf(String(req.params.id), Math.max(0, Number(req.query.d) || 0)) : [] });
+  const kinds = youtube.sponsorsOn() ? youtube.sponsorKinds() : [];
+  res.json(kinds.length ? await sponsorsOf(String(req.params.id), Math.max(0, Number(req.query.d) || 0), kinds) : { parts: [], marks: [] });
 }));
-app.post('/api/yt/sponsors', (req, res) => { youtube.setSponsors((req.body || {}).on === true); res.json({ ok: true, on: youtube.sponsorsOn() }); });
+app.post('/api/yt/sponsors', (req, res) => { youtube.setSponsors(req.body || {}); res.json({ on: youtube.sponsorsOn(), kinds: youtube.sponsorKinds() }); });
 // More like this: the videos YouTube suggests beside one, page after page (public/morelike.js).
 app.get('/api/yt/related/:id', wrap(async (req, res) => res.json(await youtube.related(String(req.params.id), String(req.query.page || '')))));
 app.get('/api/yt/music-rate/:id', wrap(async (req, res) => res.json(await ytmusic.rating(String(req.params.id)))));

@@ -25,23 +25,29 @@ await new Promise(r => block.listen(0, '127.0.0.1', r));
 process.env.SPONSORBLOCK_URL = `http://127.0.0.1:${block.address().port}`;
 const { partsOf, sponsorsOf } = await import('../lib/sponsors.js');
 
-const say = (...segments) => JSON.stringify(partsOf([{ videoID: ID, segments }], ID, DUR));
+const say = (...segments) => JSON.stringify(partsOf([{ videoID: ID, segments }], ID, DUR).marks.map(({ start, end }) => ({ start, end })));
 ok(say(seg(60, 80), seg(6, 26)) === '[{"start":6,"end":26},{"start":60,"end":80}]', 'the parts come in order');
 ok(say(seg(10, 20), seg(15, 30), seg(30.5, 40)) === '[{"start":10,"end":40}]', 'overlapping or touching parts are one');
 ok(say(seg(1, 9, { category: 'intro' }), seg(1, 9, { actionType: 'mute' }), seg(1, 9, { votes: -1 }), seg(1, 1.5), seg(9, 1), seg('a', 'b'), { category: 'sponsor', actionType: 'skip' }, null) === '[]', 'other kinds, parts voted down, tiny ones and nonsense are left out');
 ok(say(seg(1, 9, { videoDuration: 150 })) === '[]' && say(seg(1, 9, { videoDuration: 0 })) !== '[]' && say(seg(1, 9, { videoDuration: 121 })) !== '[]', 'times marked on another cut of the video are left out');
 ok(say(seg(100, 500)) === '[{"start":100,"end":120}]', 'a part ends with the video');
-ok(['x', null, {}, [null], [{ videoID: ID }]].every(a => partsOf(a, ID).length === 0), 'an answer that isn’t one gives nothing');
+ok(['x', null, {}, [null], [{ videoID: ID }]].every(a => partsOf(a, ID).parts.length === 0), 'an answer that isn’t one gives nothing');
 
-const got = await sponsorsOf(ID, DUR); await sponsorsOf(ID, DUR);
+{
+  const promo = (a, b) => seg(a, b, { category: 'selfpromo' }), of = (kinds) => partsOf([{ videoID: ID, segments: [promo(41, 62), seg(46, 62), promo(90, 95)] }], ID, DUR, kinds);
+  ok(JSON.stringify(of(['sponsor', 'selfpromo']).parts) === '[{"start":41,"end":62,"kinds":["sponsor","selfpromo"]},{"start":90,"end":95,"kinds":["selfpromo"]}]', 'a sponsor inside self-promotion is one jump, of both kinds');
+  ok(JSON.stringify(of(['sponsor', 'selfpromo']).marks.map(m => `${m.kind} ${m.start}-${m.end}`)) === '["sponsor 46-62","selfpromo 41-62","selfpromo 90-95"]', '…and each is marked as its own');
+  ok(JSON.stringify(of(['sponsor']).parts) === '[{"start":46,"end":62,"kinds":["sponsor"]}]' && !of([]).parts.length, '…and only the kinds chosen are taken');
+}
+const got = (await sponsorsOf(ID, DUR)).parts; await sponsorsOf(ID, DUR);
 ok(got.length === 2 && got[0].end === 26, 'only this video’s parts are taken from an answer for several');
 ok(asked.length === 1, 'asked once, then kept');
 ok(asked[0].url.startsWith(`/api/skipSegments/${createHash('sha256').update(ID).digest('hex').slice(0, 5)}?`) && !JSON.stringify(asked[0]).includes(ID) && !/tesflix/i.test(asked[0].headers['user-agent']), 'SponsorBlock is told five characters of a hash, not the video or who asks');
 {
   const warn = console.warn; let said = ''; console.warn = (s) => { said += s; };
-  answer = () => [404, []]; ok((await sponsorsOf('none1234567', 60)).length === 0 && !said, 'none marked is no failure');
-  answer = () => [500, 'x']; ok((await sponsorsOf('down1234567', 60)).length === 0 && /SponsorBlock: answered 500/.test(said) && !said.includes('down1234567'), 'SponsorBlock down: none, said once in the log without the video');
-  answer = () => [200, '<html>']; ok((await sponsorsOf('junk1234567', 60)).length === 0, '…and so is an answer that can’t be read');
+  answer = () => [404, []]; ok((await sponsorsOf('none1234567', 60)).parts.length === 0 && !said, 'none marked is no failure');
+  answer = () => [500, 'x']; ok((await sponsorsOf('down1234567', 60)).parts.length === 0 && /SponsorBlock: answered 500/.test(said) && !said.includes('down1234567'), 'SponsorBlock down: none, said once in the log without the video');
+  answer = () => [200, '<html>']; ok((await sponsorsOf('junk1234567', 60)).parts.length === 0, '…and so is an answer that can’t be read');
   console.warn = warn;
 }
 ok(await sponsorsOf('../../etc').then(() => false, e => e.status === 400), 'not a video id: refused');
@@ -49,7 +55,7 @@ ok(await sponsorsOf('../../etc').then(() => false, e => e.status === 400), 'not 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), FF = process.env.FFMPEG || 'ffmpeg';
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tesflix-sponsors-')), PORT = 18131, INNER = `http://127.0.0.1:${PORT}`;
 fs.writeFileSync(path.join(dir, 'tesflix.json'), '{}');
-answer = () => [200, [{ videoID: ID, segments: [seg(6, 26), seg(60, 80)] }]];
+answer = () => [200, [{ videoID: ID, segments: [seg(6, 26), seg(60, 80), seg(4, 26, { category: 'selfpromo' })] }]];
 const server = spawn(process.execPath, ['server.js'], { cwd: root, stdio: 'ignore', env: { ...process.env, CONFIG_DIR: dir, PORT: String(PORT), ACCESS_CODE: 'DEV', TEST_SOURCE: '1', FFMPEG_PATH: FF, UPDATE_CHECK: '0', YTDLP_AUTOUPDATE: '0', PUBLIC_URL: '', SPOTIFY: '0', NETFLIX: '0', PRIMEVIDEO: '0', APPLETV: '0' } });
 const encs = new Set();
 // In front of it: one YouTube video, two minutes long, made here.
@@ -76,10 +82,17 @@ try {
   const cookie = (login.headers.getSetCookie() || []).map(c => c.split(';')[0]).join('; ');
   const call = async (p, body) => (await fetch(INNER + p, { method: body ? 'POST' : 'GET', headers: { cookie, 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) })).json();
   const before = asked.length, off = await call(`/api/yt/sponsors/${ID}?d=${DUR}`);
-  ok(off.on === false && !off.parts.length && asked.length === before && (await call('/api/session')).ytSponsors === false, 'off to begin with, and SponsorBlock isn’t asked');
+  const mine = async () => JSON.stringify((await call('/api/session')).ytSponsors);
+  ok(!off.parts.length && asked.length === before && await mine() === '{"on":false,"kinds":["sponsor"]}', 'off to begin with, and SponsorBlock isn’t asked');
   await call('/api/yt/sponsors', { on: true });
   const on = await call(`/api/yt/sponsors/${ID}?d=${DUR}`);
-  ok(on.on && on.parts.length === 2 && (await call('/api/session')).ytSponsors === true, 'turned on, the parts are given');
+  ok(on.parts.length === 2 && on.parts[0].start === 6 && on.marks.every(m => m.kind === 'sponsor') && await mine() === '{"on":true,"kinds":["sponsor"]}', 'turned on, the sponsors are given, and no self-promotion');
+  await call('/api/yt/sponsors', { selfpromo: true });
+  const both = await call(`/api/yt/sponsors/${ID}?d=${DUR}`);
+  ok(both.parts[0].start === 4 && both.parts[0].kinds.length === 2 && await mine() === '{"on":true,"kinds":["sponsor","selfpromo"]}', '…until that is chosen too');
+  await call('/api/yt/sponsors', { sponsor: false, selfpromo: false });
+  ok(!(await call(`/api/yt/sponsors/${ID}?d=${DUR}`)).parts.length, 'nothing chosen: nothing is skipped');
+  await call('/api/yt/sponsors', { sponsor: true });
   await call('/api/yt/sponsors', { on: false });
 
   const chrome = findChrome();
@@ -102,38 +115,44 @@ try {
     await tab.until('pb.player.currentTime > 7', 12000);
     ok(await T() < 12 && !await marks() && !await toast(), 'the switch off: its sponsor plays, and nothing is marked');
 
-    await tab.ev('location.hash = "#/settings/playback"'); await tab.until('!!document.querySelector("#yt-sponsors")', 5000);
-    const at = await tab.ev('(() => { const i = document.querySelector("#yt-sponsors"); const was = i.checked; i.click(); return was; })()');
-    await tab.until('core.session.ytSponsors', 3000);
-    ok(at === false && (await call('/api/session')).ytSponsors === true, 'Settings → Playback turns it on, kept by the server');
-    if (process.env.SHOT) { await tab.ev('document.querySelector("#yt-sponsors").scrollIntoView({ block: "center" })'); await wait(300); const s = await tab.s('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(process.env.SHOT.replace('.png', '-set.png'), Buffer.from(s.data, 'base64')); }
+    await tab.ev('location.hash = "#/settings/playback"'); await tab.until('!!document.querySelector("[data-sb=on]")', 5000);
+    const at = await tab.ev('(() => { const i = document.querySelector("[data-sb=on]"); const was = i.checked || !document.querySelector("#sb-kinds").inert; i.click(); return was; })()');
+    await tab.until('core.session.ytSponsors.on', 3000); await wait(300);
+    const kinds = await tab.ev('(() => { const k = document.querySelector("#sb-kinds"); return !k.inert && k.offsetHeight > 100 && [...k.querySelectorAll("input")].map(i => i.checked).join(); })()');
+    ok(at === false && kinds === 'true,false' && await mine() === '{"on":true,"kinds":["sponsor"]}', `Settings → Playback turns it on, kept by the server, and what it skips opens under it (${kinds})`);
+    if (process.env.SHOT) { await tab.ev('document.querySelector("#sb-kinds").scrollIntoView({ block: "center" })'); await wait(300); const s = await tab.s('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(process.env.SHOT.replace('.png', '-set.png'), Buffer.from(s.data, 'base64')); }
 
     await open();
     const two = 'document.querySelectorAll("#p-marks i").length === 2';
     await tab.until(two, 5000);
-    ok(await marks() === '5% 16.67%, 50% 16.67%', `its sponsors are marked on the bar (${await marks()})`);
+    ok(await marks() === '50% 16.67%, 5% 16.67%', `its sponsors are marked on the bar (${await marks()})`);
     const gap = () => tab.ev('(() => { const mid = (q) => { const r = document.querySelector(q).getBoundingClientRect(); return r.top + r.height / 2; }; return mid("#p-marks") - mid("#p-seek"); })()');
     const wide = await gap();
     await tab.s('Emulation.setDeviceMetricsOverride', { width: PHONE.width, height: PHONE.height, deviceScaleFactor: 1, mobile: false }); await wait(300);
     const narrow = await gap();
     await tab.s('Emulation.setDeviceMetricsOverride', { width: VEHICLE.width, height: VEHICLE.height, deviceScaleFactor: 1, mobile: false });
     ok(Math.abs(wide) < 1 && Math.abs(narrow) < 1, `…on its line, on a vehicle’s screen and a phone’s (${wide} and ${narrow} px off)`);
-    await tab.ev('core.session.ytSponsors = false'); const cleared = await tab.until('!document.querySelector("#p-marks i")', 3000);
-    await tab.ev('core.session.ytSponsors = true');
+    await tab.ev('window.sbWas = core.session.ytSponsors; core.session.ytSponsors = { on: false, kinds: ["sponsor"] }'); const cleared = await tab.until('!document.querySelector("#p-marks i")', 3000);
+    await tab.ev('core.session.ytSponsors = window.sbWas');
     ok(cleared && await tab.until(two, 3000), 'turned off and on with a video open, it is so for that one at once');
-    await tab.ev('pb.player.seek(3)'); await tab.until('pb.player.state === "playing" && pb.player.currentTime < 6', 8000);
+    await tab.ev('fetch("/api/yt/sponsors", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ selfpromo: true }) }).then(r => r.json()).then(r => { core.session.ytSponsors = r; })');
+    const three = await tab.until('document.querySelectorAll("#p-marks i").length === 3', 3000), top = await tab.ev('document.querySelector("#p-marks i:last-child").className');
+    ok(three && top === 'sb-sponsor', 'self-promotion chosen too: marked in its own colour, under the sponsors');
+    await tab.ev('pb.player.seek(1)'); await tab.until('pb.player.state === "playing" && pb.player.currentTime < 4', 8000);
     await tab.ev('(() => { window.waits = []; let from = 0; const p = pb.player; p.addEventListener("state", () => { if (p.state === "buffering") from = performance.now(); else if (p.state === "playing" && from) { waits.push(Math.round(performance.now() - from)); from = 0; } }); })()');
     const skipped = await tab.until('pb.player.currentTime >= 25.9', 12000), t1 = await T();
-    ok(skipped && t1 < 28 && /Sponsor skipped.*Undo/.test(await toast()), `playing comes to one: skipped to its end (${t1.toFixed(1)} s), with Undo`);
+    ok(skipped && t1 < 28 && /^Skipped sponsor and self-promotion 22 s\s*Undo$/.test(await toast()), `playing comes to one: skipped to its end (${t1.toFixed(1)} s), saying “${await toast()}”`);
     await tab.until('pb.player.state === "playing"', 5000); await wait(300);
     const waits = await tab.ev('waits');
     ok(waits.length > 0 && waits[0] < 1500, `…with hardly a pause, as what follows was held (${waits.join(', ')} ms)`);
-    if (process.env.SHOT) { await tab.ev('document.querySelector("#player").dispatchEvent(new PointerEvent("pointermove", { bubbles: true }))'); await wait(400); const s = await tab.s('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(process.env.SHOT, Buffer.from(s.data, 'base64')); }
+    if (process.env.SHOT) { await tab.ev('document.querySelector("#player").dispatchEvent(new PointerEvent("pointermove", { bubbles: true }))'); await wait(400); const s = await tab.s('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(process.env.SHOT, Buffer.from(s.data, 'base64'));
+      await tab.s('Emulation.setDeviceMetricsOverride', { width: PHONE.width, height: PHONE.height, deviceScaleFactor: 2, mobile: false }); await wait(400); const m = await tab.s('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(process.env.SHOT.replace('.png', '-phone.png'), Buffer.from(m.data, 'base64'));
+      await tab.s('Emulation.setDeviceMetricsOverride', { width: VEHICLE.width, height: VEHICLE.height, deviceScaleFactor: 1, mobile: false }); }
 
     await tab.ev('document.querySelector("#toast .toast-act").click()');
     await wait(3000);
     const t2 = await T();
-    ok(t2 > 6 && t2 < 12, `Undo goes back to its start, and it plays (${t2.toFixed(1)} s)`);
+    ok(t2 > 4 && t2 < 10, `Undo goes back to its start, and it plays (${t2.toFixed(1)} s)`);
     await tab.ev('pb.player.seek(70)'); await tab.until('pb.player.state === "playing"', 8000); await wait(2000);
     const t3 = await T();
     ok(t3 > 70 && t3 < 78, `moved into another: it plays (${t3.toFixed(1)} s)`);

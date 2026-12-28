@@ -1251,31 +1251,45 @@ function renderMarkers(t, d) {
     skip.onclick = (e) => { e.stopPropagation(); done.add(m.start); counting = null; if (player) player.seek(Math.min(m.end, d - 0.5)); skip.hidden = true; };
   }
 }
-// ---- A YouTube video's sponsors (Settings → Playback, lib/sponsors.js) ----
-// Marked on the bar, and skipped as playing comes to one, with Undo. One the person moved into themselves plays (they went
-// there), and one they took back plays from then on, also when the video is opened again.
-const wantedParts = new Map(); // video id -> the starts of the sponsors taken back
+// ---- SponsorBlock on a YouTube video (Settings → Playback, lib/sponsors.js) ----
+// Sponsors and self-promotion, each in its own colour on the bar, are skipped as playing comes to one, with what was
+// skipped, how much, and Undo. One the person moved into themselves plays (they went there), and one they took back plays
+// from then on, also when the video is opened again.
+const PART_SAYS = { sponsor: 'sponsor', selfpromo: 'self-promotion' };
+const wantedParts = new Map(); // video id -> the starts of the parts taken back
+const skipsNow = () => { const y = session.ytSponsors; return y && y.on ? y.kinds.join() : ''; };
 function askSponsors(c, d) {
-  c.sponsors = { parts: [], last: null, inside: null };
+  const mine = c.sponsors = { of: skipsNow(), parts: [], last: null, inside: null };
+  drawSponsors(null, 0);
   api(`/api/yt/sponsors/${enc(c.id)}?d=${d}`).then(r => {
-    if (current !== c || !c.sponsors || !r.on || !r.parts.length) return;
-    c.sponsors = { parts: r.parts, last: null, inside: null };
-    drawSponsors(r.parts, d);
+    if (current !== c || c.sponsors !== mine || !r.parts.length) return;
+    mine.parts = r.parts; mine.last = null;
+    drawSponsors(r.marks, d);
   }).catch(() => {}); // (none known: it plays as it is)
 }
-function drawSponsors(parts, d) {
-  $('p-marks').replaceChildren(...(d > 0 && parts || []).map(p => {
+function drawSponsors(marks, d) {
+  // (a sponsor inside self-promotion is drawn over it)
+  $('p-marks').replaceChildren(...(d > 0 && marks || []).slice().reverse().map(p => {
     const i = document.createElement('i'), pct = (x) => `${(x / d * 100).toFixed(2)}%`;
+    i.className = `sb-${p.kind}`;
     i.style.left = pct(p.start); i.style.width = pct(Math.min(p.end, d) - p.start); // (set here: the page's policy takes no style written in HTML)
     return i;
   }));
 }
+// "Skipped sponsor and self-promotion  20 s", a dot of each one's colour before it.
+function skippedSays(m) {
+  const el = document.createElement('span'), s = Math.max(1, Math.round(m.end - m.start)), of = m.kinds.filter(k => PART_SAYS[k]);
+  el.className = 'sb-say';
+  el.innerHTML = `<span class="sb-dots" aria-hidden="true">${of.map(k => `<i class="sb-${k}"></i>`).join('')}</span><span>Skipped ${of.map(k => PART_SAYS[k]).join(' and ')} <span class="sb-len">${s < 60 ? `${s} s` : `${Math.floor(s / 60)} min${s % 60 ? ` ${s % 60} s` : ''}`}</span></span>`;
+  return el;
+}
 function sponsorTick(t, d) {
   const c = current;
   if (!c || c.sk !== 'youtube' || !c.type || c.live || !player || !d) return; // (type: what it is has come)
-  // (the switch as it is now: turned on or off with a video open, it is so for that one too)
-  if (!session.ytSponsors || c.short || isShort(String(c.id))) { if (c.sponsors) { c.sponsors = null; drawSponsors(null, 0); } return; }
-  if (!c.sponsors) askSponsors(c, d);
+  // (the choices as they are now: changed with a video open, they are so for that one too)
+  const want = c.short || isShort(String(c.id)) ? '' : skipsNow();
+  if (!want) { if (c.sponsors) { c.sponsors = null; drawSponsors(null, 0); } return; }
+  if (!c.sponsors || c.sponsors.of !== want) askSponsors(c, d);
   const s = c.sponsors;
   const m = s.parts.find(p => t >= p.start && t < p.end - 0.5), last = s.last;
   s.last = t;
@@ -1285,7 +1299,7 @@ function sponsorTick(t, d) {
   if (seeking || player.state !== 'playing' || s.inside === m.start || (back && back.has(m.start))) return;
   s.last = m.end;
   player.seek(Math.min(m.end, d - 0.5));
-  toast('Sponsor skipped', { label: 'Undo', run: () => {
+  toast(skippedSays(m), { label: 'Undo', run: () => {
     wantedParts.set(id, (wantedParts.get(id) || new Set()).add(m.start));
     if (current === c && player) { player.seek(m.start); player.play(); return; }
     // (it was the end of the video, and the next one has begun: back to this one, there)
