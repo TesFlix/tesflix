@@ -4,7 +4,7 @@ import { openNews, openTour, releasesFor, tourFor } from './news.js';
 import { LEVEL_SAY, followerRows, goTo, levelChip, levelSaid, levelSeg, ringedInitial, rowLevel, rowSay } from './util.js';
 import { runDiagnostics, checkSpeed, checkLocation, setup as diagSetup } from './diagnostics.js';
 import { HELD, MAX_PINS, backdrop, chrome, dockApps, goFullscreen, isTesla, pins, renderFs, togglePin } from './app.js';
-import { ADVANCED_SAY, FIT_SAY, SUB_LANGS, allSections, api, forgetHome, gameLevel, gameOptions, gameSay, isStale, lastCustom, myBuild, pref, prefs, reloadSession, session, setCustom, signedOutBy, sized, sourceName, sources, toast, undoable, view } from './core.js';
+import { ADVANCED_SAY, FIT_SAY, SUB_LANGS, allSections, api, forgetHome, gameLevel, gameOptions, gameSay, isStale, lastCustom, myBuild, pref, prefs, reloadSession, session, setCustom, signedOutBy, skipsOf, sized, sourceName, sources, toast, undoable, view } from './core.js';
 import { BRAND, ICONS } from './icons.js';
 import { nameLogo } from './mark.js'; // (each imports the other: neither uses the other's until a page is drawn)
 import { BACK_SVG, showLogin } from './setup.js';
@@ -47,11 +47,11 @@ function langSay(c) {
 }
 const CHECK = '<svg class="chk" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>';
 // What the picked game quality is: only the one that is on is told.
-// Playback's Game quality: the choice, and Advanced options under it (closed each time the page opens). Changing one of
+// Playback's quality for games: the choice, and Advanced options under it (closed each time the page opens). Changing one of
 // those makes the choice Custom.
 const gameRows = (open = false) => {
   const o = gameOptions();
-  return `<div class="set-row col">${seg('gameQuality', gameLevel(), [['auto', 'Auto'], ['high', 'Best'], ['balanced', 'Balanced'], ['data', 'Data saver'], ['custom', 'Custom']]).replace('data-pref="gameQuality"', 'data-gq-seg')}
+  return `<div class="set-row col"><span class="set-label">Games</span>${seg('gameQuality', gameLevel(), [['auto', 'Auto'], ['high', 'Best'], ['balanced', 'Balanced'], ['data', 'Data saver'], ['custom', 'Custom']]).replace('data-pref="gameQuality"', 'data-gq-seg')}
       <span class="hint">${gameSay()}</span></div>
     <button type="button" class="set-row gq-open" id="gq-open" aria-expanded="${open}" aria-controls="gq-adv"><span class="set-label grow">Advanced options</span>${CHEVRON}</button>
     <div id="gq-adv"${open ? '' : ' hidden'}><div class="set-row gq-say"><span class="hint">${ADVANCED_SAY}</span></div>
@@ -80,7 +80,7 @@ function sponsorRows() {
   const y = session.ytSponsors || { on: false, kinds: ['sponsor'] };
   const kind = (k, label, hint) => `<label class="set-row sb-row"><i class="sb-${k}" aria-hidden="true"></i><span class="grow"><span class="set-label">${label}</span><span class="hint">${hint}</span></span>
     <input type="checkbox" class="switch" data-sb="${k}" ${y.kinds.includes(k) ? 'checked' : ''}></label>`;
-  return `<label class="set-row"><span><span class="set-label">SponsorBlock</span><span class="hint">Skips parts of YouTube videos, with times from sponsor.ajay.app</span></span>
+  return `<label class="set-row"><span><span class="set-label">SponsorBlock</span><span class="hint">Skips parts of videos, with times from sponsor.ajay.app</span></span>
     <input type="checkbox" class="switch" data-sb="on" ${y.on ? 'checked' : ''}></label>
   <div class="sb-kinds${y.on ? ' open' : ''}" id="sb-kinds" role="group" aria-label="What SponsorBlock skips"${y.on ? '' : ' inert'}><div>
     ${kind('sponsor', 'Sponsors', 'Paid promotions')}
@@ -90,6 +90,16 @@ function sponsorRows() {
 function toggle(name, on, label, hint = '') {
   return `<label class="set-row"><span><span class="set-label">${esc(label)}</span>${hint ? `<span class="hint">${esc(hint)}</span>` : ''}</span>
     <input type="checkbox" class="switch" data-pref="${name}" ${on ? 'checked' : ''}></label>`;
+}
+
+// Skipping intros and credits, on the page of a server that marks them (Plex, Jellyfin): each server's own.
+export const hasSkips = (s) => s.kind === 'plex' || s.kind === 'jellyfin';
+export const skipRows = (s) => { const on = skipsOf(s.id); return toggle(`skipIntro.${s.id}`, on.intro, 'Skip intros automatically', `Where ${s.kind === 'plex' ? 'Plex' : 'Jellyfin'} has found them`) + toggle(`skipCredits.${s.id}`, on.credits, 'Skip credits automatically'); };
+/** Every switch of this page that is this browser's own choice (toggle) keeps itself. */
+export function wirePrefs() {
+  view.querySelectorAll('input.switch[data-pref]').forEach(i => {
+    i.onchange = () => { pref.set(i.dataset.pref, i.checked); if (i.dataset.pref === 'flat') document.body.classList.toggle('flat', i.checked); };
+  });
 }
 
 // About's Version: the version opens the code's own page, the build's hash its commit (as the admin page's; the server
@@ -191,7 +201,7 @@ export async function showSettings(section = 'sources', arg) {
   chrome(true, 'settings');
   backdrop(HELD);
   if (section === 'car') section = 'about'; // old link
-  if (section === 'source' && (!sources().some(x => x.id === arg) || sources().find(x => x.id === arg).shared || (isFriend() && !['youtube', 'ytmusic', 'spotify', 'twitch', 'stremio'].includes(arg) && !sources().find(x => x.id === arg).live))) section = 'sources'; // (a friend opens what is their own: their sign-ins, and the Live TV they added)
+  if (section === 'source' && (!sources().some(x => x.id === arg) || sources().find(x => x.id === arg).shared || (isFriend() && !['youtube', 'ytmusic', 'spotify', 'twitch', 'stremio'].includes(arg) && !sources().find(x => x.id === arg).live && !(arg !== 'plex' && sources().find(x => x.id === arg).kind === 'plex')))) section = 'sources'; // (a friend opens what is their own: their sign-ins, the Live TV they added and their own Plex servers; `plex` is the owner's)
   if (section === 'service' && !SERVICES.some(v => v.id === arg && ((v.signout && session[v.flag]) || (signedOutBy(v.id) && !(isFriend() && v.owner))))) section = 'sources'; // (a service signed in to, with a page here: Netflix, YouTube TV; or one that signed the person out, to sign in again or remove)
   if (section !== 'source' && section !== 'device' && section !== 'service' && !(section === 'scores' && session.scoresOk) && section !== 'sublang' && !setSections().some(s => s[0] === section)) section = 'sources'; // (Scores: a page of Playback's, only where the server has it, SCORES)
   // Your gaming PCs and PlayStations, listed with the sources (owner only).
@@ -240,39 +250,43 @@ export async function showSettings(section = 'sources', arg) {
     addChoices = adds.map(v => ({ v, more: has(v) }));
   } else if (section === 'source') {
     const s = sources().find(x => x.id === arg);
+    // What it does while playing comes first, then the server or account itself, and what ends it in a group alone, away
+    // from the rest.
+    const APART = '</div><div class="group">', head = (t) => `<p class="group-h">${t}</p>`;
+    const plays = s.kind === 'youtube' ? sponsorRows() : hasSkips(s) ? skipRows(s) : '';
     const rows = s.kind === 'spotify'
       ? '<button class="set-row hold" data-act="sp-signout"><span class="fill"></span><span class="lbl">Hold to sign out of Spotify</span></button>'
       : s.kind === 'plexlive'
-      ? `<a class="set-row" href="#/settings/groups/${esc(s.id)}"><span class="set-label grow">Channel groups</span>${s.hiddenGroups ? `<span class="hint">${s.hiddenGroups} hidden</span>` : ''}${CHEVRON}</a>
+      ? `<a class="set-row" href="#/settings/groups/${esc(s.id)}"><span class="set-label grow">Channel groups</span>${s.hiddenGroups ? `<span class="hint">${s.hiddenGroups} hidden</span>` : ''}${CHEVRON}</a>${APART}
          <button class="set-row hold" data-act="plexlive-off"><span class="fill"></span><span class="lbl">Hold to turn off Plex Channels</span></button>`
       : s.kind === 'ytmusic'
-      ? `${s.signedIn ? '' : '<a class="set-row act" href="#/yt-signin">Sign in to YouTube</a>'}
+      ? `${s.signedIn ? '' : `<a class="set-row act" href="#/yt-signin">Sign in to YouTube</a>${APART}`}
          <button class="set-row hold" data-act="ytm-off"><span class="fill"></span><span class="lbl">Hold to turn off YouTube Music</span></button>`
       : s.kind === 'stremio'
       ? `${(s.addons || []).map(a => `<div class="set-row"><span class="grow"><span class="set-label">${esc(a.name)}</span><span class="hint">${esc(a.host)}</span></span><button class="btn-s hold" data-addon="${esc(a.id)}" aria-label="Hold to remove ${esc(a.name)}"><span class="fill"></span><span class="lbl">Hold to remove</span></button></div>`).join('')}
          <a class="set-row act" href="#/add/stremio">Add an add-on by link</a>
          ${s.server !== undefined ? `<button class="set-row" data-act="st-server"><span class="set-label grow">Streaming server</span><span class="hint" id="st-server">${esc(s.server ? s.server.replace(/^https?:\/\//, '') : 'Not set')}</span>${CHEVRON}</button>
            <label class="set-row"><span class="grow"><span class="set-label">Friends’ torrents</span><span class="hint">Play through your streaming server</span></span><input type="checkbox" class="switch" id="st-friends" ${s.friendTorrents ? 'checked' : ''}></label>` : ''}
-         ${s.signedIn ? '<button class="set-row hold" data-act="st-signout"><span class="fill"></span><span class="lbl">Hold to sign out of Stremio</span></button>' : '<a class="set-row act" href="#/stremio-signin">Sign in to Stremio</a>'}`
+         ${s.signedIn ? `${APART}<button class="set-row hold" data-act="st-signout"><span class="fill"></span><span class="lbl">Hold to sign out of Stremio</span></button>` : '<a class="set-row act" href="#/stremio-signin">Sign in to Stremio</a>'}`
       : s.kind === 'twitch'
-      ? `${s.signedIn ? '<button class="set-row act" data-act="tw-signout">Sign out of Twitch</button>' : '<a class="set-row act" href="#/twitch-signin">Sign in to Twitch</a>'}
+      ? `${s.signedIn ? '<button class="set-row act" data-act="tw-signout">Sign out of Twitch</button>' : '<a class="set-row act" href="#/twitch-signin">Sign in to Twitch</a>'}${APART}
          <button class="set-row hold" data-act="tw-remove"><span class="fill"></span><span class="lbl">Hold to turn off Twitch</span></button>`
       : s.kind === 'youtube'
-      ? `${s.signedIn ? '<button class="set-row act" data-act="yt-signout">Sign out of YouTube</button>' : '<a class="set-row act" href="#/yt-signin">Sign in to YouTube</a>'}
+      ? `${s.signedIn ? '<button class="set-row act" data-act="yt-signout">Sign out of YouTube</button>' : '<a class="set-row act" href="#/yt-signin">Sign in to YouTube</a>'}${APART}
          <button class="set-row hold" data-act="remove"><span class="fill"></span><span class="lbl">Hold to turn off YouTube</span></button>`
       : s.kind === 'streams'
       ? `${(s.streams || []).map(x => `<div class="set-row"><span class="grow"><span class="set-label">${esc(x.name)}</span><span class="hint">${esc(x.host)}</span></span><button class="btn-s hold" data-stream="${esc(x.id)}" aria-label="Hold to remove ${esc(x.name)}"><span class="fill"></span><span class="lbl">Hold to remove</span></button></div>`).join('')}
          <a class="set-row act" href="#/add/tv">Add a stream</a>
-         <button class="set-row" data-act="rename"><span class="set-label grow">Name</span><span class="hint" id="src-name">${esc(s.name)}</span>${CHEVRON}</button>
+         <button class="set-row" data-act="rename"><span class="set-label grow">Name</span><span class="hint" id="src-name">${esc(s.name)}</span>${CHEVRON}</button>${APART}
          <button class="set-row hold" data-act="remove"><span class="fill"></span><span class="lbl">Hold to remove all</span></button>`
       : `<a class="set-row" href="#/settings/libraries/${esc(s.id)}"><span class="set-label grow">Libraries</span>${CHEVRON}</a>
          ${s.live ? `<button class="set-row act" data-act="refresh"><span class="grow">Refresh lineup</span></button>
            <a class="set-row" href="#/settings/groups/${esc(s.id)}"><span class="set-label grow">Channel groups</span>${s.hiddenGroups ? `<span class="hint">${s.hiddenGroups} hidden</span>` : ''}${CHEVRON}</a>` : ''}
          <button class="set-row" data-act="rename"><span class="set-label grow">Name</span><span class="hint" id="src-name">${esc(s.name)}</span>${CHEVRON}</button>
-         ${isFriend() && s.kind === 'plex' ? '' : '<button class="set-row hold" data-act="remove"><span class="fill"></span><span class="lbl">Hold to remove source</span></button>'}`;
+         ${isFriend() && s.kind === 'plex' ? '' : `${APART}<button class="set-row hold" data-act="remove"><span class="fill"></span><span class="lbl">Hold to remove source</span></button>`}`;
     body = `<a class="set-back" href="#/settings/sources">${BACK_SVG}Sources</a>
       <div class="src-title">${srcHead(s.kind, kindTile(s), s.name, s.kindLabel)}</div>
-      <div class="group" data-sk="${esc(s.id)}">${rows}</div>`;
+      <div class="src-page" data-sk="${esc(s.id)}">${plays ? `${head('Playback')}<div class="group">${plays}</div>${head(s.kind === 'youtube' ? 'Account' : 'Server')}` : ''}<div class="group">${rows}</div></div>`;
   } else if (section === 'service') {
     // A service that is a sign-in only (it has no source of its own): whose account, a way in, and signing out. One that
     // signed the person out: signing in again, or removing it (its notice goes, and the settings button's tip with it).
@@ -302,19 +316,15 @@ export async function showSettings(section = 'sources', arg) {
       <p class="muted">${dev.kind === 'pc' ? 'TesFlix for PC stays installed on the PC. To link it again, add it under Sources → Games.' : 'To link it again, add it under Sources → Games.'}</p>`;
   } else if (section === 'playback') {
     body = `<h1>Playback</h1>
-      <p class="group-h">Video quality</p>
-      <div class="group"><div class="set-row col">${seg('quality', p.quality, [['auto', 'Auto'], ['1080', '1080p'], ['720', '720p'], ['480', '480p'], ['360', '360p']])}
-        <span class="hint">Auto follows your connection speed.</span></div></div>
-      ${isFriend() && !session.xbox && !session.gfn && !session.psn ? '' : `<p class="group-h">Game quality</p>
-      <div class="group" id="gq">${gameRows()}</div>`}
-      <p class="group-h">Player</p>
+      <p class="group-h">Quality</p>
+      <div class="group"><div class="set-row col"><span class="set-label">Video</span>${seg('quality', p.quality, [['auto', 'Auto'], ['1080', '1080p'], ['720', '720p'], ['480', '480p'], ['360', '360p']])}
+        <span class="hint">Auto follows your connection speed.</span></div>
+      ${isFriend() && !session.xbox && !session.gfn && !session.psn ? '' : `<div id="gq">${gameRows()}</div>`}</div>
+      <p class="group-h">Watching</p>
       <div class="group">
         ${toggle('resume', p.resume, 'Resume where you left off')}
         ${toggle('autoNext', p.autoNext, 'Play the next episode')}
-        ${toggle('skipIntro', p.skipIntro, 'Skip intros automatically', 'Where your server has found them')}
-        ${toggle('skipCredits', p.skipCredits, 'Skip credits automatically')}
-        ${sources().some(s => s.kind === 'youtube') ? sponsorRows() : ''}
-</div>
+      </div>
       <p class="group-h">Subtitles</p>
       <div class="group"><div class="set-row col"><span class="set-label">Show</span>${seg('subMode', p.subMode, [['off', 'Off'], ['other', 'Other languages'], ['always', 'Always']])}
         <span class="hint">Other languages: only for speech that isn’t in yours.</span></div>
@@ -750,9 +760,7 @@ function wireSettings() {
     setScreenRole(b.dataset.v);
     location.reload();
   }));
-  view.querySelectorAll('input.switch[data-pref]').forEach(i => {
-    i.onchange = () => { pref.set(i.dataset.pref, i.checked); if (i.dataset.pref === 'flat') document.body.classList.toggle('flat', i.checked); };
-  });
+  wirePrefs();
   view.querySelectorAll('input.switch[data-sb]').forEach(i => { i.onchange = async () => { // (the person's own, kept by the server: lib/youtube.js)
     const on = i.checked, fold = (open) => { if (i.dataset.sb === 'on') { $('sb-kinds').classList.toggle('open', open); $('sb-kinds').inert = !open; } };
     fold(on);
@@ -771,7 +779,7 @@ function wireSettings() {
   }; });
   view.querySelectorAll('[data-news]').forEach(b => { b.onclick = () => openNews(b.dataset.news); });
   if ($('tour-row')) $('tour-row').onclick = () => openTour();
-  const group = view.querySelector('.group[data-sk]');
+  const group = view.querySelector('.src-page[data-sk]');
   if (!group) return;
   const sk = group.dataset.sk;
   const act = (name) => group.querySelector(`[data-act="${name}"]`);
@@ -863,7 +871,7 @@ function wireSettings() {
     catch (err) { toast(err.message); }
     refresh.disabled = false; refresh.firstElementChild.textContent = 'Refresh lineup';
   };
-  holdButton(act('remove'), async () => {
+  if (act('remove')) holdButton(act('remove'), async () => {
     try { await api(`/api/sources/${sk}/remove`, { body: {} }); forgetHome(); await gone('Source removed')(); }
     catch (err) {
       // Already removed (from another screen or phone): the job's done, so go back to Sources.

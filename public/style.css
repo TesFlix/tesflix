@@ -1129,7 +1129,6 @@ body.sc-page-on .view { padding-bottom: calc(130px + var(--scp)); }
 .sb-kinds > div { min-height: 0; overflow: hidden; }
 .set-row.sb-row { position: relative; margin-left: 36px; padding-left: 0; gap: 14px; flex-wrap: nowrap; border-bottom: 0; border-top: 1px solid var(--line); }
 .sb-row > i { flex: none; width: 12px; height: 12px; border-radius: 50%; }
-.sb-row .hint { white-space: normal; }
 @media (prefers-reduced-motion: reduce) { .sb-kinds { transition: none; } }
 .seek-bubble { position: absolute; bottom: 58px; transform: translateX(-50%); padding: 8px 16px; border-radius: 18px; font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; z-index: 2; }
 .seek-bubble[hidden] { display: none; }
@@ -1443,6 +1442,7 @@ body.flat .setup-card { background: var(--panel-2); }
 .libs-setup .lib-card, .libs-page .lib-card { width: min(760px, 100%); margin: 0 auto; }
 .libs-cap { margin: 0; text-align: center; font-size: 16px; color: var(--fg-2); }
 .libs-page { display: flex; flex-direction: column; gap: 18px; }
+.libs-set { width: min(760px, 100%); margin: 0 auto -18px; text-align: left; }
 
 /* Phone remote sheet on the car */
 .pair-sheet { display: flex; gap: 48px; align-items: center; }
@@ -1504,6 +1504,7 @@ body.flat .group { backdrop-filter: none; -webkit-backdrop-filter: none; backgro
 .set-row .hint { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* Under a row of choices there's room, and the hint explains them: let it wrap (kept on one line it widened the page). */
 .set-row.col .hint { white-space: normal; }
+label.set-row:has(> .switch) { flex-wrap: nowrap; } label.set-row:has(> .switch) .hint { white-space: normal; } /* (a row with a switch: its words wrap, the switch stays beside them) */
 button.set-row, a.set-row { width: 100%; border: 0; border-bottom: 1px solid var(--line); background: transparent; color: var(--fg); text-align: left; font: inherit; justify-content: flex-start; }
 button.set-row:last-child, a.set-row:last-child { border-bottom: 0; }
 .set-row .chev { flex: 0 0 auto; color: #6E6E73; }
@@ -1827,13 +1828,12 @@ body.flat .setup.has-games .ob-glow { display: block; }
 }
 @media (max-width: 370px) { .gm-caps .cap { min-width: 40px; } .gm-caps .cap > span { display: none; } .gm-pop { padding: 12px; } .gm-cust { padding: 12px; } .gm-cust > * { font-size: 15px; line-height: 20px; white-space: normal; } .gm-cust .seg.sm button { min-width: 54px; padding: 0 6px; } }
 @media (prefers-reduced-motion: reduce) { #game-menu, .gm-pop { animation: none; } }
-/* …and in Settings → Playback, under Game quality */
+/* …and in Settings → Playback, under Games */
 .gq-open { width: 100%; font: inherit; color: inherit; background: none; border-width: 0; text-align: left; cursor: pointer; }
 .gq-open .chev { transition: transform .2s ease; } .gq-open[aria-expanded="true"] .chev { transform: rotate(90deg); }
 #gq-adv { border-top: 1px solid var(--line); }
 .set-row.gq-say { min-height: 0; padding-bottom: 2px; border-bottom: 0; }
-.set-row.gq-say .hint, .set-row.gq-fit .hint { white-space: normal; }
-.set-row.gq-fit { flex-wrap: nowrap; }
+.set-row.gq-say .hint { white-space: normal; }
 #gq-adv .seg.sm button { min-width: 84px; min-height: 48px; }
 @media (max-width: 480px) {
   #gq [data-gq-seg] button { flex: 1 1 auto; padding: 0 2px; font-size: 13px; white-space: nowrap; }

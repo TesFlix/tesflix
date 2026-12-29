@@ -909,7 +909,7 @@ app.get('/api/session', wrap(async (req, res) => {
   out.browserOk = devbrowse.on(); out.browser = devbrowse.has(w.role === 'friend' ? w.uid : 'owner'); // Browser (lib/devbrowse.js): offered on this server, and this person added it (its tab in the dock)
   out.scoresOk = scores.on(); out.scores = scores.on() && scores.mine().on; // Scores (lib/scores.js): offered on this server, and this person turned it on
   out.gfn = gfn.signedIn(); // and to GeForce NOW
-  out.ytSponsors = { on: youtube.sponsorsOn(), kinds: youtube.sponsorKinds() }; // (Settings → Playback → SponsorBlock)
+  out.ytSponsors = { on: youtube.sponsorsOn(), kinds: youtube.sponsorKinds() }; // (Settings → Sources → YouTube → SponsorBlock)
   out.ytv = ytv.enabled(); out.ytvOk = ytv.on(); out.ytvAs = out.ytv ? ytv.account() : ''; // YouTube TV (ytvOk: offered on this server; ytv: a sign-in kept, with a plan)
   out.netflix = netflix.enabled() && netflix.kept(); out.netflixOk = netflix.enabled(); // netflixOk: offered on this server
   out.netflixAs = out.netflix ? netflix.account() : ''; // Netflix (a sign-in kept): shows in Watch

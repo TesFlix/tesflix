@@ -62,9 +62,10 @@ const encs = new Set();
 const front = http.createServer((q, r) => {
   const u = new URL(q.url, 'http://x'), json = (b) => { r.writeHead(200, { 'content-type': 'application/json' }); r.end(JSON.stringify(b)); };
   if (u.pathname === `/api/src/youtube/item/${ID}`) return json({ type: 'video', title: 'Building a cabin', channel: 'Workshop', duration: DUR, viewOffset: 0, tracks: { audio: [], subs: [] } });
+  if (/^\/api\/src\/(one|two)\/item\/ep$/.test(u.pathname)) return json({ type: 'movie', title: 'Harbor Lights', duration: DUR, viewOffset: 0, tracks: { audio: [], subs: [] }, markers: [{ type: 'intro', start: 1, end: 30 }] });
   if (u.pathname.startsWith('/api/yt/next/')) return json({ on: false, next: null });
   if (u.pathname.startsWith('/api/yt/related/')) return json({ items: [] });
-  if (u.pathname === `/api/stream/youtube/${ID}`) {
+  if (u.pathname === `/api/stream/youtube/${ID}` || /^\/api\/stream\/(one|two)\/ep$/.test(u.pathname)) {
     const t = Number(u.searchParams.get('t')) || 0;
     const a = buildArgs({ input: `testsrc2=size=640x360:rate=24`, inputFormat: 'lavfi', extraInputs: [{ input: 'sine=frequency=330:sample_rate=48000', inputFormat: 'lavfi' }], start: 0, duration: DUR - t, maxHeight: 360, maxKbps: 800, encoder: 'libx264' });
     const e = spawn(FF, [...a.slice(0, -1), '-output_ts_offset', String(t), a[a.length - 1]], { stdio: ['ignore', 'pipe', 'ignore'] });
@@ -115,11 +116,11 @@ try {
     await tab.until('pb.player.currentTime > 7', 12000);
     ok(await T() < 12 && !await marks() && !await toast(), 'the switch off: its sponsor plays, and nothing is marked');
 
-    await tab.ev('location.hash = "#/settings/playback"'); await tab.until('!!document.querySelector("[data-sb=on]")', 5000);
+    await tab.ev('location.hash = "#/settings/source/youtube"'); await tab.until('!!document.querySelector("[data-sb=on]")', 5000);
     const at = await tab.ev('(() => { const i = document.querySelector("[data-sb=on]"); const was = i.checked || !document.querySelector("#sb-kinds").inert; i.click(); return was; })()');
     await tab.until('core.session.ytSponsors.on', 3000); await wait(300);
     const kinds = await tab.ev('(() => { const k = document.querySelector("#sb-kinds"); return !k.inert && k.offsetHeight > 100 && [...k.querySelectorAll("input")].map(i => i.checked).join(); })()');
-    ok(at === false && kinds === 'true,false' && await mine() === '{"on":true,"kinds":["sponsor"]}', `Settings → Playback turns it on, kept by the server, and what it skips opens under it (${kinds})`);
+    ok(at === false && kinds === 'true,false' && await mine() === '{"on":true,"kinds":["sponsor"]}', `Settings → Sources → YouTube turns it on, kept by the server, and what it skips opens under it (${kinds})`);
     if (process.env.SHOT) { await tab.ev('document.querySelector("#sb-kinds").scrollIntoView({ block: "center" })'); await wait(300); const s = await tab.s('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(process.env.SHOT.replace('.png', '-set.png'), Buffer.from(s.data, 'base64')); }
 
     await open();
@@ -161,6 +162,11 @@ try {
     ok(t4 >= 79.9 && t4 < 83, `…and come to again from before it, it is skipped (${t4.toFixed(1)} s)`);
     await tab.ev('pb.player.pause()'); await tab.ev('pb.player.seek(6.2)'); await wait(1200);
     ok(await T() < 7, 'paused, nothing moves');
+    // Skip intros, each server's own choice.
+    await tab.ev('core.pref.set("skipIntro.one", true)');
+    const film = async (sk) => { tab.ev(`pb.openPlayer('${sk}', 'ep', true, true).catch(e => { window.why = String(e); })`).catch(() => {}); await wait(300); await tab.until('pb.player && pb.player.state === "playing"', 12000); await tab.until('pb.player.currentTime > 6', 9000); return T(); };
+    const atOne = await film('one'), atTwo = await film('two');
+    ok(atOne >= 29.9 && atTwo > 6 && atTwo < 12, `a server whose intros are skipped skips one, another’s plays (${atOne.toFixed(1)} s, ${atTwo.toFixed(1)} s)`);
     await tab.ev('pb.player.destroy()');
   }
 } finally {

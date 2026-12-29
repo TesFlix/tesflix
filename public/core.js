@@ -64,8 +64,12 @@ export const prefs = () => ({
   // on is Always.)
   pad: pref.get('pad', 'pages'), // (the controller: app.js initNav)
   subMode: pref.get('subMode', pref.get('captions', false) ? 'always' : 'other'), subLang: pref.get('subLang', ((navigator.language || 'en').split('-')[0] || 'en').toLowerCase()),
-  resume: pref.get('resume', true), autoNext: pref.get('autoNext', true), skipIntro: pref.get('skipIntro', false), skipCredits: pref.get('skipCredits', false), details: pref.get('details', false), gameQuality: pref.get('gameQuality', 'auto'), flat: pref.get('flat', matchMedia('(prefers-reduced-transparency: reduce)').matches),
+  resume: pref.get('resume', true), autoNext: pref.get('autoNext', true), details: pref.get('details', false), gameQuality: pref.get('gameQuality', 'auto'), flat: pref.get('flat', matchMedia('(prefers-reduced-transparency: reduce)').matches),
 });
+
+/** Whether server `sk`'s intros and its credits are skipped by themselves: each server's own choice, on its page in Settings
+ *  → Sources. Until it is made there, what was chosen for all of them (one pair of switches until 1.5.3). */
+export const skipsOf = (sk) => ({ intro: !!pref.get(`skipIntro.${sk}`, pref.get('skipIntro', false)), credits: !!pref.get(`skipCredits.${sk}`, pref.get('skipCredits', false)) });
 
 export let session = {};
 
@@ -164,7 +168,7 @@ export function undoable(text, commit, after) {
 addEventListener('pagehide', () => { for (const go of [...pendingUndo]) go(); });
 addEventListener('hashchange', () => { for (const go of [...pendingUndo]) go(); });
 
-// Game streams: picture size, frames a second and data rate (Settings → Playback → Game quality).
+// Game streams: picture size, frames a second and data rate (Settings → Playback → Quality → Games).
 // (Auto picks between these: autoGameLevel in util.js.)
 export const GAME_QUALITY = { high: { height: 1080, fps: 60, kbps: 15000 }, balanced: { height: 720, fps: 60, kbps: 8000 }, data: { height: 720, fps: 30, kbps: 4000 } };
 // Custom (its Advanced options): a size, frames a second (Xbox always sends 60), and whether it follows the connection (`fit`;

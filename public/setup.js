@@ -6,7 +6,9 @@ import { goTo, routeNow } from './util.js';
 import { HELD, backdrop, boot, chrome, retryBtn, route } from './app.js';
 import { allSections, api, forgetHome, pref, reloadSession, session, signedOutBy, sourceName, sources, toast, view } from './core.js';
 import { BRAND, ICONS } from './icons.js';
+import { hasSkips, skipRows, wirePrefs } from './settings.js'; // (each imports the other: neither uses the other's until a page is drawn)
 import { showHome } from './home.js';
+import { isFriend } from './profiles.js';
 import { MUSIC_ICON } from './music.js';
 import { closePlayer } from './playback.js';
 
@@ -318,10 +320,12 @@ export async function showLibraries(sk, onboarding) {
   }
   const src = sources().find(x => x.id === sk) || {};
   const tile = src.kind === 'plex' ? ['plex', BRAND.plex] : src.kind === 'jellyfin' ? ['jf', BRAND.jellyfin] : ['iptv', BRAND.iptv];
+  const skips = !onboarding && (src.shared || (isFriend() && sk === 'plex')) && hasSkips(src); // (a server shared with them has no page of its own: this is it)
   const icon = (t) => t === 'show' ? ICONS.show : t === 'music' ? MUSIC_ICON : ICONS.movie;
   view.innerHTML = `<div class="${onboarding ? 'setup libs-setup' : 'libs-page'}">
     ${onboarding ? `<div class="ob-glow" aria-hidden="true"></div>${stepBar(2)}` : `<a class="set-back" href="#/settings/sources">${BACK_SVG}Sources</a>`}
-    <div class="libs-head fade-in"><h1>Choose what to show</h1><p class="libs-src"><span class="ob-ico ${tile[0]} sm">${tile[1]}</span>${esc(sourceName(sk))}</p></div>
+    <div class="libs-head fade-in"><h1>${skips ? 'Shared with you' : 'Choose what to show'}</h1><p class="libs-src"><span class="ob-ico ${tile[0]} sm">${tile[1]}</span>${esc(sourceName(sk))}</p></div>
+    ${skips ? `<section class="libs-set fade-in"><p class="group-h">Playback</p><div class="group">${skipRows(src)}</div><p class="group-h">Libraries</p></section>` : ''}
     <form class="lib-card glass fade-in" id="libs">
       ${r.libraries.map(l => `<label class="lib-row"><span class="lib-ico">${icon(l.type)}</span>
         <span class="lib-name"><b>${esc(l.title)}</b><span>${l.type === 'show' ? 'TV shows' : l.type === 'music' ? 'Music' : 'Movies'}</span></span>
@@ -335,6 +339,7 @@ export async function showLibraries(sk, onboarding) {
   // From Settings each switch is saved as it is turned (setting up, the button moves on). The last library can't be turned
   // off: something has to show (a friend's shared server may show none).
   if (!onboarding) {
+    wirePrefs();
     let saving = Promise.resolve();
     boxes.forEach(b => {
       b.onchange = () => {

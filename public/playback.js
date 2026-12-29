@@ -13,7 +13,7 @@ import { endMulti, heardSk, leftMulti, multiCommand, multiMedia, multiShown, sta
 import { addingDone, adding, playerClosed, startAdding, takeTile } from './mvadd.js';
 import { parseVtt, CaptionLayer } from './captions.js';
 import { goFullscreen, leavePlayer, message, pageBehind, renderFs } from './app.js';
-import { PAUSE_SVG, PLAY_SVG, SUB_LANGS, api, clockSpan, fmt, isStale, myBuild, pref, prefs, session, sized, sourceName, sources, toast, versionChoice } from './core.js';
+import { PAUSE_SVG, PLAY_SVG, SUB_LANGS, api, clockSpan, fmt, isStale, myBuild, pref, prefs, session, sized, skipsOf, sourceName, sources, toast, versionChoice } from './core.js';
 import { askWhere, setFollowerLevel } from './follow.js';
 import { canPickUp, serverUp, waitBack } from './pickup.js';
 import { playNetflix } from './netflix.js';
@@ -852,7 +852,7 @@ function renderLive() {
 
 // ---- Skip Intro / Credits, and the next episode -------------------------------------
 // Plex's (Jellyfin's) intro and credits markers give a Skip button, for the credits as for the intro; either can be
-// skipped automatically (Settings → Playback). The next episode is offered once this one has ended, as Plex's own apps
+// skipped automatically (Settings → Sources, each server's own). The next episode is offered once this one has ended, as Plex's own apps
 // do: an "Up Next" card counts ten seconds and the next one starts, so nothing of an episode is cut. "Play now" goes
 // at once; a tap anywhere else stops the count. After four hours with nobody touching the screen the card waits for a
 // tap. Anything waiting in Up Next plays first.
@@ -1221,12 +1221,12 @@ function renderMarkers(t, d) {
   if (!current || current.live || !d) { skip.hidden = true; counting = null; return; }
   const m = (current.markers || []).find(k => t >= k.start && t < k.end - 1);
   if (nextCard && !nextCard.yt && !nextCard.web && player && player.state !== 'ended') hideNextCard(); // (an episode's card belongs to its end: gone back into, it goes. YouTube's and X's come before the end: autoTick, webTick)
-  // Skip intros (or credits) automatically, each its own choice in Settings → Playback, both off to begin
+  // Skip intros (or credits) automatically, each server's own choice (Settings → Sources), both off to begin
   // with: the button shows a ring that counts 3 s first. Tapping the button skips now; a tap anywhere else
   // stops the count (stopCount). Once each, so stopping it or seeking back into it stays put. Skipping the last
   // credits ends the episode, and the next one is offered from there (countNext).
   const done = current.autoSkipped || (current.autoSkipped = new Set());
-  const wanted = m && (m.type === 'intro' ? prefs().skipIntro : prefs().skipCredits);
+  const wanted = m && (skipsOf(current.sk)[m.type === 'intro' ? 'intro' : 'credits']);
   const auto = !!(wanted && player && !done.has(m.start));
   counting = auto ? m.start : null;
   if (auto) {
@@ -1251,7 +1251,7 @@ function renderMarkers(t, d) {
     skip.onclick = (e) => { e.stopPropagation(); done.add(m.start); counting = null; if (player) player.seek(Math.min(m.end, d - 0.5)); skip.hidden = true; };
   }
 }
-// ---- SponsorBlock on a YouTube video (Settings → Playback, lib/sponsors.js) ----
+// ---- SponsorBlock on a YouTube video (Settings → Sources → YouTube, lib/sponsors.js) ----
 // Sponsors and self-promotion, each in its own colour on the bar, are skipped as playing comes to one, with what was
 // skipped, how much, and Undo. One the person moved into themselves plays (they went there), and one they took back plays
 // from then on, also when the video is opened again.
