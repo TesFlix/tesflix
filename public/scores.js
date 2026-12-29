@@ -16,18 +16,20 @@
 // Pinned teams (Settings → Playback → Scores): a card at the strip's left, the two teams face to face (public/scorecard.js),
 // staying while the games move; several pinned teams playing today take turns, one card at a time (two with "Pinned teams
 // only", where the strip is theirs). Only on a day the team plays. What happens in the game is acted out on the card, and a
-// team that scores while another's card shows comes in for it. With spoilers off, a game in play stays blurred and a score
+// team that scores while another's card shows comes in for it. A tap brings the next one in; one held (0.5 s) stays, until it
+// is held again, tapped on, or its game leaves the turns: then a team that scores has its mark turn gold instead. The marks
+// at the card's right say which shows, and which is kept. Their games are left out of the moving ones. With spoilers off, a game in play stays blurred and a score
 // says only "SCORE", and not whose.
 // In the moving games football and baseball say who has the ball (or is at bat) with a small ball, which turns on each play.
 import { $, esc, onPhone, onPhoneChange } from './util.js';
 import { api, clock, pref, session, sized } from './core.js';
-import { ballSide, blurred, isFav, loser, momentOf, onePerGame, pageSteps, pagesOf, pinKey, pinsShown, playsToday, scored, speedFor, sportOf, stepOn, tabAt } from './scoresview.js';
+import { ballSide, blurred, isFav, loser, momentOf, onePerGame, pageSteps, pagesOf, pinKey, pinMarks, pinOrder, pinsShown, playsToday, scored, speedFor, sportOf, stepOn, tabAt } from './scoresview.js';
 import { KIND, ballArt, ballSvg, easeOut } from './scoreballs.js';
 import { makeCard } from './scorecard.js';
 
 const EVERY = 20e3, LIVE_EVERY = 10e3, IDLE_EVERY = 60e3, KEEP_FOR = 5 * 60e3, WAIT = 3000, PAGE_MS = 5000, SWIPE = 40;
 const motion = matchMedia('(prefers-reduced-motion: reduce)'), reduced = () => motion.matches;
-const S = { data: null, at: 0, timer: 0, asking: false, sig: '', mode: '', raf: 0, page: null, held: null, x: 0, half: 0, marks: [], holdUntil: 0, last: 0, lg: '', every: 0, pinKeys: '', pinTurn: 0, pinHold: null, pinWas: new Map(), tds: new Map(), cards: new Map(), plays: new Map() };
+const S = { data: null, at: 0, timer: 0, asking: false, sig: '', mode: '', raf: 0, page: null, held: null, x: 0, half: 0, marks: [], holdUntil: 0, last: 0, lg: '', every: 0, pinKeys: '', pinTurn: 0, pinHold: null, pinNew: new Set(), pinSlot: 0, press: null, pinWas: new Map(), tds: new Map(), cards: new Map(), plays: new Map() };
 
 /** Offered on this server and turned on by this person: the button shows. */
 const offered = () => !!session.scoresOk && !!session.scores;
@@ -41,7 +43,13 @@ const favToday = () => ((S.data && S.data.fav) || []).some(g => g.state === 'in'
 const favLive = () => ((S.data && S.data.fav) || []).some(g => g.state === 'in');
 // The pinned teams shown: only those playing today (a card for a team with no game today says nothing worth its room).
 const pinsToday = () => onePerGame(((S.data && S.data.on && S.data.pins) || []).filter(p => playsToday(p.game)));
-const pinsOnly = () => !!setting().pinsOnly && pinsToday().length > 0; // (none playing today: every game, as before)
+// The strip is theirs: Pinned teams only, or no other game to show. (None playing today: every game, as before.)
+const pinsOnly = () => pinsToday().length > 0 && (!!setting().pinsOnly || !movingGames().length);
+/** The moving games: scores only, without the pinned teams' (they have the card, in turn); a league with none is left out. */
+function movingGames() {
+  const st = setting(), mine = new Set(pinsToday().map(p => `${p.league}|${p.game.id}`));
+  return ((S.data && S.data.leagues) || []).map(l => ({ ...l, games: scored(l.games, l.id, st.teams, st.favFirst).filter(g => !mine.has(`${l.id}|${g.id}`)) })).filter(l => l.games.length);
+}
 /** Where the strip shows now: 'player', 'page' (the foot of the page, On pages too) or '' (nowhere). */
 function place() {
   const st = setting();
@@ -122,12 +130,19 @@ function show(where) {
 // ---- Pinned teams ----------------------------------------------------------------------------------------------------
 // Their cards, kept while the same games show (each plays what changed itself); other teams' turn pushes the shown ones out,
 // as the league's name is pushed. A team that scores comes in at once, its card made as the game was and then told.
-const TURN_MS = 10e3, HOLD_MS = 5800;
+const TURN_MS = 10e3, HOLD_MS = 5800, KEEP_MS = 500, MOVED = 14;
 const perTurn = () => { const s = $('sc-strip'); return s && s.classList.contains('only') && s.clientWidth >= 68 * parseFloat(getComputedStyle(s).fontSize) ? 2 : 1; };
+// The one kept: its team and its game, so another day's game of that team is not. Remembered on this screen.
+const keepOf = (p) => `${pinKey(p)}|${p.game.id}`;
+function kept(all) {
+  const k = pref.get('scoresKeep', ''), p = k && all.find(q => keepOf(q) === k);
+  if (k && !p && S.data) pref.set('scoresKeep', ''); // (its game has left the turns)
+  return p && all.length > perTurn() ? pinKey(p) : '';
+}
 function drawPins() {
   const box = $('sc-pins'), d = S.data;
   if (!box) return;
-  const all = pinsToday(), st = (d && d.settings) || {}, only = $('sc-strip').classList.contains('only'), big = [], before = new Map();
+  const all = pinsToday(), st = (d && d.settings) || {}, only = $('sc-strip').classList.contains('only'), big = [], before = new Map(), keep = kept(all), n = perTurn();
   for (const p of all) { // (every pinned team's, shown or not)
     const k = pinKey(p), was = S.pinWas.get(k);
     S.pinWas.set(k, p.game);
@@ -135,10 +150,11 @@ function drawPins() {
     before.set(k, was);
     const m = momentOf(p.league, was, p.game, { hide: blurred(p.game, st.spoilers), td: S.tds.get(p.game.id) });
     if (m && m.s === 'td') S.tds.set(p.game.id, { t: m.t, at: Date.now() });
-    if (m && !m.soft && (m.s !== 'half' || S.cards.has(k))) big.push(k); // (halftime is no reason to come in for another's card)
+    if (m && !m.soft && (m.s !== 'half' || S.cards.has(k))) { if (keep && k !== keep && n === 1) S.pinNew.add(k); else big.push(k); } // (halftime is no reason to come in for another's card)
   }
   if (big.length) S.pinHold = { keys: big, until: Date.now() + HOLD_MS };
-  const pins = pinsShown(all, S.pinTurn, S.pinHold && S.pinHold.until > Date.now() ? S.pinHold.keys : [], perTurn());
+  const pins = pinsShown(all, S.pinTurn, S.pinHold && S.pinHold.until > Date.now() ? S.pinHold.keys : [], n, keep, S.pinSlot);
+  drawMarks(all, pins, keep, n);
   const opts = (p) => ({ hide: blurred(p.game, st.spoilers), only, td: S.tds.get(p.game.id), ours: S.data.pins.filter(q => q.league === p.league).map(q => q.id), logo, said });
   const keys = pins.map(p => `${pinKey(p)}|${p.game.id}|${only}`).join(), had = S.pinKeys;
   box.hidden = !pins.length;
@@ -149,17 +165,33 @@ function drawPins() {
   putPins(box, [...S.cards.values()].map(c => c.el), moved, only);
   for (const p of pins) if (big.includes(pinKey(p))) { const c = S.cards.get(pinKey(p)); setTimeout(() => { if (S.cards.get(pinKey(p)) === c) drawPins(); }, moved ? 420 : 60); } // (told once it is in place)
 }
+// One mark for each pinned game, beside the cards: which shows, which is kept (its mark a pin), which scored meanwhile.
+const PIN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.2 2.5h7.6c.6 0 1 .5.9 1.1l-.3 1.2-1.4 1.1.6 5.2c1.7.9 2.9 2.4 3.1 4.2.1.6-.4 1.1-1 1.1H13v5.2L12 23l-1-1.4v-5.2H6.3c-.6 0-1.1-.5-1-1.1.2-1.8 1.4-3.3 3.1-4.2l.6-5.2-1.4-1.1-.3-1.2c-.1-.6.3-1.1.9-1.1z"/></svg>';
+function drawMarks(all, pins, keep, n) {
+  const box = $('sc-pins'), rail = $('sc-rail'), order = pinOrder(all).map(pinKey), shown = pins.map(pinKey), many = all.length > n;
+  for (const k of [...S.pinNew]) if (!keep || shown.includes(k) || !order.includes(k)) S.pinNew.delete(k);
+  box.classList.toggle('many', many);
+  rail.hidden = !many;
+  if (!many) return;
+  const marks = pinMarks(order, shown, keep, [...S.pinNew]);
+  while (rail.children.length > marks.length) rail.lastChild.remove();
+  while (rail.children.length < marks.length) { const i = document.createElement('i'); i.innerHTML = PIN; rail.append(i); }
+  marks.forEach((m, i) => { for (const c of ['on', 'kept', 'hot', 'more']) rail.children[i].classList.toggle(c, m[c]); });
+  rail.classList.toggle('full', marks.length > 4);
+  rail.setAttribute('aria-label', `${keep ? 'Kept. ' : ''}Next pinned game, ${order.indexOf(shown[0]) + 1} of ${order.length}. Hold to ${keep ? 'let them take turns' : 'keep this one'}`);
+}
 // The cards in a holder of their own; `moved` (other teams now): the new holder pushes the old one out to the left, the
 // box as wide as the wider of them meanwhile (380 ms, the league name's easing).
 function putPins(box, cards, moved, only) {
-  const old = box.querySelector('.sc-pinset'), pg = document.createElement('div');
+  const all = [...box.querySelectorAll('.sc-pinset')], old = all.pop(), rail = $('sc-rail'), pg = document.createElement('div');
   pg.className = 'sc-pinset'; pg.append(...cards);
-  if (!moved || !old || reduced() || !box.offsetWidth) { box.replaceChildren(pg); return; }
-  for (const a of old.getAnimations()) a.finish();
-  const w0 = old.offsetWidth;
-  box.appendChild(pg);
-  const w1 = pg.offsetWidth;
-  box.style.width = `${Math.max(w0, w1)}px`; box.style.overflow = 'hidden';
+  for (const el of all) el.remove(); // (tapped again while one was still coming in: that one goes from where it was going)
+  if (old) { for (const a of old.getAnimations()) a.cancel(); old.removeAttribute('style'); }
+  box.style.width = ''; box.style.overflow = '';
+  if (!moved || !old || reduced() || !box.offsetWidth) { if (old) old.remove(); box.insertBefore(pg, rail); return; }
+  const w0 = box.offsetWidth;
+  box.insertBefore(pg, rail);
+  box.style.width = `${w0}px`; box.style.overflow = 'hidden';
   for (const el of [old, pg]) { el.style.position = 'absolute'; el.style.top = '0'; el.style.bottom = '0'; el.style.left = '0'; if (only) el.style.right = '0'; }
   const ease = 'cubic-bezier(.3,0,.2,1)';
   old.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-100%)' }], { duration: 380, easing: ease, fill: 'forwards' });
@@ -169,14 +201,46 @@ function putPins(box, cards, moved, only) {
     box.style.width = ''; box.style.overflow = '';
   };
 }
-// Their turns: every 10 s while more play today than show, unless a moment is showing.
-setInterval(() => {
-  if (pinsToday().length <= perTurn() || (S.pinHold && S.pinHold.until > Date.now()) || document.hidden) return;
-  const strip = $('sc-strip');
-  if (!strip || strip.hidden) return;
-  S.pinTurn++;
-  drawPins();
-}, TURN_MS);
+// Their turns: every 10 s while more play today than show, unless a moment is showing, one is kept or a finger is on it.
+let turns = 0;
+function startTurns() {
+  clearInterval(turns);
+  turns = setInterval(() => {
+    const all = pinsToday(), n = perTurn(), strip = $('sc-strip');
+    if (all.length <= n || (n === 1 && kept(all)) || S.press || (S.pinHold && S.pinHold.until > Date.now()) || document.hidden || !strip || strip.hidden) return;
+    S.pinTurn++;
+    drawPins();
+  }, TURN_MS);
+}
+startTurns();
+// Which of the ones showing was pressed (its key); beside the cards, the first of them.
+const pressedPin = (target) => { const f = target.closest && target.closest('.sc-face'), keys = [...S.cards.keys()]; return keys.find(k => f && S.cards.get(k).el === f) || keys[0]; };
+/** A tap: the next one in (first one that scored while another was kept), for its full 10 s. Where two show and one is kept,
+ *  a tap on the other changes only that. */
+function nextPin(key) {
+  const all = pinsToday(), n = perTurn(), order = pinOrder(all).map(pinKey), keep = kept(all);
+  if (all.length <= n) return;
+  S.pinHold = null;
+  if (n > 1 && keep && key !== keep) S.pinTurn++;
+  else {
+    const at = order.indexOf(n > 1 && keep ? keep : [...S.cards.keys()][0]), hot = order.findIndex(k => S.pinNew.has(k));
+    pref.set('scoresKeep', '');
+    S.pinTurn = n > 1 ? (keep ? Math.floor(at / n) : S.pinTurn) + 1 : hot >= 0 ? hot : at + 1;
+  }
+  drawPins(); startTurns();
+}
+/** Held: this one stays; held again, they take turns from it. */
+function keepPin(key) {
+  const all = pinsToday(), n = perTurn(), order = pinOrder(all).map(pinKey), keep = kept(all), p = all.find(q => pinKey(q) === key), shown = [...S.cards.keys()];
+  if (!p || all.length <= n) return;
+  if (keep === key) { pref.set('scoresKeep', ''); S.pinTurn = Math.floor(order.indexOf(key) / n); } else {
+    pref.set('scoresKeep', keepOf(p));
+    S.pinSlot = Math.max(0, shown.indexOf(key));
+    const other = shown.find(k => k !== key); // (the one beside it stays where it is, for now)
+    if (n > 1 && other) S.pinTurn = order.filter(k => k !== key).indexOf(other);
+  }
+  drawPins(); startTurns();
+}
 function stop() { cancelAnimationFrame(S.raf); S.raf = 0; clearInterval(S.page && S.page.timer); S.page = null; S.held = null; }
 
 const said = (g) => {
@@ -235,7 +299,7 @@ function draw() {
   const d = S.data;
   if (!d) return;
   const st = d.settings || {}, mode = reduced() || st.move === 'page' ? 'page' : 'scroll';
-  const leagues = d.leagues.map(l => ({ ...l, games: scored(l.games, l.id, st.teams, st.favFirst) })).filter(l => l.games.length); // (scores only; a league with none, left out)
+  const leagues = movingGames();
   const sig = JSON.stringify([mode, st.spoilers, st.favFirst, st.teams, leagues, new Date().toDateString()]);
   if (sig === S.sig) return;
   S.sig = sig;
@@ -363,6 +427,24 @@ function wire() {
   };
   win.addEventListener('pointerup', end);
   win.addEventListener('pointercancel', end);
+  // The pinned games: a tap for the next, a hold to keep. Shown while the finger is down: the card lighter, its mark growing.
+  const pins = $('sc-pins'), rail = $('sc-rail');
+  const lift = () => { const p = S.press; S.press = null; if (p) { clearTimeout(p.timer); p.face.classList.remove('down'); pins.classList.remove('down'); } return p; };
+  const press = (target, id, x, y) => {
+    lift();
+    const key = pressedPin(target), card = S.cards.get(key);
+    if (rail.hidden || !card) return;
+    S.press = { id, key, x, y, face: card.el, timer: setTimeout(() => { lift(); keepPin(key); }, KEEP_MS) };
+    card.el.classList.add('down'); pins.classList.add('down');
+  };
+  pins.addEventListener('pointerdown', (e) => { if (e.isPrimary && !(e.button > 0)) press(e.target, e.pointerId, e.clientX, e.clientY); });
+  pins.addEventListener('pointermove', (e) => { const p = S.press; if (p && p.id === e.pointerId && Math.hypot(e.clientX - p.x, e.clientY - p.y) > MOVED) lift(); });
+  pins.addEventListener('pointerup', (e) => { if (S.press && S.press.id === e.pointerId) nextPin(lift().key); });
+  for (const ev of ['pointercancel', 'pointerleave']) pins.addEventListener(ev, (e) => { if (S.press && S.press.id === e.pointerId) lift(); });
+  pins.addEventListener('contextmenu', (e) => e.preventDefault()); // (a held finger's)
+  rail.addEventListener('keydown', (e) => { if (e.key !== 'Enter' && e.key !== ' ') return; e.preventDefault(); if (!e.repeat) press(rail, 'key', 0, 0); });
+  rail.addEventListener('keyup', (e) => { if ((e.key === 'Enter' || e.key === ' ') && S.press && S.press.id === 'key') nextPin(lift().key); });
+  rail.addEventListener('blur', () => { if (S.press && S.press.id === 'key') lift(); });
   if (typeof ResizeObserver === 'function') new ResizeObserver(() => resized()).observe(strip);
   // What it hangs on: the player shown, put away or closed, the tab, an upright phone. (Not the player's class: this
   // changes it. A multi-view's pill asks for its button itself: scoresSync.)

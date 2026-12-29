@@ -64,17 +64,27 @@ export function pagesOf(widths, avail) {
 export const pageSteps = (counts) => (counts || []).flatMap(c => Array.from({ length: c.pages }, (_, page) => ({ league: c.id, page, of: c.pages })));
 /** Which pinned teams' cards show, `n` at a time (one beside the moving games; two with the strip to themselves): those
  *  playing today in play first, then about to start (the soonest first), then finished, each kept in the person's order
- *  otherwise. More take turns, `n` at a time from `turn` × `n` (wrapping round); `held` (keys, `league|id`): ones whose
- *  moment is showing come first, whatever the turn. Two pinned teams playing each other are one card. */
+ *  otherwise (`pinOrder`). More take turns, `n` at a time from `turn` × `n` (wrapping round); `held` (keys, `league|id`): ones
+ *  whose moment is showing come first, whatever the turn. `keep`: the one kept stays, in place `slot` where two show, the
+ *  others taking turns beside it. Two pinned teams playing each other are one card. */
 const PIN_ORDER = { in: 0, pre: 1, post: 2 };
 export const pinKey = (p) => `${p.league}|${p.id}`;
 export const onePerGame = (pins) => (pins || []).filter((p, i, all) => !p.game || !p.game.id || all.findIndex(o => o.league === p.league && o.game && o.game.id === p.game.id) === i);
-export function pinsShown(pins, turn = 0, held = [], n = 1) {
-  const all = onePerGame(pins).sort((a, b) => (PIN_ORDER[a.game.state] - PIN_ORDER[b.game.state]) || (a.game.state === 'pre' ? a.game.start - b.game.start : 0));
+export const pinOrder = (pins) => onePerGame(pins).sort((a, b) => (PIN_ORDER[a.game.state] - PIN_ORDER[b.game.state]) || (a.game.state === 'pre' ? a.game.start - b.game.start : 0));
+export function pinsShown(pins, turn = 0, held = [], n = 1, keep = '', slot = 0) {
+  const all = pinOrder(pins), kept = keep && all.find(p => pinKey(p) === keep);
   if (all.length <= n) return all;
+  if (kept) { const beside = n > 1 ? pinsShown(all.filter(p => p !== kept), turn, held, n - 1) : []; beside.splice(slot, 0, kept); return beside; }
   const at = ((turn * n) % all.length + all.length) % all.length, page = Array.from({ length: n }, (_, i) => all[(at + i) % all.length]);
   const first = all.filter(p => held.includes(pinKey(p)));
   return [...first, ...page.filter(p => !first.includes(p))].slice(0, n);
+}
+/** The marks beside the pinned games, one each, five at most (those around the shown ones): [{on: shown, kept, hot: scored
+ *  while another was kept, more: others lie beyond it}]. `all`, `shown`: keys in order; `fresh`: the keys that scored. */
+export function pinMarks(all, shown, keep = '', fresh = [], most = 5) {
+  const at = Math.max(0, all.indexOf(shown[0])), from = Math.max(0, Math.min(at - (most >> 1), all.length - most)), to = Math.min(all.length, from + most);
+  const hot = (i, j) => all.slice(i, j).some(k => fresh.includes(k));
+  return all.slice(from, to).map((k, i) => { const first = i === 0 && from > 0, last = from + i === to - 1 && to < all.length; return { on: shown.includes(k), kept: k === keep, hot: hot(first ? 0 : from + i, last ? all.length : from + i + 1), more: first || last }; });
 }
 /** The step `d` on from `i` of `n`, coming round at either end. */
 export const stepOn = (i, d, n) => (n > 0 ? (((i + d) % n) + n) % n : 0);
@@ -162,7 +172,7 @@ export function midOf(league, g, hide = false) {
   if (hide) return { clk, sub: '' };
   if (sport === 'basketball') {
     const [a, b] = scoresOf(g), d = (b || 0) - (a || 0), t = d >= 0 ? 1 : 0, win = x.win && x.win[t];
-    return { clk, sub: `${d ? `${g.teams[t].abbr} by ${Math.abs(d)}` : 'Tied'}${win ? ` · ${g.teams[t].abbr} ${win}% to win` : ''}` };
+    return { clk, sub: `${d ? `${g.teams[t].abbr} by ${Math.abs(d)}` : 'Tied'}${win ? ` · ${d ? '' : `${g.teams[t].abbr} `}${win}% to win` : ''}` };
   }
   if (sport === 'soccer') return { clk, sub: [0, 1].map(t => [t, (x.ev || []).filter(e => e.red && e.t === t).length]).filter(([, n]) => n).map(([t, n]) => `${g.teams[t].abbr} down to ${11 - n}`).join(' · ') };
   return { clk, sub: '' };

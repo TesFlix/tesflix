@@ -52,7 +52,7 @@ export function makeCard(p, o) {
     const l = lineOf(S.p.league, g, S.o.hide);
     line.hidden = !l; el.classList.toggle('lined', !!l);
     if (!l) return;
-    line.classList.toggle('jump', jump); line.classList.toggle('field', l.ends);
+    line.classList.toggle('jump', jump); line.classList.toggle('sf-field', l.ends);
     const place = (e, x, w) => { e.style.left = `${x}%`; if (w != null) e.style.width = `${w}%`; };
     all('.sf-fill').forEach((e, i) => { const f = l.fills[i]; e.style.opacity = f ? (f.dim ? .4 : .88) : 0; if (f) { place(e, f.x, f.w); e.style.background = color(f.c); } });
     q('.sf-past').style.width = `${l.past || 0}%`;
