@@ -3,7 +3,7 @@ import { $, esc, enc, CHOOSE } from './util.js';
 import { GUEST_YT } from './guest.js';
 import { goTo, routeNow } from './util.js';
 import { HELD, backdrop, chrome, codeTiles, forgetPage } from './app.js';
-import { allSections, api, prefs, reloadSession, toast, view, sources } from './core.js';
+import { allSections, api, forgetHome, prefs, reloadSession, toast, view, sources } from './core.js';
 import { BRAND, ICONS } from './icons.js';
 import { card, liveCard, shortsGrid, shortsRow, skeletonVideos } from './cards.js';
 import { setupPage, waitLine } from './setup.js';
@@ -12,6 +12,8 @@ import { mzPlayButtons } from './music.js';
 import { unlockAudio } from './player.js';
 import { handPlaylist } from './playlist.js';
 import { playShorts } from './shorts.js';
+import { whoPic } from './profiles.js';
+import { whoSheet } from './svcwho.js';
 
 // ---- YouTube --------------------------------------------------------------------------
 // Signed in like a TV: a code you approve at google.com/device on your phone.
@@ -43,10 +45,12 @@ export async function showYouTube(tab = 'home', arg) {
   const st = CHOOSE ? { signedIn: sources().some(x => x.kind === 'youtube' && x.signedIn) } : await api('/api/yt/status'); // (a guest is never offered the vehicle's sign-in)
   const chips = [['home', 'Home'], ['shorts', `<span class="shorts-ico" aria-hidden="true">${ICONS.shorts}</span>Shorts`], ['live', '<i class="yl-dot"></i>Live'], ['subs', 'Subscriptions'], ['library', 'Library'], ['history', 'History']].filter(([k]) => !CHOOSE || GUEST_YT.includes(k))
     .map(([k, l]) => `<a class="chip${k === tab ? ' on' : ''}" href="#/yt/${k}">${l}</a>`).join('');
+  const accounts = st.accounts || [], me = accounts.find(a => a.on) || null;
   const signinCard = st.signedIn ? '' : `<div class="yt-signin glass"><div><b>Sign in to YouTube</b><span>See your Home, subscriptions, history and playlists. Search works without signing in.</span></div><a class="btn" href="#/yt-signin">Sign in</a></div>`;
   // (No search box of its own: the one at the top searches YouTube while a YouTube page is open.)
-  view.innerHTML = `<div class="lib-head"><h1>YouTube</h1><nav class="chips lib-tabs" aria-label="YouTube">${chips}</nav></div>
+  view.innerHTML = `<div class="lib-head"><h1>YouTube</h1><nav class="chips lib-tabs" aria-label="YouTube">${chips}</nav>${me ? `<button class="who-btn svc-who yta-btn" id="yta-btn" type="button" aria-label="YouTube account: ${esc(me.name)}">${whoPic({ thumb: me.pic, title: me.name }, 'who-btn-av')}</button>` : ''}</div>
     ${CHOOSE ? '' : signinCard}<div id="yt-body">${skeletonVideos()}</div>`;
+  if (me) $('yta-btn').onclick = () => pickAccount(accounts);
   const body = $('yt-body');
   const grid = (items) => items.length ? `<div class="vgrid">${items.map(i => card(i, true)).join('')}</div>` : '<p class="muted">Nothing here.</p>';
   try {
@@ -170,14 +174,40 @@ function endless(first, kind, more = (next) => `/api/yt/feed/${kind}?next=${enc(
 const ytGlow = (list) => { const it = (list || []).find(i => i.art || i.thumb); if (it) backdrop(it.art || it.thumb); };
 
 
-export async function showYtSignin() {
+// Which of the person's YouTube accounts this screen uses: a tap, no signing in again. A video or song playing carries on, as
+// the account it began with (public/playback.js current.yt).
+function pickAccount(accounts) {
+  whoSheet({
+    title: 'YouTube account',
+    list: async () => accounts.map(a => ({ id: a.id, name: a.name, pic: a.pic, on: a.on, out: a.ended })),
+    pick: async (p) => {
+      if (p.out) { goTo(`#/yt-signin/${enc(p.id)}`); return 'ok'; }
+      if (p.on) return 'same';
+      await api('/api/yt/account', { body: { id: p.id } });
+      return 'ok';
+    },
+    add: { name: 'Add account', run: () => goTo('#/yt-signin/add') },
+    done: async (p) => {
+      if (p.out) return;
+      forgetHome(); // (Home's YouTube row is the account's)
+      await reloadSession().catch(() => {});
+      const at = routeNow();
+      if (!/^#\/yt(\/|$)/.test(at)) return;
+      if (/^#\/yt\/pl\//.test(at)) goTo('#/yt'); else showYouTube(at.split('/')[2] || 'home', at.split('/').slice(3).map(decodeURIComponent).join('/')); // (a playlist is the other account's own)
+    },
+  });
+}
+
+/** `which`: 'add' for one more account, an account's id to sign in to that one again, else the one this screen is at. */
+export async function showYtSignin(which = '') {
+  const here = routeNow();
   await allSections();
   chrome(false);
   clearTimeout(ytTimer);
   const opts = { close: '#/yt' };
   setupPage(`<div class="sc-body sc-center">${waitLine('Getting a code from Google…')}</div>`, { ...opts, narrow: true });
   let r;
-  try { r = await api('/api/yt/signin', { body: {} }); }
+  try { r = await api('/api/yt/signin', { body: which === 'add' ? { add: true } : which ? { id: which } : {} }); }
   catch (err) { setupPage(`<div class="sc-body sc-center"><h1>Couldn’t start the sign-in</h1><p class="err">${esc(err.message)}</p><a class="btn" href="#/yt">Back</a></div>`, { ...opts, narrow: true }); return; }
   setupPage(`<div class="sc-qr"><div class="qr">${r.qr}</div></div>
     <div class="sc-body">
@@ -190,12 +220,12 @@ export async function showYtSignin() {
       ${waitLine('Waiting for Google…', 'yt-state')}
     </div>`, opts);
   const poll = async () => {
-    if (routeNow() !== '#/yt-signin') return;
+    if (routeNow() !== here) return;
     try {
-      const s = await api('/api/yt/signin');
-      if (s.state === 'done') { toast('Signed in to YouTube'); await reloadSession(); goTo('#/yt'); return; }
+      const s = await api(`/api/yt/signin${which ? '?more=1' : ''}`);
+      if (s.state === 'done') { toast('Signed in to YouTube'); forgetHome(); await reloadSession(); goTo('#/yt'); return; }
       if (s.state === 'error') { $('yt-state').className = 'err'; $('yt-state').textContent = s.message || 'Google didn’t accept the sign-in.'; return; }
-      if (s.state === 'none') return showYtSignin();
+      if (s.state === 'none') return showYtSignin(which);
     } catch {}
     ytTimer = setTimeout(poll, 3000);
   };

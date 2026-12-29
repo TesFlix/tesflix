@@ -775,7 +775,7 @@ app.use('/api', (req, res, next) => {
 // for the car it's paired with. Friends get their own Plex and YouTube, and none
 // of the owner's settings, sources, games or friends (lib/friends.js).
 
-const sessionWho = (s) => s.role === 'friend' ? who.make('friend', s.uid, s.profile) : who.make('owner', 'owner', s.profile);
+const sessionWho = (s) => { const yt = (s.yt || {})[s.profile || '']; return s.role === 'friend' ? who.make('friend', s.uid, s.profile, yt) : who.make('owner', 'owner', s.profile, yt); };
 const LEVEL_OK = (q) => [2160, 1440, 1080, 720, 480, 360].includes(Number(q)) ? Number(q) : 1080;
 
 app.use('/api', (req, res, next) => whoFor(req, res, next).catch(err => answerError(req, res, err)));
@@ -799,12 +799,12 @@ function countSocket(ws, uid) {
 async function whoFor(req, res, next) {
   const s = req.watcher || req.chooser ? null : auth.sessionOf(req); // (a watch-along device is its vehicle's person, whatever else its browser holds; browsing to choose, its main screen's: req.remoteCar)
   let w;
-  if (req.watcher) w = who.make(req.watcher.who.role, req.watcher.who.uid, req.watcher.who.profile);
+  if (req.watcher) { const cw = req.watcher.car && remote.carWhoOf(req.watcher.car); w = who.make(req.watcher.who.role, req.watcher.who.uid, req.watcher.who.profile, cw && String(cw.uid) === String(req.watcher.who.uid) ? cw.yt : undefined); } // (its main screen's YouTube account)
   else if (s) w = sessionWho(s);
   else if (req.remoteCar) {
     const cw = remote.carWhoOf(req.remoteCar); // kept across restarts
     if (!cw) return res.status(409).json({ error: 'The vehicle’s screen is off. Open TesFlix in the car.', code: 'CAR_OFFLINE' });
-    w = who.make(cw.role, cw.uid, cw.profile);
+    w = who.make(cw.role, cw.uid, cw.profile, cw.yt);
   } else w = who.OWNER;
   if (w.role === 'friend') {
     const st = await friends.state(w.uid);
@@ -833,9 +833,19 @@ app.use('/api', (req, res, next) => {
     if (!cw || String(cw.uid) !== String(req.who.uid)) throw Object.assign(new Error('Only the vehicle can do that.'), { status: 403, code: 'REMOTE_DENIED' });
     const inner = ch.check; ch.check = () => { if (friendGone(cw)) throw new Error('gone'); return inner(); }; // (a friend switched off: its browsing ends)
     req.chooser = ch; req.remoteCar = ch.lead; req.carSession = null; // (as a phone: no sign-in of its own from here)
-    req.who = who.make(cw.role, cw.uid, cw.profile);
+    req.who = who.make(cw.role, cw.uid, cw.profile, cw.yt);
     who.run(req.who, next, freshOf(req));
   } catch (err) { answerError(req, res, err); }
+});
+
+// A YouTube video keeps the account it began with (`yt`, from its details) when its screen changes to another: its stream,
+// subtitles and place stay that account's.
+app.use('/api', (req, res, next) => {
+  const yt = /^\/(src|stream)\/youtube\//.test(req.path) && String(req.query.yt || (req.body || {}).yt || '').slice(0, 20);
+  if (!yt || !req.who || yt === req.who.yt) return next();
+  if (!who.run(req.who, () => youtube.hasAccount(yt))) return /\/progress$/.test(req.path) ? res.status(204).end() : next(); // (signed out of meanwhile: nothing is kept of it, least of all with another)
+  req.who = { ...req.who, yt };
+  who.run(req.who, next, freshOf(req));
 });
 
 // Up to three apps pinned to the dock, kept for each person (their account and Plex Home
@@ -909,6 +919,7 @@ app.get('/api/session', wrap(async (req, res) => {
   out.browserOk = devbrowse.on(); out.browser = devbrowse.has(w.role === 'friend' ? w.uid : 'owner'); // Browser (lib/devbrowse.js): offered on this server, and this person added it (its tab in the dock)
   out.scoresOk = scores.on(); out.scores = scores.on() && scores.mine().on; // Scores (lib/scores.js): offered on this server, and this person turned it on
   out.gfn = gfn.signedIn(); // and to GeForce NOW
+  out.ytAccounts = youtube.accounts(); // (Settings → Sources → YouTube → Accounts)
   out.ytSponsors = { on: youtube.sponsorsOn(), kinds: youtube.sponsorKinds() }; // (Settings → Sources → YouTube → SponsorBlock)
   out.ytv = ytv.enabled(); out.ytvOk = ytv.on(); out.ytvAs = out.ytv ? ytv.account() : ''; // YouTube TV (ytvOk: offered on this server; ytv: a sign-in kept, with a plan)
   out.netflix = netflix.enabled() && netflix.kept(); out.netflixOk = netflix.enabled(); // netflixOk: offered on this server
@@ -1384,7 +1395,7 @@ notices.setOnEnded((uid, id) => {
     message: id === 'youtube' ? 'Google ended the saved YouTube sign-in. Search still works; your Home, subscriptions and history are back once you sign in again.' : `${name} ended the saved sign-in. Sign in again to use it.` }, { key: id, every: 24 * 3600e3 });
 });
 // Is this person signed in to that service (again)? Its notice goes when they are. A new service adds its line here.
-const signedInTo = { spotify: () => spotify.signedIn(), youtube: () => youtube.signedIn(), twitch: () => twitch.signedIn(), ytv: () => ytv.signedIn(), stremio: () => stremio.signedIn(),
+const signedInTo = { spotify: () => spotify.signedIn(), youtube: () => youtube.allSignedIn(), twitch: () => twitch.signedIn(), ytv: () => ytv.signedIn(), stremio: () => stremio.signedIn(),
   netflix: () => netflix.kept(), prime: () => prime.signedIn(), appletv: () => appletv.kept(), xbox: () => xbox.signedIn(), gfn: () => gfn.signedIn(), psn: () => ps.psnSignedIn(), ...Object.fromEntries([...WEB.values()].map(s => [s.id, () => s.kept()])) };
 // Sign-ins looked at ahead of time (lib/signins.js), each ending going through its service's own path above. A token kept
 // here: the service's own renewal or "who am I" about once a day, for the people here in the last two weeks (Prime Video's
@@ -1393,7 +1404,7 @@ const signedInTo = { spotify: () => spotify.signedIn(), youtube: () => youtube.s
 // is up and quiet.
 const SIGNIN_CHECKS = {
   prime: { has: () => prime.on() && prime.signedIn(), run: () => prime.proveSignin() },
-  youtube: { has: () => youtube.signedIn(), run: () => youtube.proveSignin() },
+  youtube: { has: () => youtube.accounts().some(a => !a.ended), run: () => youtube.proveSignin() },
   ytv: { has: () => ytv.on() && ytv.signedIn(), run: () => ytv.proveSignin() },
   twitch: { has: () => twitch.signedIn(), run: () => twitch.proveSignin() },
   stremio: { has: () => stremio.signedIn(), run: () => stremio.proveSignin() },
@@ -1491,14 +1502,28 @@ app.get('/api/avatar', wrap(async (req, res) => {
 
 // ---- YouTube ------------------------------------------------------------------
 
-app.get('/api/yt/status', wrap(async (req, res) => res.json({ enabled: youtube.enabled(), signedIn: youtube.signedIn(), account: youtube.account() })));
+app.get('/api/yt/status', wrap(async (req, res) => res.json({ enabled: youtube.enabled(), signedIn: youtube.signedIn(), account: youtube.account(), accounts: youtube.accounts() })));
+// (Its phones and the devices watching along use it from here too.)
+const useYt = (req, id) => { auth.setYt(req.carSession.id, id); const car = playerScreen(req); if (car) remote.setCarWho(car, sessionWho(req.carSession)); };
+// This screen changes to another of the person's accounts (kept with its sign-in, for the Plex user on it).
+app.post('/api/yt/account', wrap(async (req, res) => {
+  needCar(req);
+  const id = str((req.body || {}).id, 20);
+  if (!youtube.hasAccount(id)) return res.status(404).json({ error: 'That account isn’t signed in here any more.' });
+  useYt(req, id);
+  res.json({ ok: true, id });
+}));
 app.post('/api/yt/signin', wrap(async (req, res) => {
-  const r = await youtube.startSignIn();
+  const r = await youtube.startSignIn({ add: (req.body || {}).add === true, id: str((req.body || {}).id, 20) });
   const qr = await QRCode.toString(r.url, { type: 'svg', margin: 1, errorCorrectionLevel: 'M', color: { dark: '#000000', light: '#ffffff' } });
   res.json({ ...r, qr });
 }));
-app.get('/api/yt/signin', (req, res) => res.json(youtube.signInStatus()));
-app.post('/api/yt/signout', wrap(async (req, res) => { await youtube.signOut(); res.json({ ok: true }); }));
+app.get('/api/yt/signin', (req, res) => {
+  const { id, ...st } = youtube.signInStatus({ more: req.query.more === '1' });
+  if (st.state === 'done' && id && req.carSession && youtube.hasAccount(id)) useYt(req, id); // (the screen that signed in uses the account it signed in to)
+  res.json(st);
+});
+app.post('/api/yt/signout', wrap(async (req, res) => { await youtube.signOut(str((req.body || {}).id, 20) || undefined); res.json({ ok: true }); }));
 
 // ---- One player a service (lib/players.js) ------------------------------------------------------------------------
 // Each service played in a hidden Chrome has the person's Chrome of its own. Starting one takes it for the screen that
@@ -1777,7 +1802,7 @@ app.post('/api/spotify/seek', wrap(async (req, res) => res.json(await spotify.se
 app.post('/api/spotify/picture', wrap(async (req, res) => res.json(await spotify.picture(!!(req.body || {}).on))));
 app.post('/api/spotify/release', (req, res) => { spotify.release(); res.json({ ok: true }); });
 app.post('/api/spotify/signout', wrap(async (req, res) => { spotify.signOut(); sources.homeChanged('spotify'); res.json({ ok: true }); }));
-app.post('/api/yt/enable', wrap(async (req, res) => { const on = (req.body || {}).on !== false; if (!on) await youtube.signOut(); youtube.setEnabled(on); res.json({ ok: true, on }); })); // (each person's own: {on: false} signs them out and turns theirs off)
+app.post('/api/yt/enable', wrap(async (req, res) => { const on = (req.body || {}).on !== false; if (!on) await youtube.signOutAll(); youtube.setEnabled(on); res.json({ ok: true, on }); })); // (each person's own: {on: false} signs them out and turns theirs off)
 // YouTube Music is each person's own switch (it uses their YouTube sign-in).
 app.post('/api/yt/music', wrap(async (req, res) => { youtube.setMusic(!!(req.body || {}).on); res.json({ ok: true, on: youtube.musicOn() }); }));
 // Autoplay: the video YouTube would play after this one, and the person's own switch for going on to it (public/playback.js).

@@ -197,6 +197,7 @@ Add it under Settings → Sources → Watch → Add. Sign in from its page for H
 - **Refreshing Home** (pull down) puts first the videos you haven't been shown lately.
 - **More videos** under a video's bar (or a swipe up on the picture) raises YouTube's suggestions for it: a row, then a grid as you scroll, with more for as long as YouTube has them. Tap the picture above it to go back. On an upright phone the list is under the video.
 - **Search results stay.** Closing a video opened from them comes back to the same results, at the same place, without searching again.
+- **More than one account.** Add another from the picture at the end of YouTube's tabs, or in Settings → Sources → YouTube. Tap the picture to change accounts. Each screen keeps its own choice for each Plex user, and each account has its own Home, history, Continue watching and YouTube Music library.
 
 ## YouTube TV
 

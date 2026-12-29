@@ -105,7 +105,7 @@ export function report(state) {
   const t = player.currentTime, d = player.duration;
   if (!d) return;
   lastReport = Date.now();
-  api(`/api/src/${current.sk}/progress`, { body: { id: current.id, state, time: t, duration: d } }).catch(() => {});
+  api(`/api/src/${current.sk}/progress`, { body: { id: current.id, state, time: t, duration: d, ...(current.yt ? { yt: current.yt } : {}) } }).catch(() => {});
 }
 
 export function showControls(stay) {
@@ -368,8 +368,10 @@ function plainForFollowers() {
 }
 // The title's details as the player needs them: what plays at this quality on this screen, and of a title with more than one
 // version, the one chosen here (`v`) or, with none chosen, the one the server picks for this screen (pickVersion).
+// (yt: the YouTube account a video began as; it stays that one's when the screen changes to another.)
+const ytAs = (c, sep = '&') => (c.yt ? `${sep}yt=${enc(c.yt)}` : '');
 function itemUrl() {
-  return `/api/src/${current.sk}/item/${enc(current.id)}?q=${current.level}${hevcNow() ? `&hevc=${hevcNow()}` : ''}${current.version != null ? `&v=${current.version}` : ''}`;
+  return `/api/src/${current.sk}/item/${enc(current.id)}?q=${current.level}${hevcNow() ? `&hevc=${hevcNow()}` : ''}${current.version != null ? `&v=${current.version}` : ''}${ytAs(current)}`;
 }
 // Its sound and subtitle tracks, and its versions, from those details. (The tracks are the version's: each file has its own.)
 function takeTracks(meta) {
@@ -389,7 +391,7 @@ function streamUrl(t, behind = 0) {
   const s = current.sub != null && subInVideo(current.sub) ? `&s=${enc(current.sub)}` : '';
   current.hevc = hevcNow();
   const h = (current.hevc ? `&hevc=${current.hevc}` : '') + (current.versions.length ? `&v=${current.versionAt}` : ''); // (an HEVC file is then sent as it is: lib/ffmpeg-args.js canCopyVideo; v: the version the item lookup said plays)
-  return `/api/stream/${current.sk}/${enc(current.id)}?t=${t.toFixed(2)}&q=${current.level}${a}${s}${h}${sp}${behind > 0 ? `&behind=${Math.round(behind)}` : ''}&car=${enc(carId)}`; // (the car: a rear screen following this one reads the same stream, lib/mirror.js)
+  return `/api/stream/${current.sk}/${enc(current.id)}?t=${t.toFixed(2)}&q=${current.level}${a}${s}${h}${sp}${behind > 0 ? `&behind=${Math.round(behind)}` : ''}${ytAs(current)}&car=${enc(carId)}`; // (the car: a rear screen following this one reads the same stream, lib/mirror.js)
 }
 
 // A playback error says what happened and offers the two things to do about it.
@@ -642,6 +644,7 @@ export async function openPlayer(sk, id, here = false, opened = false) {
     if (player !== me) return;
     current.unreached = !!meta.unreached;
     if (meta.error) { $('p-title').textContent = 'Couldn’t load this'; failed(meta.error, true, meta.code); return; }
+    current.yt = meta.yt || ''; // (a YouTube video: the account it plays as)
     current.item = meta.item || ''; // (a service's own title, 'film' here: pickUp)
     current.live = !!meta.live;
     current.relay = !!meta.relay; // (live as it plays, but a title, not a channel: no LIVE badge and no favorite star)
@@ -1405,7 +1408,7 @@ function subWindow(k) {
   const want = current, id = current.sub, w = current.subWin;
   if (!w || w.got.has(k)) return;
   w.got.set(k, null); // (asked for)
-  fetchSubs(`/api/src/${want.sk}/subs/${enc(want.id)}/${enc(id)}?from=${k * SUB_WINDOW}`, want, id, false)
+  fetchSubs(`/api/src/${want.sk}/subs/${enc(want.id)}/${enc(id)}?from=${k * SUB_WINDOW}${ytAs(want)}`, want, id, false)
     .then(text => { if (text == null || current !== want || want.subWin !== w) return; w.got.set(k, parseVtt(text)); if (w.k === k) { captions.set(w.got.get(k)); renderTime(); } })
     .catch(() => { if (want.subWin === w) { w.got.delete(k); w.retry = Date.now() + 15000; } });
 }
@@ -1438,7 +1441,7 @@ async function selectSub(id, opening = false) {
     let text;
     const ask = want.subAsk = {}, mine = () => current === want && current.sub === id && want.subAsk === ask; // (chosen again: that choice asks)
     for (let pick = true; ; pick = false) {
-      try { text = await fetchSubs(`/api/src/${want.sk}/subs/${enc(want.id)}/${enc(id)}?from=${k * SUB_WINDOW}${pick ? '&pick=1' : ''}`, want, id, pick); break; }
+      try { text = await fetchSubs(`/api/src/${want.sk}/subs/${enc(want.id)}/${enc(id)}?from=${k * SUB_WINDOW}${pick ? '&pick=1' : ''}${ytAs(want)}`, want, id, pick); break; }
       catch (err) {
         if (!mine()) return;
         if (!err.wait) throw err;

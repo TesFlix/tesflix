@@ -490,7 +490,7 @@ export async function route() {
     if (parts[0] === 'games' && parts[1] === 'lib') return await showGameLib(parts[2], parts.slice(3).join('/'));
     if (parts[0] === 'games') return await (CHOOSE ? showGuestGames() : showGames());
     if (parts[0] === 'who') return await showWho();
-    if (parts[0] === 'yt-signin') return await showYtSignin();
+    if (parts[0] === 'yt-signin') return await showYtSignin(parts[1] || '');
     if (parts[0] === 'twitch-signin') return await showTwitchSignin();
     if (parts[0] === 'stremio-signin') return await showStremioSignin();
     if (parts[0] === 'stremio') return await showStremio();

@@ -8,7 +8,7 @@ import { ADVANCED_SAY, FIT_SAY, SUB_LANGS, allSections, api, forgetHome, gameLev
 import { BRAND, ICONS } from './icons.js';
 import { nameLogo } from './mark.js'; // (each imports the other: neither uses the other's until a page is drawn)
 import { BACK_SVG, showLogin } from './setup.js';
-import { isFriend, whoRow } from './profiles.js';
+import { isFriend, whoPic, whoRow } from './profiles.js';
 import { carId, closeSheet, disconnectRemotes, pointFollower, remoteCount, renameFollower, renderPhones, renderRemoteCount, screenRole, setScreenRole, setWatcherLevel, showRemotePair } from './phones.js';
 import { SERVICES, TYPES, inType, serviceOf, serviceOfKind } from './services.js';
 import { answerFollow, asksWaiting, setFollowerLevel, showPicker } from './follow.js';
@@ -253,6 +253,7 @@ export async function showSettings(section = 'sources', arg) {
     // What it does while playing comes first, then the server or account itself, and what ends it in a group alone, away
     // from the rest.
     const APART = '</div><div class="group">', head = (t) => `<p class="group-h">${t}</p>`;
+    const ytAccounts = session.ytAccounts || [];
     const plays = s.kind === 'youtube' ? sponsorRows() : hasSkips(s) ? skipRows(s) : '';
     const rows = s.kind === 'spotify'
       ? '<button class="set-row hold" data-act="sp-signout"><span class="fill"></span><span class="lbl">Hold to sign out of Spotify</span></button>'
@@ -272,7 +273,9 @@ export async function showSettings(section = 'sources', arg) {
       ? `${s.signedIn ? '<button class="set-row act" data-act="tw-signout">Sign out of Twitch</button>' : '<a class="set-row act" href="#/twitch-signin">Sign in to Twitch</a>'}${APART}
          <button class="set-row hold" data-act="tw-remove"><span class="fill"></span><span class="lbl">Hold to turn off Twitch</span></button>`
       : s.kind === 'youtube'
-      ? `${s.signedIn ? '<button class="set-row act" data-act="yt-signout">Sign out of YouTube</button>' : '<a class="set-row act" href="#/yt-signin">Sign in to YouTube</a>'}${APART}
+      ? `${ytAccounts.map(a => `<div class="set-row yta-row${a.ended ? ' out' : ''}">${whoPic({ thumb: a.pic, title: a.name }, `av${a.on ? ' on' : ''}`)}<span class="grow"><span class="set-label">${esc(a.name)}</span>${a.ended ? '<span class="hint warn">Signed out</span>' : a.email && a.email !== a.name ? `<span class="hint">${esc(a.email)}</span>` : ''}</span>
+           ${a.ended ? `<a class="btn-s" href="#/yt-signin/${enc(a.id)}" aria-label="Sign in to ${esc(a.name)}">Sign in</a>` : ''}<button class="btn-s hold" data-yta="${esc(a.id)}" aria-label="Hold to ${a.ended ? 'remove' : 'sign out of'} ${esc(a.name)}"><span class="fill"></span><span class="lbl">Hold to ${a.ended ? 'remove' : 'sign out'}</span></button></div>`).join('')}
+         ${ytAccounts.length ? '<a class="set-row act" href="#/yt-signin/add">Add account</a>' : '<a class="set-row act" href="#/yt-signin">Sign in to YouTube</a>'}${APART}
          <button class="set-row hold" data-act="remove"><span class="fill"></span><span class="lbl">Hold to turn off YouTube</span></button>`
       : s.kind === 'streams'
       ? `${(s.streams || []).map(x => `<div class="set-row"><span class="grow"><span class="set-label">${esc(x.name)}</span><span class="hint">${esc(x.host)}</span></span><button class="btn-s hold" data-stream="${esc(x.id)}" aria-label="Hold to remove ${esc(x.name)}"><span class="fill"></span><span class="lbl">Hold to remove</span></button></div>`).join('')}
@@ -286,7 +289,7 @@ export async function showSettings(section = 'sources', arg) {
          ${isFriend() && s.kind === 'plex' ? '' : `${APART}<button class="set-row hold" data-act="remove"><span class="fill"></span><span class="lbl">Hold to remove source</span></button>`}`;
     body = `<a class="set-back" href="#/settings/sources">${BACK_SVG}Sources</a>
       <div class="src-title">${srcHead(s.kind, kindTile(s), s.name, s.kindLabel)}</div>
-      <div class="src-page" data-sk="${esc(s.id)}">${plays ? `${head('Playback')}<div class="group">${plays}</div>${head(s.kind === 'youtube' ? 'Account' : 'Server')}` : ''}<div class="group">${rows}</div></div>`;
+      <div class="src-page" data-sk="${esc(s.id)}">${plays ? `${head('Playback')}<div class="group">${plays}</div>${head(s.kind === 'youtube' ? (ytAccounts.length ? 'Accounts' : 'Account') : 'Server')}` : ''}<div class="group">${rows}</div></div>`;
   } else if (section === 'service') {
     // A service that is a sign-in only (it has no source of its own): whose account, a way in, and signing out. One that
     // signed the person out: signing in again, or removing it (its notice goes, and the settings button's tip with it).
@@ -835,10 +838,16 @@ function wireSettings() {
     return;
   }
   if (sk === 'youtube') {
-    if (act('yt-signout')) act('yt-signout').onclick = async () => {
-      try { await api('/api/yt/signout', { body: {} }); toast('Signed out of YouTube'); } catch (err) { toast(err.message); }
+    group.querySelectorAll('[data-yta]').forEach(b => holdButton(b, async () => {
+      const a = (session.ytAccounts || []).find(x => x.id === b.dataset.yta) || {};
+      forgetHome();
+      try {
+        await api('/api/yt/signout', { body: { id: b.dataset.yta } });
+        if (a.ended) await api('/api/notices/clear', { body: { ids } }).catch(() => {});
+        toast(a.ended ? 'Account removed' : `Signed out of ${a.name || 'YouTube'}`);
+      } catch (err) { toast(err.message); }
       await reloadSession(); showSettings('source', 'youtube');
-    };
+    }));
     if (act('remove')) holdButton(act('remove'), async () => { forgetHome(); await api('/api/yt/enable', { body: { on: false } }).catch(err => toast(err.message)); await gone('YouTube turned off')(); });
     return;
   }

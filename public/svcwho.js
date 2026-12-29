@@ -7,12 +7,14 @@
 import { $, esc } from './util.js';
 import { LOCK_SVG, PIN_KEYS, whoPic } from './profiles.js';
 
+const PLUS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>';
 const PERSON = '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8.5" r="3.8"></circle><path d="M4.5 20c1.2-3.8 4-5.6 7.5-5.6s6.3 1.8 7.5 5.6"></path></svg>';
 /** The button: `me` ({name, pic}) as its picture, a plain person mark without one. `attr`: what its page knows it by. */
 export const whoButton = (me, attr) => `<button class="who-btn svc-who" type="button" ${attr} aria-label="Profiles">${me && me.pic
   ? `<img class="who-btn-av" src="${esc(me.pic)}" alt="" data-name="${esc(me.name || '?')}">` : `<span class="who-btn-av svc-who-mark">${PERSON}</span>`}</button>`;
 
-/** The sheet. `on.name`: the service's. `on.list()` resolves to [{name, pic, locked, on}], or null when they couldn't be read.
+/** The sheet. `on.title`: its heading, "Who's watching?" without one. `on.add` ({name, run}): one more at the end of the list
+ *  (YouTube's accounts, public/youtube.js). Without `on.own` there is no page of the service's to offer. `on.name`: the service's. `on.list()` resolves to [{name, pic, locked, on}], or null when they couldn't be read.
  *  `on.pick(p)` to 'ok', 'same' (nothing to change), {pin: digits} (its PIN is asked for), or null (it didn't take).
  *  `on.pin(p, digits)` to 'ok' or null; a wrong PIN throws with `wrong` set and its words as the message. Anything that throws
  *  with `refused` set (a film playing) is said in one line, with nothing else to do; any other failure offers the service's
@@ -21,9 +23,10 @@ export const whoButton = (me, attr) => `<button class="who-btn svc-who" type="bu
 export function whoSheet(on) {
   const card = $('sheet-card');
   card.classList.add('compact');
-  card.innerHTML = '<div class="ws"><h2 class="ws-h">Who’s watching?</h2><div class="ws-body"></div></div>';
+  const title = on.title || 'Who’s watching?';
+  card.innerHTML = `<div class="ws"><h2 class="ws-h">${esc(title)}</h2><div class="ws-body"></div></div>`;
   const named = card.getAttribute('aria-label');
-  card.setAttribute('aria-label', 'Who’s watching?');
+  card.setAttribute('aria-label', title);
   $('sheet').hidden = false;
   const root = card.firstElementChild, body = root.querySelector('.ws-body');
   let list = [], asking = false, settled = false, ended = false, owed = false, pad = null;
@@ -32,7 +35,7 @@ export function whoSheet(on) {
   // still counts when it comes: put away with none is said only once it has come to nothing.)
   const end = () => {
     if (ended) return; ended = true; seen.disconnect(); document.removeEventListener('keydown', onKey);
-    if (card.getAttribute('aria-label') === 'Who’s watching?') card.setAttribute('aria-label', named || 'Options');
+    if (card.getAttribute('aria-label') === title) card.setAttribute('aria-label', named || 'Options');
     if (!settled && on.dismissed) { if (asking) owed = true; else on.dismissed(); }
   };
   const lapsed = () => { if (owed && !settled) { owed = false; on.dismissed(); } }; // (what was under way as it was put away came to nothing)
@@ -42,12 +45,12 @@ export function whoSheet(on) {
   const close = () => { if (alive()) { $('sheet').hidden = true; card.innerHTML = ''; card.classList.remove('compact'); } end(); };
   const say = (html) => { pad = null; root.classList.remove('ws-pad'); body.innerHTML = html; card.focus({ preventScroll: true }); }; // (a screen reader is taken to what it says now)
   const waiting = () => say(`<ul class="who-list ws-list" aria-busy="true">${'<li><span class="who-av sk ws-sk"></span></li>'.repeat(3)}</ul>`);
-  const elsewhere = (why) => say(`<p class="ws-say">${esc(why || `Choose on ${on.name}’s own page.`)}</p><button class="btn" type="button" data-ws-own>${esc(on.name)}’s page</button>`);
+  const elsewhere = (why) => !on.own ? refused(why || 'That didn’t work. Try again.') : say(`<p class="ws-say">${esc(why || `Choose on ${on.name}’s own page.`)}</p><button class="btn" type="button" data-ws-own>${esc(on.name)}’s page</button>`);
   const refused = (why) => say(`<p class="ws-say">${esc(why)}</p><button class="btn ghost" type="button" data-ws-close>Close</button>`);
   const failed = (err) => (err && err.refused ? refused(err.message) : elsewhere(err && err.message));
   const listed = () => say(`<ul class="who-list ws-list">${list.map((p, i) => `<li><button class="who-p${p.on ? ' on' : ''}" type="button" data-ws-p="${i}" aria-label="${esc(p.name)}${p.locked ? ', needs a PIN' : ''}">
-    <span class="who-pic">${whoPic({ thumb: p.pic, title: p.name }, 'who-av')}${p.locked ? LOCK_SVG : ''}</span><span class="who-name">${esc(p.name)}</span></button></li>`).join('')}</ul>
-    <button class="ws-link" type="button" data-ws-own>${esc(on.name)}’s page</button>`); // (its own page always one press away: a profile TesFlix didn't read is there)
+    <span class="who-pic">${whoPic({ thumb: p.pic, title: p.name }, 'who-av')}${p.locked ? LOCK_SVG : ''}</span><span class="who-name">${esc(p.name)}</span>${p.out ? '<span class="ws-out">Signed out</span>' : ''}</button></li>`).join('')}${on.add ? `<li><button class="who-p ws-add" type="button" data-ws-add><span class="who-pic"><span class="who-av">${PLUS}</span></span><span class="who-name">${esc(on.add.name)}</span></button></li>` : ''}</ul>
+    ${on.own ? `<button class="ws-link" type="button" data-ws-own>${esc(on.name)}’s page</button>` : ''}`); // (its own page always one press away: a profile TesFlix didn't read is there)
   const took = (p) => { settled = true; close(); if (on.done) on.done(p); }; // (put away meanwhile: the pick took all the same)
 
   async function load() {
@@ -119,6 +122,7 @@ export function whoSheet(on) {
     else if (asking) return; // (a pick or PIN under way: Back and the rest wait for it)
     else if (t('ws-back')) load(); // (back to its profiles: its page is taken back to them too)
     else if (t('ws-own')) { settled = true; close(); on.own(); }
+    else if (t('ws-add')) { settled = true; close(); on.add.run(); }
     else if (t('ws-close')) close();
   });
   load();
