@@ -937,9 +937,9 @@ body.flat .mv-layer.dragging ~ .mv-bin.hot { background-color: var(--danger) !im
 #player:has(#p-upnext:not([hidden])) #p-next { display: none; } /* (the card says what is next: the pill would say it twice) */
 .mv-rule:has(+ #mv-sc[hidden]) { display: none; } /* (no Scores for this person: no line over nothing in the pill) */
 .sc-strip { position: absolute; left: 0; right: 0; bottom: 0; height: var(--sc); z-index: 6; box-sizing: border-box; display: flex; align-items: stretch; overflow: hidden; font-size: clamp(16px, 1.2vw, 23px); line-height: 1.2; background: #141416; border-top: 1px solid rgba(255,255,255,.1); touch-action: none; -webkit-user-select: none; user-select: none; }
-.sc-tab { flex: none; min-width: 6.4em; display: flex; align-items: center; justify-content: center; gap: .5em; padding: 0 1em; font-weight: 800; white-space: nowrap; background: #26262A; border-right: 1px solid rgba(255,255,255,.14); }
+.sc-tab { flex: none; min-width: 3.6em; display: flex; align-items: center; justify-content: center; padding: 0 .55em; font-weight: 800; white-space: nowrap; background: #26262A; border-right: 1px solid rgba(255,255,255,.14); }
 .sc-strip img { width: 1.7em; height: 1.7em; object-fit: contain; pointer-events: none; }
-.sc-tab img, .sc-div img { width: 1.9em; height: 1.9em; }
+.sc-div img { width: 1.9em; height: 1.9em; }
 .sc-pg { font-size: .7em; font-weight: 600; color: var(--fg-2); font-variant-numeric: tabular-nums; } /* (where a league with several pages is: "2/3") */
 .sc-win { flex: 1; min-width: 0; position: relative; overflow: hidden; cursor: grab; }
 .sc-win.held { cursor: grabbing; }
@@ -959,8 +959,14 @@ body.flat .mv-layer.dragging ~ .mv-bin.hot { background-color: var(--danger) !im
 .sc-st.two { display: flex; flex-direction: column; justify-content: center; line-height: 1.15; } /* (a football game being played: the clock over the down) */
 .sc-dn { font-size: .78em; color: var(--fg-2); font-weight: 600; }
 .sc-tab { position: relative; overflow: hidden; }
-.sc-tl { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: .5em; white-space: nowrap; will-change: transform, opacity; }
+/* (its name small under its logo, a page's number beside the name; a league without a logo, its name alone, larger) */
+.sc-tl { position: absolute; inset: 0; display: grid; grid-template-columns: auto auto; place-content: center; place-items: center; gap: .1em .3em; white-space: nowrap; will-change: transform, opacity; }
 .sc-tab.sizing .sc-tl { position: static; }
+.sc-tl img { grid-column: 1 / -1; width: 1.75em; height: 1.75em; }
+.sc-tl span { font-size: .72em; line-height: 1.1; }
+.sc-tl span:last-child { grid-column: 1 / -1; }
+.sc-tl:not(:has(img)) span { font-size: .95em; }
+.sc-tl .sc-pg { font-size: .66em; line-height: 1.1; }
 .sc-st.live { color: #FF6166; font-weight: 650; }
 .sc-g.hide .sc-s { filter: blur(.35em); } /* (spoilers off: a game still being played) */
 .sc-art { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; overflow: visible; display: block; }

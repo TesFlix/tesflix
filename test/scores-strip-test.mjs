@@ -21,13 +21,13 @@ const G = {
   three: game('3', ['CHW', 10, '27251f'], ['DET', 12, '0c2340'], { detail: 'Bottom 10th', poss: 'DET', x: { bat: 1, o: 2, b: 3, s: 2, on: [1, 1, 1], q: 10, half: 1, runs: [[], []] } }),
 };
 const other = game('9', ['GB', 14, '204e32'], ['CHI', 10, 'c83803']);
-let settings = { on: true, leagues: ['nfl', 'nba', 'mlb'], teams: [], pages: 'always', move: 'scroll', spoilers: true }, others = [other];
+let settings = { on: true, leagues: ['nfl', 'nba', 'mlb'], teams: [], pages: 'always', move: 'scroll', spoilers: true }, others = [other], extra = [];
 const app = express();
 app.use(express.json());
 app.get('/api/session', (req, res) => res.json({ authed: true, role: 'owner', version: 'stand-in', pins: [], notices: [], friendRequests: 0, friendAsking: [], nameNow: [], newsSeen: '9999', tipsSeen: [], profile: { id: null, chosen: true, ask: false },
   sources: [{ id: 'plex1', kind: 'plex', name: 'Home server', kindLabel: 'Plex', type: 'watch', librariesChosen: true, detail: '' }], scoresOk: true, scores: true }));
 app.get('/api/scores', (req, res) => res.json({ on: true, settings, fav: [], pins: [{ league: 'nfl', id: 'WSH', game: G.one }, { league: 'nba', id: 'MIN', game: G.two }, { league: 'mlb', id: 'DET', game: G.three }],
-  leagues: [{ id: 'nfl', name: 'NFL', logo: '', games: [G.one, ...others] }, { id: 'nba', name: 'NBA', logo: '', games: [G.two] }, { id: 'mlb', name: 'MLB', logo: '', games: [G.three] }] }));
+  leagues: [{ id: 'nfl', name: 'NFL', logo: '/logo.svg', games: [G.one, ...others] }, { id: 'nba', name: 'NBA', logo: '', games: [G.two] }, { id: 'mlb', name: 'MLB', logo: '', games: [G.three] }, ...extra] }));
 app.get('/logo.svg', (req, res) => res.type('image/svg+xml').send('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><circle cx="20" cy="20" r="19" fill="#889"/></svg>'));
 app.get('/api/car/events', (req, res) => res.status(204).end());
 app.use('/api', (req, res) => res.json({}));
@@ -75,6 +75,20 @@ try {
   ok(l.marks === '.o.', 'held again, they take turns');
   await touch(700); await tab.ev('0'); await touch(); l = await look();
   ok(l.marks === '..o', 'a tap lets a kept one go, to the next');
+
+  // The league box: its name under its logo, as wide as the widest of the leagues that move.
+  const box = () => tab.ev(`(() => { const t = document.querySelector('#sc-tab'), r = t.getBoundingClientRect(), l = t.querySelector('.sc-tl'), k = [...l.children].map(e => e.getBoundingClientRect());
+    return { w: r.width, inside: k.every(e => e.left >= r.left + 2 && e.right <= r.right - 2 && e.top >= r.top && e.bottom <= r.bottom), under: k[1].top >= k[0].bottom - 1, text: l.textContent }; })()`);
+  let t = await box();
+  ok(t.w <= 62 && t.inside && t.under, `the league box is narrow, its name under its logo (${Math.round(t.w)} px)`);
+  const set = (names) => { extra = names.map(n => ({ id: n.toLowerCase().replace(' ', ''), name: n, logo: '/logo.svg', games: [1, 2, 3, 4].map(i => ({ ...other, id: `${n}${i}` })) })); };
+  set(['NCAAM', 'WORLD CUP']); await open(); await wait(300); t = await box(); await shot('box-wide');
+  ok(t.w <= 92 && t.inside, `…with the longest names too (${Math.round(t.w)} px)`);
+  settings = { ...settings, move: 'page' }; await open(); await wait(300); t = await box(); await shot('box-pages');
+  ok(/^NFL/.test(t.text) && t.inside, `a page at a time (${t.text})`);
+  await tab.until('/WORLD CUP\\d/.test(document.querySelector("#sc-tab").textContent)', 26000); t = await box(); await shot('box-page-no');
+  ok(/^WORLD CUP\d\/\d$/.test(t.text) && t.inside && t.under, `…a page's number fits beside the longest name (${t.text}, ${Math.round(t.w)} px)`);
+  settings = { ...settings, move: 'scroll' }; extra = [];
 
   others = []; await open(); await wait(300); l = await look(); await shot('alone');
   ok(l.only && l.shown.length === 2 && l.marks === 'oo.', `no other games: the pinned ones fill the strip (${l.shown}; ${l.marks})`);
