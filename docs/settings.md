@@ -196,6 +196,7 @@ Add it under Settings → Sources → Watch → Add. Sign in from its page for H
 - **Autoplay** goes on from a video on its own to the one YouTube suggests next. The Up Next card shows for the last ten seconds and counts to the end. A Short goes on to another Short. The switch is in the player and is each person's own, on to begin with. Up Next and a playlist come first.
 - **Refreshing Home** (pull down) puts first the videos you haven't been shown lately.
 - **More videos** under a video's bar (or a swipe up on the picture) raises YouTube's suggestions for it: a row, then a grid as you scroll, with more for as long as YouTube has them. Tap the picture above it to go back. On an upright phone the list is under the video.
+- **History** shows videos or Shorts, as last chosen on that screen.
 - **Search results stay.** Closing a video opened from them comes back to the same results, at the same place, without searching again.
 - **More than one account.** Add another from the picture at the end of YouTube's tabs, or in Settings → Sources → YouTube. Tap the picture to change accounts. Each screen keeps its own choice for each Plex user, and each account has its own Home, history, Continue watching and YouTube Music library.
 

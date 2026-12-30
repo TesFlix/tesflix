@@ -5,7 +5,7 @@ import { goTo, routeNow } from './util.js';
 import { HELD, backdrop, chrome, codeTiles, forgetPage } from './app.js';
 import { allSections, api, forgetHome, prefs, reloadSession, toast, view, sources } from './core.js';
 import { BRAND, ICONS } from './icons.js';
-import { card, liveCard, shortsGrid, shortsRow, skeletonVideos } from './cards.js';
+import { card, liveCard, shortsGrid, shortsRow, skeletonShorts, skeletonVideos } from './cards.js';
 import { setupPage, waitLine } from './setup.js';
 import { stopWatchingEnd, watchEnd } from './library.js';
 import { mzPlayButtons } from './music.js';
@@ -94,9 +94,11 @@ export async function showYouTube(tab = 'home', arg) {
       body.innerHTML = '<p class="muted">YouTube has no Shorts for you right now.</p>';
     } else if ((tab === 'subs' || tab === 'history') && !st.signedIn) {
       body.innerHTML = '<p class="muted">Sign in to see this.</p>';
+    } else if (tab === 'history') {
+      await showHistory();
     } else {
       const cont = tab === 'home' ? (await api('/api/src/youtube/home').catch(() => ({ continue: [] }))).continue : [];
-      const kind = tab === 'subs' ? 'subs' : tab === 'history' ? 'history' : 'home';
+      const kind = tab === 'subs' ? 'subs' : 'home';
       const r = await api(`/api/yt/feed/${kind}`);
       const items = r.items || [];
       const empty = r.signedOut ? `<p class="muted">${CHOOSE ? 'Search above to find a video.' : 'Search above, or sign in to see your recommendations.'}</p>`
@@ -110,6 +112,37 @@ export async function showYouTube(tab = 'home', arg) {
     body.innerHTML = `<p class="err">${esc(err.message)}</p>`;
   }
 }
+
+// History: videos or Shorts, as last chosen on this screen.
+const HIST = 'tc-ythist';
+let histRun = 0;
+async function showHistory() {
+  const run = ++histRun, body = $('yt-body');
+  let part = 'videos';
+  try { if (localStorage.getItem(HIST) === 'shorts') part = 'shorts'; } catch {}
+  const shorts = part === 'shorts';
+  const seg = `<div class="seg sm yt-hist" role="radiogroup" aria-label="History">${[['videos', 'Videos'], ['shorts', 'Shorts']].map(([k, l]) => `<button type="button" role="radio" data-yt-hist="${k}" class="${k === part ? 'on' : ''}" aria-checked="${k === part}">${l}</button>`).join('')}</div>`;
+  stopWatchingEnd();
+  body.innerHTML = `${seg}<div id="yt-hist-list">${shorts ? skeletonShorts() : skeletonVideos()}</div>`;
+  const list = $('yt-hist-list'), here = () => run === histRun && $('yt-hist-list') === list;
+  try {
+    const r = await api(`/api/yt/feed/history?only=${part}`, { timeout: 45000 });
+    if (!here()) return;
+    const items = (shorts ? r.shorts : r.items) || [];
+    list.innerHTML = `${!items.length ? `<p class="muted">No ${shorts ? 'Shorts' : 'videos'} in your history.</p>` : shorts ? shortsGrid(items) : `<div class="vgrid">${items.map(i => card(i, true)).join('')}</div>`}<div id="yt-end" class="grid-end"></div>`;
+    ytGlow(items);
+    if (!shorts) ytWarm(items.slice(0, 3));
+    endless(r, shorts ? 'shorts' : 'history', (next) => `/api/yt/feed/history?only=${part}&next=${enc(next)}`);
+  } catch (err) { if (here()) list.innerHTML = `<p class="err">${esc(err.message)}</p>`; }
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest && e.target.closest('[data-yt-hist]');
+  if (!b || b.classList.contains('on')) return;
+  try { localStorage.setItem(HIST, b.dataset.ytHist); } catch {}
+  const had = document.activeElement === b;
+  showHistory();
+  if (had) { const n = document.querySelector('[data-yt-hist].on'); if (n) n.focus({ preventScroll: true }); }
+});
 
 // A channel's page (lib/ytchannel.js): its banner, picture and name, then its videos, Shorts and live streams. Opened from the
 // channel's name under a video, in the player, or beside a Short.
@@ -152,7 +185,8 @@ function endless(first, kind, more = (next) => `/api/yt/feed/${kind}?next=${enc(
   let loading = false;
   stopWatchingEnd();
   if (!next || !$('yt-end')) return;
-  watchEnd($('yt-end'), async (es) => {
+  const watch = () => watchEnd($('yt-end'), go, '1200px 0px'); // (begun again after each page: one too short to fill the screen is followed by the next)
+  async function go(es) {
     if (!es[0].isIntersecting || loading || !next || !$('yt-end')) return;
     loading = true;
     try {
@@ -162,12 +196,24 @@ function endless(first, kind, more = (next) => `/api/yt/feed/${kind}?next=${enc(
       const fresh = (r.items || []).filter(v => !seen.has(v.id));
       const shorts = (r.shorts || []).filter(v => !seen.has(v.id));
       [...fresh, ...shorts].forEach(v => seen.add(v.id));
+      // (One kind only: it goes on in the same grid, with no gap, and a Short tapped has all the page's Shorts to swipe through.)
+      const grid = end.previousElementSibling, one = kind === 'history' ? fresh : kind === 'shorts' ? shorts : [];
+      if (one.length && grid && grid.matches('.vgrid')) {
+        const box = document.createElement('div');
+        box.innerHTML = kind === 'shorts' ? shortsGrid(one) : `<div class="vgrid">${one.map(i => card(i, true)).join('')}</div>`;
+        grid.append(...box.firstElementChild.children);
+        loading = false;
+        if (next) watch(); else stopWatchingEnd();
+        return;
+      }
       const html = (fresh.length ? `<div class="vgrid">${fresh.map(i => card(i, true)).join('')}</div>` : '') + (kind === 'shorts' ? shortsGrid(shorts) : shortsRow(shorts)); // (the Shorts tab: more tiles in its grid)
       $('yt-end').insertAdjacentHTML('beforebegin', html);
       if (!fresh.length && !shorts.length && next) next = ''; // nothing new: stop asking
     } catch { next = ''; }
     loading = false;
-  }, '1200px 0px');
+    if (next) watch();
+  }
+  watch();
 }
 
 // The color behind YouTube comes from the first video on the page, like Home's.

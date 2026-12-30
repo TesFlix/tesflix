@@ -109,6 +109,7 @@ export const skeletonRows = (n) => Array.from({ length: n }, () => `<div class="
 export const skeletonHome = () => `<section class="hero sk" aria-label="Loading"></section>${skeletonRows(3)}`;
 export const skeletonGrid = () => `<div class="grid">${'<div class="card"><div class="art sk"></div><div class="sk sk-line"></div></div>'.repeat(18)}</div>`;
 const skWide = '<div class="card wide"><div class="art sk"></div><div class="sk sk-line"></div><div class="sk sk-line short"></div></div>';
+export const skeletonShorts = (n = 12) => `<div class="vgrid shorts-grid sk-row" aria-label="Loading">${'<div class="card short"><div class="art sk"></div><div class="sk sk-line"></div></div>'.repeat(n)}</div>`;
 export const skeletonVideos = (n = 12) => `<div class="vgrid sk-row" aria-label="Loading">${skWide.repeat(n)}</div>`;
 export const skeletonWideCards = (n = 6) => skWide.repeat(n);
 export const skeletonShow = () => `<div class="show-head" aria-label="Loading"><div class="txt sk-row"><div class="sk sk-title"></div><div class="sk sk-line sk-meta"></div><div class="sk sk-line"></div><div class="sk sk-line short"></div><div class="sk sk-btn"></div></div></div>

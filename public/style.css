@@ -1573,6 +1573,7 @@ button.set-row:last-child, a.set-row:last-child { border-bottom: 0; }
 .yc-who h1 { margin: 0; }
 .yc-who p { margin: 4px 0 0; color: var(--fg-2); font-size: 18px; }
 .yc-tabs { margin: 0; }
+.yt-hist { width: fit-content; margin: 4px 0 20px; } .seg.sm.yt-hist button { min-width: 96px; min-height: 48px; } /* (History: videos or Shorts) */
 .yc-by { cursor: pointer; padding: 10px 6px; margin: -10px -6px; border-radius: 10px; } /* (a finger's width around the name) */
 .yc-by:active { background: rgba(255,255,255,.12); color: var(--fg); }
 .p-sub.yc-by { pointer-events: auto; padding: 10px 6px; margin: -10px -6px; }

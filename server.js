@@ -1916,7 +1916,7 @@ app.get('/api/yt/live/:cat', wrap(async (req, res) => res.json(await youtube.liv
 const onlyCode = (req) => (req.chooser ? req.chooser.kind === 'watch' : !req.carSession);
 app.get('/api/yt/channel/:id', wrap(async (req, res) => res.json(await ytchannel.channel(req.params.id, String(req.query.tab || 'videos'), req.query.next ? String(req.query.next).slice(0, 6200) : ''))));
 app.get('/api/yt/feed/:kind', wrap(async (req, res) => {
-  const r = await youtube.feed(req.params.kind, req.query.next ? String(req.query.next).slice(0, 6200) : undefined);
+  const r = await youtube.feed(req.params.kind, req.query.next ? String(req.query.next).slice(0, 6200) : undefined, String(req.query.only || ''));
   res.json(r.playlists && onlyCode(req) ? { ...r, playlists: r.playlists.filter(p => !youtube.ownList(p.id)) } : r); // (a phone's, or a watch-along device's: without the person's own two)
 }));
 
