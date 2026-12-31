@@ -26,6 +26,7 @@ import * as xbox from './lib/games/xbox.js';
 import * as gfn from './lib/games/gfn.js';
 import * as twitch from './lib/twitch.js';
 import * as stremio from './lib/stremio.js';
+import * as nuvio from './lib/nuvio.js';
 import * as youtube from './lib/youtube.js';
 import { sponsorsOf } from './lib/sponsors.js';
 import * as ytmusic from './lib/ytmusic.js';
@@ -130,7 +131,7 @@ app.use('/api', (req, res, next) => {
 }); // (a page left open across an update sees it has an old copy of the app: public/core.js)
 app.use((req, res, next) => req.path === '/api/pc/games' || req.path === '/api/car/front' || req.path === '/api/car/state' ? next() : smallJson(req, res, next)); // the games list, a rear screen's list of songs, and a screen's report (its music queue) have their own limits
 // Changes to sources, libraries, access, friends, YouTube or games: screens and phones refresh.
-const SETTINGS_POST = /^\/api\/(browse\/(enable|remove)|sources\/[^/]+(\/(libraries|refresh|remove|streams\/remove))?|plex\/link|access\/\w+|friends\/[^/]+(\/decline)?|yt\/(signout|enable|music)|twitch\/(enable|signout)|ytv\/signout|stremio\/(signout|server|friend-torrents|addons\/remove)|pins|xbox\/signout|gfn\/signout|games\/(ps\/register|ps\/[^/]+\/remove|link|pc\/[^/]+\/remove)|pc\/(games|remove))$/;
+const SETTINGS_POST = /^\/api\/(browse\/(enable|remove)|sources\/[^/]+(\/(libraries|refresh|remove|streams\/remove))?|plex\/link|access\/\w+|friends\/[^/]+(\/decline)?|yt\/(signout|enable|music)|twitch\/(enable|signout)|ytv\/signout|stremio\/(signout|server|friend-torrents|addons\/remove)|nuvio\/(signout|profile)|pins|xbox\/signout|gfn\/signout|games\/(ps\/register|ps\/[^/]+\/remove|link|pc\/[^/]+\/remove)|pc\/(games|remove))$/;
 // Whose screens a change reaches. A person's own sign-ins, pins and sources are theirs alone, the owner's included.
 // The owner's Plex is everybody's (the link, and which libraries show), as is Stremio's server and its friends' switch;
 // switching a friend on or off is the owner's and that friend's. null: everyone.
@@ -923,6 +924,7 @@ app.get('/api/session', wrap(async (req, res) => {
   out.ytAccounts = youtube.accounts(); // (Settings → Sources → YouTube → Accounts)
   out.ytSponsors = { on: youtube.sponsorsOn(), kinds: youtube.sponsorKinds() }; // (Settings → Sources → YouTube → SponsorBlock)
   out.ytv = ytv.enabled(); out.ytvOk = ytv.on(); out.ytvAs = out.ytv ? ytv.account() : ''; // YouTube TV (ytvOk: offered on this server; ytv: a sign-in kept, with a plan)
+  out.nuvioOk = nuvio.on(); // Nuvio: offered on this server (signed in, it is one of the person's sources)
   out.netflix = netflix.enabled() && netflix.kept(); out.netflixOk = netflix.enabled(); // netflixOk: offered on this server
   out.netflixAs = out.netflix ? netflix.account() : ''; // Netflix (a sign-in kept): shows in Watch
   for (const s of WEB.values()) { out[`${s.id}Ok`] = s.enabled(); out[s.id] = s.enabled() && s.kept(); out[`${s.id}As`] = out[s.id] ? s.account() : ''; } // (Disney+, HBO Max, …: the same. <id>Ok: on this server, so offered)
@@ -1382,7 +1384,7 @@ plex.setOnUnlinked(() => tell({
 // A friend switched off or declined: every sign-in of theirs goes, with the Live TV they added and their Chrome on
 // the server. (Their Plex and YouTube sign-ins go in lib/friends.js.) Switched back on, they sign in to each again.
 friends.setOnGone((uid) => {
-  const steps = [['Spotify', () => spotify.signOut(uid)], ['Twitch', () => twitch.forget(uid)], ['YouTube', () => youtube.forget(uid)], ['YouTube TV', () => { ytv.forget(uid); ytvplay.forget(uid); }], ['Stremio', () => stremio.forget(uid)], ['Xbox', () => xbox.forget(uid)],
+  const steps = [['Spotify', () => spotify.signOut(uid)], ['Twitch', () => twitch.forget(uid)], ['YouTube', () => youtube.forget(uid)], ['YouTube TV', () => { ytv.forget(uid); ytvplay.forget(uid); }], ['Stremio', () => stremio.forget(uid)], ['Nuvio', () => nuvio.forget(uid)], ['Xbox', () => xbox.forget(uid)],
     ['GeForce NOW', () => gfn.forget(uid)], ['PlayStation', () => ps.forget(uid)], ['Netflix', () => netflix.forget(uid)], ['Amazon Prime Video', () => { prime.forget(uid); primeplay.forget(uid); }], ['Apple TV', () => appletv.forget(uid)], ...[...WEB.values()].map(s => [s.name, () => s.forget(uid)]), ['Live TV', () => sources.dropPerson(uid)], ['Plex Channels', () => plexlive.forget(uid)], ['Browser', () => devbrowse.forget(uid)], ['browser', () => browser.drop(uid)], ['notices', () => notices.forget(uid)], ['warm-ups', () => warm.forget(uid)], ['Scores', () => scores.forget(uid)]];
   for (const [name, fn] of steps) { try { fn(); } catch (err) { console.warn(`Forgetting a friend: ${name} failed (${err.message})`); } }
 });
@@ -1398,7 +1400,7 @@ notices.setOnEnded((uid, id) => {
     message: id === 'youtube' ? 'Google ended the saved YouTube sign-in. Search still works; your Home, subscriptions and history are back once you sign in again.' : `${name} ended the saved sign-in. Sign in again to use it.` }, { key: id, every: 24 * 3600e3 });
 });
 // Is this person signed in to that service (again)? Its notice goes when they are. A new service adds its line here.
-const signedInTo = { spotify: () => spotify.signedIn(), youtube: () => youtube.allSignedIn(), twitch: () => twitch.signedIn(), ytv: () => ytv.signedIn(), stremio: () => stremio.signedIn(),
+const signedInTo = { spotify: () => spotify.signedIn(), youtube: () => youtube.allSignedIn(), twitch: () => twitch.signedIn(), ytv: () => ytv.signedIn(), stremio: () => stremio.signedIn(), nuvio: () => nuvio.signedIn(),
   netflix: () => netflix.kept(), prime: () => prime.signedIn(), appletv: () => appletv.kept(), xbox: () => xbox.signedIn(), gfn: () => gfn.signedIn(), psn: () => ps.psnSignedIn(), ...Object.fromEntries([...WEB.values()].map(s => [s.id, () => s.kept()])) };
 // Sign-ins looked at ahead of time (lib/signins.js), each ending going through its service's own path above. A token kept
 // here: the service's own renewal or "who am I" about once a day, for the people here in the last two weeks (Prime Video's
@@ -1411,6 +1413,7 @@ const SIGNIN_CHECKS = {
   ytv: { has: () => ytv.on() && ytv.signedIn(), run: () => ytv.proveSignin() },
   twitch: { has: () => twitch.signedIn(), run: () => twitch.proveSignin() },
   stremio: { has: () => stremio.signedIn(), run: () => stremio.proveSignin() },
+  nuvio: { has: () => nuvio.signedIn(), run: () => nuvio.proveSignin() },
   xbox: { has: () => xbox.signedIn(), run: () => xbox.proveSignin() },
   psn: { has: () => ps.psnSignedIn(), run: () => ps.proveSignin() },
 };
@@ -1610,7 +1613,7 @@ app.post('/api/car/take', wrap(async (req, res) => {
 // A title's page, for a follower browsing to choose: what the page shows, each field named here. Its sound tracks, versions and
 // markers are the player's, and nothing plays there. Only a library's titles and music: another service's answers what plays now.
 // (Ahead of every service's own address for an item, which would answer first.)
-const CHOOSER_ITEM_KINDS = new Set(['plex', 'jellyfin', 'stremio', 'spotify', 'ytmusic']);
+const CHOOSER_ITEM_KINDS = new Set(['plex', 'jellyfin', 'stremio', 'nuvio', 'spotify', 'ytmusic']);
 const CHOOSER_ITEM = ['sk', 'id', 'type', 'title', 'year', 'duration', 'viewOffset', 'watched', 'unwatched', 'leafCount', 'viewedLeafCount', 'thumb', 'poster', 'art', 'bg', 'logo', 'cover', 'hero',
   'summary', 'contentRating', 'genres', 'resolution', 'grandparent', 'parent', 'parentIndex', 'index', 'showId', 'artist', 'artistId', 'album', 'albumId', 'subtitle'];
 app.use('/api/src/:sk/item/:id', (req, res, next) => {
@@ -1879,6 +1882,13 @@ const stremioOn = (fn) => wrap(async (req, res) => { if (!stremio.inUse()) retur
 // The streams for one video, and which plays (the player's "Streams" sheet).
 app.get('/api/stremio/streams/:id', stremioOn((req) => stremio.streamChoices(str(req.params.id, 700))));
 app.post('/api/stremio/stream', stremioOn(async (req) => { const { id, key } = req.body || {}; stremio.choose(str(id, 700), str(key, 120)); return { ok: true }; }));
+// Nuvio (lib/nuvio.js, off with NUVIO=0): each person's own account, approved on their phone, then one of its profiles.
+const nuvioOn = (fn) => wrap(async (req, res) => { if (!nuvio.on()) return res.status(404).json({ error: 'Not on this server' }); res.json(await fn(req)); });
+app.post('/api/nuvio/signin', nuvioOn(async () => { const r = await nuvio.startSignIn(); return { ...r, qr: await QRCode.toString(r.url, { type: 'svg', margin: 1, errorCorrectionLevel: 'M', color: { dark: '#000000', light: '#ffffff' } }) }; }));
+app.get('/api/nuvio/signin', nuvioOn(() => nuvio.signInStatus()));
+app.post('/api/nuvio/signout', nuvioOn(async () => { await nuvio.signOut(); sources.homeChanged('nuvio'); return { ok: true }; }));
+app.get('/api/nuvio/profiles', nuvioOn(async () => ({ profiles: (await nuvio.profiles()).map(({ id, name, locked, on }) => ({ id, name, locked, on })) })));
+app.post('/api/nuvio/profile', nuvioOn(async (req) => { await nuvio.setProfile(Number((req.body || {}).id)); sources.homeChanged('nuvio'); return { ok: true }; }));
 
 // Scores (lib/scores.js): each person's own strip under the player's picture. SCORES=0: none of these answer.
 app.use('/api/scores', (req, res, next) => (scores.on() ? next() : res.status(404).json({ error: 'Scores are switched off on this server.' })));
@@ -2497,7 +2507,7 @@ async function streamRoute(req, res) {
   if (p.fromTime && start > 0) { const r = await p.fromTime(start); p.url = r.url; start = r.start; restamp = true; }
   // Music: sound only (AAC in the same fragmented MP4 the car's player reads).
   if (p.spotify) return spotify.stream(req, res, req.params.id, start, { speed: req.query.speed, video: req.query.v === '1', dark: req.query.dark === '1', ctx: str(req.query.ctx, 40), after: str(req.query.after, 40) }); // Spotify's own player makes the sound (and an episode's picture)
-  // A link the source no longer takes (a kept YouTube, YouTube Music or Twitch lookup, or a Stremio add-on's kept answer, whose address answers 403/404/410): what is kept goes,
+  // A link the source no longer takes (a kept YouTube, YouTube Music or Twitch lookup, or an add-on's kept answer, whose address answers 403/404/410): what is kept goes,
   // it is looked up again and this same request runs once more, from the same place, before anyone is told (sendStream).
   // A second refusal drops it again and is said: Try again then looks it up afresh too.
   const stale = p.stale ? () => { p.stale(); if (req.retried) return null; req.retried = true; return streamRoute(req, res); } : null;

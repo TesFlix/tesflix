@@ -87,6 +87,8 @@ Diagnostics tests the one in use and, if it fails, names the ones that work; the
 | `SPOTIFY` | on | `0` removes Spotify from this server. |
 | `NETFLIX` | on | `0` removes Netflix from this server. |
 | `YOUTUBETV` | on | `0` removes YouTube TV from this server. |
+| `NUVIO` | on | `0` removes Nuvio from this server. See [Nuvio](#nuvio). |
+| `NUVIO_SERVER` | `https://api.nuvio.tv` | The address of your own Nuvio server, if you run one. Everyone here then signs in to that one. |
 | `PRIMEVIDEO` | on | `0` removes Amazon Prime Video from this server. It plays in standard definition. See [Amazon Prime Video](#amazon-prime-video). |
 | `APPLETV` | on | `0` removes Apple TV from this server. It plays in standard definition. See [Apple TV](#apple-tv). |
 | `DISNEYPLUS` | on | `0` removes Disney+ from this server. It plays in standard definition. See [Disney+, HBO Max, Paramount+, Hulu and Crunchyroll](#disney-hbo-max-paramount-hulu-and-crunchyroll). |
@@ -345,6 +347,17 @@ docker run -d --name stremio-server -p 11470:11470 stremio/server
 ```
 
 Then add its address under Settings → Sources → Stremio → Streaming server (for example `192.168.1.20:11470`). TesFlix checks that it answers before keeping it. The Stremio app on a computer runs one too, on the same port.
+
+## Nuvio
+
+Add it under Settings → Sources → Watch, scan the code with your phone, sign in to Nuvio there and approve it. Then choose which of your Nuvio profiles to use. Each person uses their own account, friends too. TesFlix never sees your password.
+
+- **The Nuvio app** in the dock: Continue, your Nuvio library, then the catalogs of your profile's add-ons as rows. The round button at its top right changes the profile. What you left partway also shows on Home.
+- **Add-ons** are the ones your Nuvio profile has. Add, remove and arrange them in Nuvio's own app; TesFlix reads them again every ten minutes. Plugins and Nuvio's media server connections aren't read.
+- **What you watch** is saved to your Nuvio profile, so your other Nuvio apps carry on from the same place.
+- **A profile with a PIN** can't be used here: only Nuvio's own apps can check it.
+- **Torrents** play through the same streaming server as [Stremio's](#stremio); its address and **Friends' torrents** are in Settings → Sources → Nuvio too.
+- **Your own Nuvio server:** set `NUVIO_SERVER` to its address.
 
 ## Notifications
 

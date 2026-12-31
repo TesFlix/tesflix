@@ -54,6 +54,7 @@ export const SERVICES = [
   { id: 'youtube', name: 'YouTube', type: 'watch', shelf: 'services', what: 'Your Google account', tile: { cls: 'kind-youtube', icon: 'youtube' }, kinds: ['youtube'], add: { post: '/api/yt/enable', body: {} }, signin: '#/yt-signin' },
   { id: 'twitch', name: 'Twitch', type: 'watch', shelf: 'services', what: 'Live streams and past broadcasts', tile: { cls: 'kind-twitch', icon: 'twitch' }, kinds: ['twitch'], add: { post: '/api/twitch/enable', body: {} }, signin: '#/twitch-signin' },
   { id: 'stremio', name: 'Stremio', type: 'watch', shelf: 'services', what: 'Your Stremio account, or add-ons by link', tile: { cls: 'kind-stremio', icon: 'stremio' }, kinds: ['stremio'], add: { go: '#/stremio-signin' }, billboard: true },
+  { id: 'nuvio', name: 'Nuvio', type: 'watch', shelf: 'services', what: 'Sign in with your account', tile: { cls: 'kind-nuvio', icon: 'nuvio' }, kinds: ['nuvio'], add: { go: '#/nuvio-signin' }, needs: 'nuvioOk', fixed: true, billboard: true },
   { id: 'browser', name: 'Browser', type: 'watch', shelf: 'services', what: 'Any website', tile: { cls: 'kind-plain', icon: 'globe' }, flag: 'browser', plain: true, add: { post: '/api/browse/enable' }, manage: '#/settings/browser', needs: 'browserOk', fixed: true }, // (`plain`: nothing to sign in to)
   web('disney', 'Disney+', 'Sign in with your account', true), // (at most 480p seen, 2026-12)
   web('hbomax', 'HBO Max', 'Sign in with your account', true),

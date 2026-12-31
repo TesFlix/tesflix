@@ -221,7 +221,7 @@ export async function showSection(sk, key, a, b, c) {
 
 // IPTV libraries (and anything without the extras): one grid, category chips.
 async function showGrid(sk, key, group) {
-  chrome(true, sk === 'stremio' ? 'stremio' : `${sk}/${key}`); // (Stremio's catalogs belong to its one app)
+  chrome(true, sk === 'stremio' || sk === 'nuvio' ? sk : `${sk}/${key}`); // (Stremio's and Nuvio's catalogs belong to their one app)
   backdrop(null);
   view.innerHTML = skeletonGrid();
   let start = 0;

@@ -25,6 +25,7 @@ import { MUSIC_ICON, closeNowPlaying, showAlbum, showArtist, showMpl, showPod } 
 import { showYouTube, showYtChannel, showYtSignin, ytTimer } from './youtube.js';
 import { showTwitch, showTwitchSignin } from './twitch.js';
 import { showStremio, showStremioSignin } from './stremio.js';
+import { showNuvio, showNuvioSignin } from './nuvio.js';
 import { showXbox } from './xbox.js';
 import { showPsn } from './playstation.js';
 import { showTv, tvTimer } from './livetv.js';
@@ -83,6 +84,7 @@ export function dockApps() {
   if (sources().some(x => x.kind === 'youtube')) svc('yt', 'YouTube', '#/yt', 'youtube');
   if (sources().some(x => x.kind === 'twitch')) svc('twitch', 'Twitch', '#/twitch');
   if (sources().some(x => x.kind === 'stremio')) svc('stremio', 'Stremio', '#/stremio');
+  if (sources().some(x => x.kind === 'nuvio')) svc('nuvio', 'Nuvio', '#/nuvio');
   if (session.ytv) svc('ytv', 'YouTube TV', '#/ytv');
   if (session.netflix) svc('netflix', 'Netflix', '#/netflix');
   if (session.prime) svc('prime', 'Prime Video', '#/prime');
@@ -384,7 +386,7 @@ function pageName(hash) {
 // The app a title belongs to: Stremio's, YouTube's, or the source's library of that kind (the one last used).
 function titleApp(kind, sk) {
   const apps = dockApps(), music = /^(album|artist|mpl|pod)$/.test(kind);
-  const byId = { stremio: 'stremio', youtube: 'yt', twitch: 'twitch' }[(sources().find(x => x.id === sk) || {}).kind];
+  const byId = { stremio: 'stremio', nuvio: 'nuvio', youtube: 'yt', twitch: 'twitch' }[(sources().find(x => x.id === sk) || {}).kind];
   if (byId) return apps.find(a => a.id === byId) || null;
   const mine = apps.filter(a => a.id.startsWith(`${sk}/`) && a.kind === (music ? 'music' : 'watch'));
   return mine.find(a => a.id === lastApp()[music ? 'music' : 'watch']) || mine[0] || null;
@@ -494,6 +496,7 @@ export async function route() {
     if (parts[0] === 'twitch-signin') return await showTwitchSignin();
     if (parts[0] === 'stremio-signin') return await showStremioSignin();
     if (parts[0] === 'stremio') return await showStremio();
+    if (parts[0] === 'nuvio-signin' || parts[0] === 'nuvio') { if (!session.nuvioOk) { goTo('#/'); return; } return await (parts[0] === 'nuvio' ? showNuvio() : showNuvioSignin()); }
     if (parts[0] === 'twitch') return await showTwitch(parts[1] || '', parts.slice(2).join('/'));
     if (parts[0] === 'yt' && parts[1] === 'ch' && parts[2]) return await showYtChannel(parts[2], ['shorts', 'live'].includes(parts[3]) ? parts[3] : 'videos');
     if (parts[0] === 'yt') return await showYouTube(parts[1] || 'home', parts.slice(2).join('/'));

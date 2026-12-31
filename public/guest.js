@@ -67,7 +67,7 @@ function listen(changed) {
 // ---- Which pages --------------------------------------------------------------------------------
 /** YouTube's tabs a guest has (not the person's history, nor Shorts, which play in a player here). */
 export const GUEST_YT = ['home', 'subs', 'library'];
-const PAGES = new Set(['', 'search', 'tv', 'lib', 'coll', 'show', 'movie', 'album', 'artist', 'mpl', 'pod', 'stremio', 'twitch', 'yt', 'netflix', 'prime', 'appletv', 'w', 'games']);
+const PAGES = new Set(['', 'search', 'tv', 'lib', 'coll', 'show', 'movie', 'album', 'artist', 'mpl', 'pod', 'stremio', 'nuvio', 'twitch', 'yt', 'netflix', 'prime', 'appletv', 'w', 'games']);
 export function guestMay(hash) {
   const p = String(hash || '').replace(/^#\/?/, '').split('/');
   if (p[0] === 'yt') return !p[1] || p[1] === 'pl' || p[1] === 'search' || GUEST_YT.includes(p[1]);

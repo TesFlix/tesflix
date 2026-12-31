@@ -9,19 +9,21 @@ import { BRAND } from './icons.js';
 import { setupPage, waitLine } from './setup.js';
 import { card, skeletonRows } from './cards.js';
 
-export async function showStremio() {
+export const showStremio = () => addonPage({ id: 'stremio', name: 'Stremio', none: 'Your add-ons have no catalogs to show.' });
+/** The page of a source made of add-ons (Stremio, Nuvio). `head`: what stands at the end of its heading. `none`: said when it has no rows. */
+export async function addonPage({ id, name, head = '', none }) {
   await allSections();
-  chrome(true, 'stremio');
+  chrome(true, id);
   backdrop(HELD);
   const here = routeNow();
-  view.innerHTML = `<div class="lib-head"><h1>Stremio</h1></div><div id="st-body">${skeletonRows(3)}</div>`;
+  view.innerHTML = `<div class="lib-head${head ? ' addon-head' : ''}"><h1>${esc(name)}</h1>${head}</div><div id="st-body">${skeletonRows(3)}</div>`;
   try {
-    const h = await api('/api/src/stremio/home');
+    const h = await api(`/api/src/${id}/home`);
     if (routeNow() !== here || !$('st-body')) return;
     const rows = h.browse || [];
     $('st-body').innerHTML = `${h.continue && h.continue.length ? `<h2>Continue</h2><div class="row">${h.continue.map(i => card(i, true, true)).join('')}</div>` : ''}
-      ${rows.map(r => `<h2><a href="#/lib/stremio/${enc(r.section)}">${esc(r.title)}</a></h2><div class="row">${r.items.map(i => card(i)).join('')}</div>`).join('')}
-      ${rows.length ? '' : '<p class="muted">Your add-ons have no catalogs to show.</p>'}`;
+      ${rows.map(r => `<h2><a href="#/lib/${id}/${enc(r.section)}">${esc(r.title)}</a></h2><div class="row">${r.items.map(i => card(i)).join('')}</div>`).join('')}
+      ${rows.length ? '' : `<p class="muted">${esc(none)}</p>`}`;
   } catch (err) {
     if (routeNow() === here && $('st-body')) $('st-body').innerHTML = `<p class="err">${esc(err.message)}</p>`;
   }

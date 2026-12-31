@@ -8,6 +8,7 @@ const INNER = [
   [/^#\/yt\/(ch|pl)\/[^/]+/, () => ({ hash: '#/yt', name: 'YouTube' })],
   [/^#\/twitch\/(ch|cat)\/[^/]+/, () => ({ hash: '#/twitch', name: 'Twitch' })],
   [/^#\/lib\/stremio\/[^/]+/, () => ({ hash: '#/stremio', name: 'Stremio' })],
+  [/^#\/lib\/nuvio\/[^/]+/, () => ({ hash: '#/nuvio', name: 'Nuvio' })],
   [/^(#\/lib\/[^/]+\/[^/]+)\/genre\/[^/]+/, (m) => ({ hash: `${m[1]}/genres`, name: 'Genres' })],
 ];
 

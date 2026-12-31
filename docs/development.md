@@ -26,6 +26,8 @@ The owners' guide is [`docs/settings.md`](settings.md). Keep it in step with thi
 | `SPOTIFY` | on | `0` removes Spotify (each person signs in to their own Premium account; see [docs/settings.md](settings.md#spotify)) |
 | `NETFLIX` | on | `0` removes Netflix (each person signs in to their own account; see [docs/settings.md](settings.md#netflix)) |
 | `YOUTUBETV` | on | `0` removes YouTube TV (each person signs in to their own account and plan; see [docs/settings.md](settings.md#youtube-tv)) |
+| `NUVIO` | on | `0` removes Nuvio (each person signs in to their own account; see [docs/settings.md](settings.md#nuvio)) |
+| `NUVIO_SERVER` | `https://api.nuvio.tv` | A Nuvio server of your own |
 | `PRIMEVIDEO` | on | `0` removes Amazon Prime Video (each person signs in to their own membership; plays in SD, about 540p; see [docs/settings.md](settings.md#amazon-prime-video)) |
 | `APPLETV` | on | `0` removes Apple TV (each person signs in to their own Apple Account; needs an Apple TV subscription; plays in SD, about 480p; see [docs/settings.md](settings.md#apple-tv)) |
 | `DISNEYPLUS` | on | `0` removes Disney+ (each person signs in to their own account; plays in SD; see [docs/settings.md](settings.md#disney-hbo-max-paramount-hulu-and-crunchyroll)) |

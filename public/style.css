@@ -2079,6 +2079,9 @@ body.flat .setup.has-games .ob-glow { display: block; }
 /* A service’s own profiles (public/svcwho.js): the round button at the top right of its page of ours, and the sheet, in Plex’s look. */
 .svc-who { flex: none; width: 48px; height: 48px; flex-basis: 48px; border: 0; background: var(--glass); color: var(--fg); cursor: pointer; }
 .svc-who-mark { color: var(--fg-2); }
+.addon-head { align-items: center; margin-bottom: 16px; }
+.addon-head .svc-who { margin-left: auto; }
+@media (max-width: 640px) { .addon-head { position: relative; z-index: 1; height: 48px; margin-bottom: -48px; pointer-events: none; } .addon-head .svc-who { margin-right: 3px; pointer-events: auto; } } /* (its heading is in the top bar there: the button shares the first row's line) */
 /* YouTube's accounts: the round picture at the end of its tabs, "Add account" in its sheet, and their rows in Settings (the one this screen uses has the ring). */
 .yta-btn { margin-left: auto; align-self: center; }
 .lib-head:has(.yta-btn) { margin-bottom: 16px; }
@@ -2276,6 +2279,7 @@ body:has(#bar:not([hidden])) .toast { top: calc(max(18px, env(safe-area-inset-to
 
 .kind-netflix { background: #000; }
 .kind-stremio { background: linear-gradient(135deg, #7B5BF5, #1155D9); color: #fff; }
+.kind-nuvio { background: linear-gradient(135deg, #2BC4E8, #5B5FE8 48%, #B04CF0); color: #fff; }
 .kind-netflix svg { width: 62%; height: 62%; }
 
 /* ---- Amazon Prime Video (public/prime.js) ------------------------------------------------- */

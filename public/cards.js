@@ -10,7 +10,7 @@ import { logoAttrs, tileClass } from './pics.js';
 export const playHref = (it) => { const h = `#/play/${it.sk}/${enc(it.id)}`; if (CHOOSE) offered.set(h, it); return h; };
 /** On a guest's pages: what each address that plays was drawn for, so a tap on it can say its name (public/guest.js). */
 export const offered = new Map();
-const hasPages = (sk) => { const s = sources().find(x => x.id === sk); return !!s && (s.kind === 'plex' || s.kind === 'jellyfin' || s.kind === 'stremio'); };
+const hasPages = (sk) => { const s = sources().find(x => x.id === sk); return !!s && (s.kind === 'plex' || s.kind === 'jellyfin' || s.kind === 'stremio' || s.kind === 'nuvio'); };
 export const itemHref = (it) => it.type === 'playlist' ? `#/yt/pl/${enc(it.id)}` : it.type === 'collection' ? `#/coll/${it.sk}/${enc(it.id)}` : it.type === 'show' || it.type === 'season' ? `#/show/${it.sk}/${enc(it.id)}`
   : it.type === 'movie' && hasPages(it.sk) ? `#/movie/${it.sk}/${enc(it.id)}`
   : it.type === 'album' ? `#/album/${it.sk}/${enc(it.id)}` : it.type === 'artist' ? `#/artist/${it.sk}/${enc(it.id)}` : it.type === 'mplaylist' ? `#/mpl/${it.sk}/${enc(it.id)}`
@@ -38,7 +38,7 @@ export const epCard = (ep, cur, attrs = '') => {
 // press, or ⋯ on a show page, opens their actions. Remembered by "sk/id" for that sheet.
 export const itemsByKey = new Map();
 const kindOf = (sk) => (sources().find(x => x.id === sk) || {}).kind;
-const keepsWatched = (it) => { const k = kindOf(it.sk); return k === 'plex' || k === 'jellyfin' ? ['movie', 'episode', 'season', 'show'].includes(it.type) : k === 'youtube' ? it.type === 'video' && !it.live : k === 'stremio' ? it.type === 'movie' || it.type === 'episode' : false; };
+const keepsWatched = (it) => { const k = kindOf(it.sk); return k === 'plex' || k === 'jellyfin' ? ['movie', 'episode', 'season', 'show'].includes(it.type) : k === 'youtube' ? it.type === 'video' && !it.live : k === 'stremio' || k === 'nuvio' ? it.type === 'movie' || it.type === 'episode' : false; };
 export function itemKey(it) {
   if (!it || !it.sk || it.id == null || !keepsWatched(it)) return '';
   const k = `${it.sk}/${it.id}`;

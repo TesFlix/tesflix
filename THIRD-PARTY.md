@@ -70,7 +70,7 @@ Each is the service's trademark, shown only to name its service. The drawings we
 | Stremio | logos/SVG/stremio-logo-horizontal-white.svg | [Stremio/stremio-brand](https://github.com/Stremio/stremio-brand) | Stremio's own brand assets; the repository names no licence | gradient #1155D9 to #7B5BF5, white | 2.09 | 0.50 |
 | Jellyfin | branding/SVG/banner-dark.svg | [jellyfin/jellyfin-ux](https://github.com/jellyfin/jellyfin-ux) | CC BY-SA 4.0, © the Jellyfin contributors | gradient #AA5CC3 to #00A4DC, white | 1.81 | 0.50 |
 
-Wikimedia Commons lists its files as public domain because they are too simple for copyright, and as trademarked. Live TV has no brand: it keeps its icon. Each owner's brand guide is the final word on use.
+Wikimedia Commons lists its files as public domain because they are too simple for copyright, and as trademarked. Live TV has no brand: it keeps its icon. Nuvio's is its name beside a plain mark of ours, not its logo. Each owner's brand guide is the final word on use.
 
 ## Learned from, not copied
 

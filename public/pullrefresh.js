@@ -17,7 +17,7 @@ const MOST = 170;        // the page comes no further down than this
 const GIVE = 0.55;       // the page moves this much of the finger's way
 const DISC = 52, TURNS = 1.5, SPIN = 900, BACK = 380, AWAY = 300, LEAST = 700, LONGEST = 12000;
 // Pages with nothing of a service's to read again: Settings and its sheets, the player's own pages, sign-ins and adding.
-const NOT = /^(settings|play|multi|add|who|yt-signin|twitch-signin|stremio-signin)$/;
+const NOT = /^(settings|play|multi|add|who|yt-signin|twitch-signin|stremio-signin|nuvio-signin)$/;
 const OVER = '.pin-sheet, #sheet:not([hidden]), #p-menu:not([hidden]), #np:not([hidden]), #player:not([hidden]), #tapgate:not([hidden])';
 
 let run = null, el = null, turn = null, busy = false, drag = null, pulled = 0, angle = 0, spinning = 0, swallow = false;

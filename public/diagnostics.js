@@ -89,7 +89,7 @@ export async function runDiagnostics() {
     overall();
   }).catch(() => { wrong.enc = 0; if ($('diag-enc')) $('diag-enc').outerHTML = ''; overall(); });
   // Does each service, PC and console answer? A PC or console that is off is not a fault.
-  const KIND = { plex: 'Plex', jellyfin: 'Jellyfin', xtream: 'Live TV', m3u: 'Live TV', streams: 'Live TV', youtube: 'YouTube', ytmusic: 'YouTube Music', twitch: 'Twitch', spotify: 'Spotify', stremio: 'Stremio', pc: 'PC', ps: 'PlayStation' };
+  const KIND = { plex: 'Plex', jellyfin: 'Jellyfin', xtream: 'Live TV', m3u: 'Live TV', streams: 'Live TV', youtube: 'YouTube', ytmusic: 'YouTube Music', twitch: 'Twitch', spotify: 'Spotify', stremio: 'Stremio', nuvio: 'Nuvio', pc: 'PC', ps: 'PlayStation' };
   api('/api/diag/sources', { timeout: 120000 }).then((r) => {
     const device = (x) => x.kind === 'pc' || x.kind === 'ps';
     wrong.src = r.list.filter(x => !x.ok && !device(x)).length;

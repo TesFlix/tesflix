@@ -1,7 +1,7 @@
 // Settings: every section's page.
 import { $, esc, enc } from './util.js';
 import { openNews, openTour, releasesFor, tourFor } from './news.js';
-import { LEVEL_SAY, followerRows, goTo, levelChip, levelSaid, levelSeg, ringedInitial, rowLevel, rowSay } from './util.js';
+import { LEVEL_SAY, followerRows, goTo, levelChip, levelSaid, levelSeg, ringedInitial, routeNow, rowLevel, rowSay } from './util.js';
 import { runDiagnostics, checkSpeed, checkLocation, setup as diagSetup } from './diagnostics.js';
 import { HELD, MAX_PINS, backdrop, chrome, dockApps, goFullscreen, isTesla, pins, renderFs, togglePin } from './app.js';
 import { ADVANCED_SAY, FIT_SAY, SUB_LANGS, allSections, api, forgetHome, gameLevel, gameOptions, gameSay, isStale, lastCustom, myBuild, pref, prefs, reloadSession, session, setCustom, signedOutBy, skipsOf, sized, sourceName, sources, toast, undoable, view } from './core.js';
@@ -15,6 +15,7 @@ import { answerFollow, asksWaiting, setFollowerLevel, showPicker } from './follo
 import { PAD_SVG, PC_SVG, pcStatus, psStatus, setStatus } from './games.js';
 import { requestsSeen } from './signedout.js'; // (each imports the other: neither uses the other's until a page is drawn)
 import { scoresChanged } from './scores.js';
+import { pickNuvioProfile } from './nuvio.js';
 
 // ---- Settings -----------------------------------------------------------------------------
 
@@ -118,8 +119,11 @@ const srcHead = (id, tile, name, label) => { const l = nameLogo(id, 27), v = SER
 // The start of a service's row in Sources: its full logo, or its tile and name where it has none.
 const svcName = (v) => { const l = nameLogo(v.id, 19); return `${l ? '' : svcTile(v)}<span class="grow">${l || `<span class="set-label">${esc(v.name)}</span>`}`; };
 let srcTab = 'watch'; // (the tab of Sources last looked at, for as long as the page is open)
+// The owner's Stremio streaming server, where torrents play from: on the page of each source made of add-ons (Stremio, Nuvio).
+const streamServerRows = (s) => s.server === undefined ? '' : `<button class="set-row" data-act="st-server"><span class="set-label grow">Streaming server</span><span class="hint" id="st-server">${esc(s.server ? s.server.replace(/^https?:\/\//, '') : 'Not set')}</span>${CHEVRON}</button>
+  <label class="set-row"><span class="grow"><span class="set-label">Friends’ torrents</span><span class="hint">Play through your streaming server</span></span><input type="checkbox" class="switch" id="st-friends" ${s.friendTorrents ? 'checked' : ''}></label>`;
 export const kindTile = (s) => {
-  const [cls, logo] = s.kind === 'youtube' ? ['kind-youtube', BRAND.youtube] : s.kind === 'ytmusic' ? ['kind-youtube', BRAND.ytmusic] : s.kind === 'spotify' ? ['kind-spotify', BRAND.spotify] : s.kind === 'plex' || s.kind === 'plexlive' ? ['kind-plex', BRAND.plex] : s.kind === 'jellyfin' ? ['kind-jellyfin', BRAND.jellyfin] : s.kind === 'twitch' ? ['kind-twitch', BRAND.twitch] : s.kind === 'stremio' ? ['kind-stremio', BRAND.stremio] : ['kind-xtream', BRAND.iptv];
+  const [cls, logo] = s.kind === 'youtube' ? ['kind-youtube', BRAND.youtube] : s.kind === 'ytmusic' ? ['kind-youtube', BRAND.ytmusic] : s.kind === 'spotify' ? ['kind-spotify', BRAND.spotify] : s.kind === 'plex' || s.kind === 'plexlive' ? ['kind-plex', BRAND.plex] : s.kind === 'jellyfin' ? ['kind-jellyfin', BRAND.jellyfin] : s.kind === 'twitch' ? ['kind-twitch', BRAND.twitch] : s.kind === 'stremio' ? ['kind-stremio', BRAND.stremio] : s.kind === 'nuvio' ? ['kind-nuvio', BRAND.nuvio] : ['kind-xtream', BRAND.iptv];
   return `<span class="kind ${cls}">${logo}</span>`;
 };
 // What a friend's streams have sent: "4.2 GB this month in 6 sessions" (all time once there's an earlier month).
@@ -201,7 +205,7 @@ export async function showSettings(section = 'sources', arg) {
   chrome(true, 'settings');
   backdrop(HELD);
   if (section === 'car') section = 'about'; // old link
-  if (section === 'source' && (!sources().some(x => x.id === arg) || sources().find(x => x.id === arg).shared || (isFriend() && !['youtube', 'ytmusic', 'spotify', 'twitch', 'stremio'].includes(arg) && !sources().find(x => x.id === arg).live && !(arg !== 'plex' && sources().find(x => x.id === arg).kind === 'plex')))) section = 'sources'; // (a friend opens what is their own: their sign-ins, the Live TV they added and their own Plex servers; `plex` is the owner's)
+  if (section === 'source' && (!sources().some(x => x.id === arg) || sources().find(x => x.id === arg).shared || (isFriend() && !['youtube', 'ytmusic', 'spotify', 'twitch', 'stremio', 'nuvio'].includes(arg) && !sources().find(x => x.id === arg).live && !(arg !== 'plex' && sources().find(x => x.id === arg).kind === 'plex')))) section = 'sources'; // (a friend opens what is their own: their sign-ins, the Live TV they added and their own Plex servers; `plex` is the owner's)
   if (section === 'service' && !SERVICES.some(v => v.id === arg && ((v.signout && session[v.flag]) || (signedOutBy(v.id) && !(isFriend() && v.owner))))) section = 'sources'; // (a service signed in to, with a page here: Netflix, YouTube TV; or one that signed the person out, to sign in again or remove)
   if (section !== 'source' && section !== 'device' && section !== 'service' && !(section === 'scores' && session.scoresOk) && section !== 'sublang' && !setSections().some(s => s[0] === section)) section = 'sources'; // (Scores: a page of Playback's, only where the server has it, SCORES)
   // Your gaming PCs and PlayStations, listed with the sources (owner only).
@@ -221,7 +225,7 @@ export async function showSettings(section = 'sources', arg) {
   if (section === 'sources') {
     // One tab per type (services.js), each listing what this person has; everything that can
     // still be added is behind the tab's one Add row (the chooser, addSheet()).
-    const own = ['youtube', 'ytmusic', 'spotify', 'twitch', 'stremio'];
+    const own = ['youtube', 'ytmusic', 'spotify', 'twitch', 'stremio', 'nuvio'];
     const noticed = new Set((session.notices || []).map(n => n.id));
     const srcRow = (s) => {
       const out = noticed.has(s.id) || noticed.has((serviceOfKind(s.kind) || {}).id); // (the service ended this person's sign-in, or refused this source's own: lib/notices.js on the server)
@@ -266,9 +270,12 @@ export async function showSettings(section = 'sources', arg) {
       : s.kind === 'stremio'
       ? `${(s.addons || []).map(a => `<div class="set-row"><span class="grow"><span class="set-label">${esc(a.name)}</span><span class="hint">${esc(a.host)}</span></span><button class="btn-s hold" data-addon="${esc(a.id)}" aria-label="Hold to remove ${esc(a.name)}"><span class="fill"></span><span class="lbl">Hold to remove</span></button></div>`).join('')}
          <a class="set-row act" href="#/add/stremio">Add an add-on by link</a>
-         ${s.server !== undefined ? `<button class="set-row" data-act="st-server"><span class="set-label grow">Streaming server</span><span class="hint" id="st-server">${esc(s.server ? s.server.replace(/^https?:\/\//, '') : 'Not set')}</span>${CHEVRON}</button>
-           <label class="set-row"><span class="grow"><span class="set-label">Friends’ torrents</span><span class="hint">Play through your streaming server</span></span><input type="checkbox" class="switch" id="st-friends" ${s.friendTorrents ? 'checked' : ''}></label>` : ''}
+         ${streamServerRows(s)}
          ${s.signedIn ? `${APART}<button class="set-row hold" data-act="st-signout"><span class="fill"></span><span class="lbl">Hold to sign out of Stremio</span></button>` : '<a class="set-row act" href="#/stremio-signin">Sign in to Stremio</a>'}`
+      : s.kind === 'nuvio'
+      ? `<button class="set-row" data-act="nv-profile"><span class="set-label grow">Profile</span><span class="hint">${esc(s.profile)}</span>${CHEVRON}</button>
+         ${streamServerRows(s)}
+         ${APART}<button class="set-row hold" data-act="nv-signout"><span class="fill"></span><span class="lbl">Hold to sign out of Nuvio</span></button>`
       : s.kind === 'twitch'
       ? `${s.signedIn ? '<button class="set-row act" data-act="tw-signout">Sign out of Twitch</button>' : '<a class="set-row act" href="#/twitch-signin">Sign in to Twitch</a>'}${APART}
          <button class="set-row hold" data-act="tw-remove"><span class="fill"></span><span class="lbl">Hold to turn off Twitch</span></button>`
@@ -802,7 +809,7 @@ function wireSettings() {
     holdButton(act('ytm-off'), async () => { forgetHome(); await api('/api/yt/music', { body: { on: false } }).catch(err => toast(err.message)); await gone('YouTube Music turned off')(); });
     return;
   }
-  if (sk === 'stremio') {
+  if (sk === 'stremio' || sk === 'nuvio') {
     // The streaming server (the owner's): where torrents play from. Checked before it's kept.
     if (act('st-server')) act('st-server').onclick = () => {
       const row = act('st-server');
@@ -814,7 +821,7 @@ function wireSettings() {
       form.onsubmit = async (e) => {
         e.preventDefault();
         const btn = form.querySelector('button'); btn.disabled = true; btn.textContent = 'Checking…';
-        try { const r = await api('/api/stremio/server', { body: { server: inp.value } }); toast(r.server ? 'Streaming server saved' : 'Streaming server removed'); await reloadSession(); showSettings('source', 'stremio'); }
+        try { const r = await api('/api/stremio/server', { body: { server: inp.value } }); toast(r.server ? 'Streaming server saved' : 'Streaming server removed'); await reloadSession(); showSettings('source', sk); }
         catch (err) { toast(err.message); btn.disabled = false; btn.textContent = 'Save'; }
       };
     };
@@ -827,6 +834,8 @@ function wireSettings() {
       await reloadSession();
       if (sources().some(x => x.id === 'stremio')) showSettings('source', 'stremio'); else goTo('#/settings/sources');
     }));
+    if (act('nv-profile')) act('nv-profile').onclick = () => pickNuvioProfile({ done: () => { if (routeNow() === '#/settings/source/nuvio') showSettings('source', 'nuvio'); } });
+    if (act('nv-signout')) holdButton(act('nv-signout'), async () => { forgetHome(); await api('/api/nuvio/signout', { body: {} }).catch(err => toast(err.message)); await gone('Signed out of Nuvio')(); });
     if (act('st-signout')) holdButton(act('st-signout'), async () => { forgetHome(); await api('/api/stremio/signout', { body: {} }).catch(err => toast(err.message)); await gone('Signed out of Stremio')(); });
     return;
   }
