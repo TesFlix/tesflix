@@ -327,6 +327,7 @@ export async function showSettings(section = 'sources', arg) {
       <div class="group">
         ${toggle('resume', p.resume, 'Resume where you left off')}
         ${toggle('autoNext', p.autoNext, 'Play the next episode')}
+        ${toggle('holdMedia', p.holdMedia, 'Hold vehicle media', 'Off: other apps can take over while paused. Tap Play on the screen to resume.')}
       </div>
       <p class="group-h">Subtitles</p>
       <div class="group"><div class="set-row col"><span class="set-label">Show</span>${seg('subMode', p.subMode, [['off', 'Off'], ['other', 'Other languages'], ['always', 'Always']])}

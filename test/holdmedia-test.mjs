@@ -1,0 +1,82 @@
+// Settings → Playback → Hold vehicle media, and the record of what the vehicle's media controls sent (public/util.js,
+// lib/medialog.js): in a real Chrome (skipped without one) with the built-in test stream playing. A press is TesFlix's own
+// handler called, as the browser calls it, and what Chrome does at a stop (it pauses the silence) is done after it.
+// Usage: node test/holdmedia-test.mjs   (part of npm test)     SHOTS=<folder>: pictures of the setting and the record.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { DESK, PHONE, VEHICLE, findChrome, openTab, startChrome, wait } from './headless-chrome.mjs';
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tesflix-holdmedia-')), PORT = 18104, BASE = `http://127.0.0.1:${PORT}`;
+Object.assign(process.env, { CONFIG_DIR: dir, PORT: String(PORT), ACCESS_CODE: 'DEV', UPDATE_CHECK: '0', YTDLP_AUTOUPDATE: '0', PUBLIC_URL: '', TEST_SOURCE: '1', ALLOWED_USERS: 'boss@example.com', SPOTIFY: '0', NETFLIX: '0', PRIMEVIDEO: '0', APPLETV: '0', PLEX_URL: 'http://127.0.0.1:9' });
+await import('../server.js');
+const medialog = await import('../lib/medialog.js'), { startSession } = await import('../lib/auth.js');
+let failed = 0;
+const ok = (cond, what) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${what}`); if (!cond) failed++; };
+for (let i = 0; i < 60; i++) { try { if ((await fetch(`${BASE}/healthz`)).status) break; } catch {} await wait(100); }
+
+medialog.note('owner', 'scr-a', { build: 'b<1>', list: [{ what: 'stop<script>', was: 'paused', did: 'played', ago: 500 }, { what: '' }, null] });
+const first = medialog.recent();
+ok(first.length === 1 && first[0].what === 'stopscript' && first[0].build === 'b1' && first[0].hold === true && !JSON.stringify(first).includes('scr-a'), 'the record keeps plain words, and no screen’s own id');
+medialog.note('owner', 'scr-a', { list: 'x' }); medialog.note('owner', '', null);
+for (let i = 0; i < 12; i++) medialog.note('owner', 'scr-a', { list: Array.from({ length: 90 }, () => ({ what: 'pause' })) });
+ok(medialog.recent().length === 400, 'the last 400 are kept');
+ok((await fetch(`${BASE}/api/media-log`, { method: 'POST' })).status === 401, 'nobody writes to it without signing in');
+
+const chrome = findChrome(), ff = !spawnSync(process.env.FFMPEG_PATH || 'ffmpeg', ['-version']).error;
+if (!chrome || !ff) console.log(`(no ${chrome ? 'ffmpeg' : 'Chrome'} here: the page was not tried)`);
+else {
+  let cookie = '';
+  startSession({ get: () => '' }, { cookie: (n, v) => { cookie = `${n}=${v}`; } }, 'boss@example.com', { ident: { provider: 'plex', id: 'uuid-boss', email: 'boss@example.com', username: 'boss' } });
+  const shots = process.env.SHOTS, br = await startChrome(chrome, ['--autoplay-policy=no-user-gesture-required']);
+  const tab = async (d) => { const t = await openTab(br, d, { base: BASE, shots }); await t.s('Network.setCookie', { name: cookie.split('=')[0], value: cookie.slice(cookie.indexOf('=') + 1), url: BASE }); return t; };
+  const shot = async (t, name) => { if (shots) fs.writeFileSync(path.join(shots, `${name}.png`), Buffer.from((await t.s('Page.captureScreenshot', { format: 'png' })).data, 'base64')); };
+  try {
+    const t = await tab(VEHICLE);
+    await t.s('Page.addScriptToEvaluateOnNewDocument', { source: 'window.acts={};const was=navigator.mediaSession.setActionHandler.bind(navigator.mediaSession);navigator.mediaSession.setActionHandler=(n,f)=>{acts[n]=f;was(n,f);};' });
+    await t.go(''); await t.until('!!document.querySelector("#dock a")', 10000); await wait(500);
+    await t.ev('(async()=>{const u=performance.getEntriesByType("resource").map(x=>x.name).find(x=>/\\/playback\\.js$/.test(x));window.pb=await import(u);const b=[...document.querySelectorAll("button")].find(x=>x.textContent.trim()==="Not now"&&x.offsetParent);if(b)b.click();})()');
+    await t.ev('location.hash="#/play/test/test"');
+    const playing = () => t.until('pb.player&&pb.player.state==="playing"', 15000), paused = () => t.ev('pb.player.paused'), silent = () => t.ev('document.querySelector("body > audio").paused');
+    const press = (n) => t.ev(`acts[${JSON.stringify(n)}]({action:${JSON.stringify(n)}})`), taken = () => t.ev('document.querySelector("body > audio").pause()');
+    const started = await playing(); await wait(300); ok(started && !(await silent()), `the test stream plays, with the silence (${await t.ev('pb.player.state+" "+(pb.player.error&&pb.player.error.message||document.getElementById("perror").innerText)')})`);
+
+    await press('pause'); await wait(500); ok(await paused(), 'held: a pause pauses');
+    await press('stop'); await taken(); await wait(900); ok(await playing() && !(await silent()), 'held: a stop while paused plays, and the silence goes on (as before)');
+    await taken(); await wait(900); ok(await paused() && !(await silent()), 'held: the sound taken from outside pauses, and the silence goes on');
+    await wait(1000);
+
+    await t.ev('localStorage.setItem("tesflix.holdMedia","false")');
+    await t.ev('pb.player.play()'); await playing();
+    await press('stop'); await taken(); await wait(900); ok(await paused() && await silent(), 'not held: a stop pauses, and the silence stays stopped');
+    await press('stop'); await press('pause'); await wait(5000); ok(await paused() && await silent(), 'not held: more of them, and it stays so');
+    await t.ev('document.getElementById("p-play").click()'); await playing(); await wait(500); ok(await playing() && !(await silent()), 'not held: Play on the screen plays, and the silence with it');
+    await taken(); await wait(900); ok(await paused() && await silent(), 'not held: the sound taken from outside pauses and is not taken back');
+    await press('play'); await wait(700); ok(await playing() && !(await silent()), 'not held: a play still plays');
+    await press('stop'); await taken(); await wait(700); await t.ev('localStorage.setItem("tesflix.holdMedia","true")'); await wait(1600);
+    ok(await paused() && !(await silent()), 'turned on again while paused: held again, still paused');
+
+    await wait(1500);
+    const got = medialog.recent().filter(x => x.build !== 'b1' && x.did), says = (what, did, hold) => got.some(x => x.what === what && x.did === did && x.hold === hold);
+    ok(says('pause', 'paused', true) && says('stop', 'played', true) && says('stop', 'nothing', false) && says('silence stopped from outside', 'paused, left it stopped', false) && got.every((x, i) => !i || x.at >= got[i - 1].at), `each is in the record, in order, with what was done (${got.length})`);
+    ok(!t.errors.length, `no errors on the page${t.errors.length ? ` (${t.errors.join('; ')})` : ''}`);
+    await t.ev('location.hash="#/"');
+
+    for (const d of [VEHICLE, PHONE]) {
+      const s = d === VEHICLE ? t : await tab(d);
+      if (s !== t) { await s.go(''); await s.until('!!document.querySelector("#dock a")', 10000); }
+      await s.ev('location.hash="#/settings/playback"'); await s.until('!!document.querySelector("[data-pref=holdMedia]")', 8000); await wait(400);
+      await s.ev('document.querySelector("[data-pref=holdMedia]").click()');
+      ok((await s.ev('localStorage.getItem("tesflix.holdMedia")+","+(document.documentElement.scrollWidth>innerWidth)')) === 'false,false', `${d.id}: the switch turns it off`);
+      await s.ev('document.querySelector("[data-pref=holdMedia]").scrollIntoView({block:"center"})'); await wait(300); await shot(s, `setting-${d.id}`);
+    }
+    const a = await tab(DESK);
+    await a.go('admin#server'); await a.until('!!document.getElementById("media-copy")', 15000);
+    ok(await a.ev('document.querySelectorAll("#server-in table tbody tr td.mono").length >= 10 && document.getElementById("server-in").textContent.includes("Vehicle media")'), 'the admin page lists them');
+    await a.ev('document.getElementById("media-copy").closest(".acts").previousElementSibling.scrollIntoView({block:"start"})'); await wait(300); await shot(a, 'admin');
+    ok(!a.errors.length, `no errors on the admin page${a.errors.length ? ` (${a.errors.join('; ')})` : ''}`);
+  } finally { await br.cleanup(); }
+}
+console.log(failed ? `\n${failed} failed` : '\nall passed');
+process.exit(failed ? 1 : 0);

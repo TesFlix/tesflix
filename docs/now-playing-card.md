@@ -59,6 +59,15 @@ Nothing in this sequence pauses or restarts the hidden silence (R2).
 - **Position:** `keepPosition(duration, position)` calls `setPositionState`, at most every four seconds.
 - **Buttons:** `mediaButtons(h)` sets the action handlers. `play`, `pause` and `stop` are always answered. The card offers a web page a stop button in place of pause, so `stop` toggles pause as `pause` does. `nexttrack` and `previoustrack` are answered where there is a queue, and `seekbackward`, `seekforward` and `seekto` where what plays can be moved through.
 
+## Hold vehicle media
+
+Settings → Playback, each screen's own, on unless turned off. It is there while it is found out what a vehicle sends when another source is chosen during a pause: `stop` as a toggle would start TesFlix again over it.
+
+- **On:** everything above.
+- **Off:** `pause` and `stop` only ever pause. Once something has stopped the silence, it stays stopped until TesFlix plays again (R1 and R2 don't hold), so the wheel may go to another source after a pause.
+
+`/admin` → Server → **Vehicle media** lists what each vehicle sent, in order, with what TesFlix was doing and what it did: the presses, the silence stopped and started, the page hidden and shown. No titles. The last 400, in memory (`noteMedia` in `public/util.js`, `lib/medialog.js`).
+
 ## Checking it
 
 - **Settings → About** in the vehicle shows "This screen is behind" when the page is older than the server. Reload it before judging a change.

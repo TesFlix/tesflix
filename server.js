@@ -66,6 +66,7 @@ import { trustProxy, ipOf, networkOf } from './lib/clientip.js';
 import * as update from './lib/update.js';
 import * as notify from './lib/notify.js';
 import * as cardart from './lib/cardart.js';
+import * as medialog from './lib/medialog.js';
 import * as gfnAdview from './lib/games/gfn-adview.js';
 import * as mirror from './lib/mirror.js';
 import * as multiview from './lib/multiview.js';
@@ -1188,6 +1189,8 @@ app.post('/api/client-error', (req, res) => {
   log.problem({ svc: 'page', op: 'script error', error: str(b.msg, 300), where: str(b.at, 120), page: str(b.page, 60), build: str(b.build, 12), car: String(req.get('x-tc-car') || '').slice(0, 12) });
   res.status(204).end();
 });
+// What a vehicle's own media controls sent its page (lib/medialog.js), for the owner to read at /admin → Server.
+app.post('/api/media-log', (req, res) => { medialog.note(req.who.role === 'friend' ? `friend:${req.who.uid}` : 'owner', req.get('x-tc-car'), req.body); res.status(204).end(); });
 app.post('/api/phone-keep', (req, res) => { remote.setPhoneKeep(req.who, str((req.body || {}).keep, 10)); res.json({ keep: remote.phoneKeep(req.who) }); });
 // A following screen's command to its main screen (play, pause, seek, stop; at "choose" also what plays): its level there.
 app.post('/api/car/front', express.json({ limit: '256kb' }), (req, res) => {

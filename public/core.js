@@ -64,6 +64,7 @@ export const prefs = () => ({
   // on is Always.)
   pad: pref.get('pad', 'pages'), // (the controller: app.js initNav)
   subMode: pref.get('subMode', pref.get('captions', false) ? 'always' : 'other'), subLang: pref.get('subLang', ((navigator.language || 'en').split('-')[0] || 'en').toLowerCase()),
+  holdMedia: pref.get('holdMedia', true), // (util.js holding)
   resume: pref.get('resume', true), autoNext: pref.get('autoNext', true), details: pref.get('details', false), gameQuality: pref.get('gameQuality', 'auto'), flat: pref.get('flat', matchMedia('(prefers-reduced-transparency: reduce)').matches),
 });
 

@@ -13,8 +13,8 @@ import { closeWeb, searchWeb, showWeb } from './web.js';
 import { closeYtv, showYtv } from './youtubetv.js';
 import { closePrime, searchPrime, showPrime } from './prime.js';
 import { closeAppleTv, searchAppleTv, showAppleTv } from './appletv.js';
-import { $, esc, enc, drawFsBtn, fsCan, fsToggle, isTesla, onFsChange, onPhone, onPhoneChange, pressMedia } from './util.js';
-import { allSections, api, forgetHome, hooks, liveSources, pref, prefs, refreshing, reloadSession, sectionCache, session, sized, smooth, sourceName, sources, toast, view } from './core.js';
+import { $, esc, enc, drawFsBtn, fsCan, fsToggle, isTesla, mediaLog, onFsChange, onPhone, onPhoneChange, pressMedia } from './util.js';
+import { allSections, api, myBuild, forgetHome, hooks, liveSources, pref, prefs, refreshing, reloadSession, sectionCache, session, sized, smooth, sourceName, sources, toast, view } from './core.js';
 import { BRAND, ICONS, isMark, logo } from './icons.js';
 import { itemHref, playHref } from './cards.js';
 import { logoAttrs, tileClass } from './pics.js';
@@ -934,6 +934,7 @@ boot();
 // Arrow keys and a controller move between cards and buttons (public/nav.js). During a
 // game the controller and keyboard belong to the game.
 let padAsked = false;
+mediaLog.send = (list) => api('/api/media-log', { body: { list, build: myBuild() } }).catch(() => {}); // (util.js noteMedia)
 initNav({
   mode: () => (document.querySelector('#game.menu-open') ? 'menu' : game && !inPip() ? 'off' : !$('player').hidden ? 'player' : 'page'),
   back: () => history.back(),

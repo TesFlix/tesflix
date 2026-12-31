@@ -535,6 +535,16 @@ function browserMemPart(m) {
   return `${head}<p class="muted">${c ? `Whole container: usually <b>${gbOf(c.typical)}</b>, high <b>${gbOf(c.high)}</b>, with up to ${plural(m.most, 'browser')} at once. ` : ''}Browsers are allowed ${gbOf(m.allowMb)}.</p>
     ${m.services.length ? `<table class="wide"><thead><tr><th>Service</th>${MEM_STATES.map(([, t]) => `<th class="r">${t}</th>`).join('')}</tr></thead><tbody>${m.services.map(x => `<tr><td>${esc(x.svc)}</td>${MEM_STATES.map(([k]) => cell(x.states[k])).join('')}</tr>`).join('')}</tbody></table>` : '<p class="ok-line">No browser ran.</p>'}`;
 }
+// What the vehicles' own media controls sent (lib/medialog.js), the newest first. Copied oldest first, with no names.
+const mediaDid = (x) => [x.was && `was ${x.was}`, x.did].filter(Boolean).join(', ');
+function mediaPart(list) {
+  const head = '<div class="hrow"><h2>Vehicle media</h2><span class="sub">what each vehicle’s media controls sent, since the last restart</span></div>';
+  if (!list || !list.length) return `${head}<p class="ok-line">Nothing sent yet.</p>`;
+  return `${head}<table class="wide"><thead><tr><th>Time</th><th>Screen</th><th>Signal</th><th>TesFlix</th><th>Hold</th></tr></thead><tbody>${list.slice(-40).reverse().map(x =>
+    `<tr><td class="mono">${esc(clockMs(x.at))}</td><td>${esc(x.name)} <span class="faint">${esc(x.screen)}</span></td><td>${esc(x.what)}</td><td class="muted">${esc(mediaDid(x))}</td><td>${x.hold ? 'on' : 'off'}</td></tr>`).join('')}</tbody></table>
+    <div class="acts"><button class="btn" id="media-copy">Copy report</button><span class="muted" id="media-said"></span></div><pre class="bundle" id="media-text" hidden></pre>`;
+}
+const clockMs = (at) => { const d = new Date(at), p = (n, k = 2) => String(n).padStart(k, '0'); return `${sameDay(at, Date.now()) ? '' : `${date(at)} `}${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}.${p(d.getMilliseconds(), 3)}`; };
 async function server() {
   const el = $('server-in');
   let d;
@@ -550,12 +560,17 @@ async function server() {
       <dt>Hidden browsers</dt><dd>${d.browsers} running for ${plural(d.browserPeople || 0, 'person', 'people')}, room for ${d.browsersMax}, ${d.browsersEach} a person at once; their profiles take ${gb(d.browserDiskMb)} on disk</dd><dt>Node</dt><dd>${esc(d.node)}</dd></dl>
     ${browserMemPart(d.browserMemory)}
     ${networkPart(d.network)}
+    ${mediaPart(d.media)}
     <h2>Start-up checks</h2><p class="muted">${bad.length ? `${plural(bad.length, 'check')} failed.` : 'All passed.'} Last run ${esc(full(d.at))}.</p>
     <table class="wide gap"><tbody>${d.checks.map(c => `<tr><td><span class="dot ${c.ok ? '' : 'bad'}"></span>${esc(c.name)}</td><td class="muted">${esc(c.ok ? c.detail : [c.detail, c.fix].filter(Boolean).join('. '))}</td></tr>`).join('')}</tbody></table>
     <h2>What the container said as it started</h2>${d.startup.length ? `<pre class="bundle">${esc(d.startup.join('\n'))}</pre>` : '<p class="ok-line">Nothing kept yet: it is kept from the next restart.</p>'}
     <div class="hrow"><h2>Builds this server has run</h2><span class="sub">each against the one before it, its first 3 days</span></div>${buildsTable(d.builds)}
     <h2>Ways of converting video</h2><p class="muted read">A one-second test of each. Plex converts its own titles; this is for what TesFlix converts itself.</p><div id="sv-enc" class="gap"><p class="ok-line">Testing…</p></div>`;
   if ($('net-copy')) $('net-copy').onclick = async () => { const t = `TesFlix ${d.version} (${d.build}). ${$('net-line').textContent}`; try { await navigator.clipboard.writeText(t); $('net-said').textContent = 'Copied.'; } catch { $('net-line').hidden = false; $('net-said').textContent = 'Couldn’t copy. Select the text below.'; } };
+  if ($('media-copy')) $('media-copy').onclick = async () => {
+    const t = [`TesFlix ${d.version} (${d.build}), vehicle media`, ...d.media.map(x => `${clockMs(x.at)}  ${x.screen}  ${x.build}  hold ${x.hold ? 'on' : 'off'}  ${x.what}: ${mediaDid(x)}`)].join('\n');
+    try { await navigator.clipboard.writeText(t); $('media-said').textContent = 'Copied. Names are left out.'; } catch { $('media-text').textContent = t; $('media-text').hidden = false; $('media-said').textContent = 'Couldn’t copy. Select the text below.'; }
+  };
   const into = (id, html) => { if ($(id)) $(id).innerHTML = html; }, none = (t) => `<p class="ok-line">${t}</p>`;
   const ENC = { libx264: 'CPU (libx264)', h264_qsv: 'Intel GPU, QSV route (h264_qsv)', h264_vaapi: 'Intel Quick Sync or AMD GPU (h264_vaapi)', h264_nvenc: 'Nvidia GPU (h264_nvenc)' };
   api('/api/diag/encoders').then(t => into('sv-enc', `<table class="wide"><tbody>${t.list.map(x => `<tr><td><span class="dot ${x.ok ? '' : x.name === t.inUse ? 'bad' : 'off'}"></span>${esc(ENC[x.name] || x.name)}${x.name === t.inUse ? ' <span class="tag">in use</span>' : ''}</td><td class="muted">${esc(x.ok ? `works, ${(x.ms / 1000).toFixed(1)} s for the test` : x.name !== 'libx264' && x.name !== 'h264_nvenc' && !t.gpu ? 'not available: the GPU isn’t passed to the container (/dev/dri)' : `not available on this server${x.why ? `: ${x.why}` : ''}`)}</td></tr>`).join('')}</tbody></table>`)).catch(err => into('sv-enc', none(esc(err.message))));
