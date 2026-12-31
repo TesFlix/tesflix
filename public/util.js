@@ -147,17 +147,20 @@ export function startRoutes() {
 // silence begun anew is what makes the page its source again.)
 const holding = () => { try { return localStorage.getItem('tesflix.holdMedia') !== 'false'; } catch { return true; } };
 // What the vehicle sent, in order, for the owner to read (/admin → Server → Vehicle media): each press, the silence stopped
-// or started, playing and paused, the page hidden and shown. Never a title. Sent when a press or a stop of the silence is
+// or started, playing and paused, the page hidden and shown, its focus lost and back, its size, and how long since a touch on
+// it (never where): what may tell a press from another source chosen. Never a title. Sent when a press or a stop of the silence is
 // among them (and what follows it for a minute): `mediaLog.send(list)`, set by the vehicle's page (app.js).
 export const mediaLog = { send: null };
-let seen = [], seenTimer = null, seenAt = 0, wasOn = null;
+let seen = [], seenTimer = null, seenAt = 0, wasOn = null, touched = 0;
+const QUIET = /^(playing|paused|hidden|shown|focus lost|focus back|silence paused|size .*)$/; // (not a signal by themselves: kept for what comes next)
 const stateNow = () => { try { return !buttons ? '' : buttons.isPaused() ? 'paused' : 'playing'; } catch { return ''; } };
 function noteMedia(what, did = '', was = stateNow()) {
   if (!mediaLog.send) return;
-  const now = Date.now(), signal = !['playing', 'paused', 'hidden', 'shown'].includes(what);
-  seen.push({ at: now, what, was, did, hold: holding() });
+  const now = Date.now(), signal = !QUIET.test(what), last = seen[seen.length - 1];
+  if (last && /^size /.test(what) && /^size /.test(last.what) && now - last.at < 500) { last.what = what; return; } // (a window sliding to its size: one entry, at its first moment)
+  seen.push({ at: now, what, was, did, hold: holding(), ...(signal && touched ? { touch: Math.round((now - touched) / 1000) } : {}) });
   if (signal) seenAt = now;
-  if (now - seenAt > 60e3) { seen = seen.slice(-6); return; } // (nothing from the vehicle lately: only what led up to the next one is kept)
+  if (now - seenAt > 60e3) { seen = seen.slice(-12); return; } // (nothing from the vehicle lately: only what led up to the next one is kept)
   seen = seen.slice(-60);
   clearTimeout(seenTimer);
   seenTimer = setTimeout(() => { const list = seen, t = Date.now(); seen = []; mediaLog.send(list.map(({ at, ...x }) => ({ ...x, ago: t - at }))); }, 1200);
@@ -271,6 +274,8 @@ function startKeep() {
   if (typeof Audio === 'undefined' || typeof Blob === 'undefined') return { stop() {} };
   let el = null, retry = null, stopping = false, resting = false, letGo = 0, look = null; // (letGo: when the silence was left stopped, 0 while it isn't)
   const seenHidden = () => noteMedia(document.hidden ? 'hidden' : 'shown');
+  const watched = [[document, 'visibilitychange', seenHidden], [window, 'blur', (e) => { if (e.target === window) noteMedia('focus lost'); }], [window, 'focus', (e) => { if (e.target === window) noteMedia('focus back'); }],
+    [window, 'resize', () => noteMedia(`size ${innerWidth}x${innerHeight}`)], [window, 'pointerdown', () => { touched = Date.now(); }, { capture: true, passive: true }]];
   const leave = () => {
     letGo = Date.now(); clearInterval(look);
     look = setInterval(() => { if (holding() || (Date.now() - letGo > 3000 && stateNow() === 'playing')) go(); }, 1000);
@@ -295,6 +300,7 @@ function startKeep() {
     el.addEventListener('pause', () => {
       if (resting) { resting = false; return; } // (TesFlix's own: rest, below)
       if (stopping) return;
+      noteMedia('silence paused'); // (at once: before the press, after it, or with none)
       const at = Date.now();
       setTimeout(() => {
         if (stopping) return;
@@ -307,7 +313,7 @@ function startKeep() {
         leave();
       }, 300);
     });
-    document.addEventListener('visibilitychange', seenHidden);
+    for (const w of watched) w[0].addEventListener(...w.slice(1));
     go();
   } catch {}
   return { again() { if (letGo) go(); }, rest() {
@@ -315,7 +321,7 @@ function startKeep() {
     resting = true; leave(); el.pause(); noteMedia('silence stopped with the pause');
   }, stop() {
     stopping = true;
-    clearInterval(look); document.removeEventListener('visibilitychange', seenHidden);
+    clearInterval(look); for (const w of watched) w[0].removeEventListener(...w.slice(1));
     if (retry) removeEventListener('pointerdown', retry, true);
     try { if (el) { el.pause(); el.removeAttribute('src'); el.load(); el.remove(); } } catch {}
     el = null;

@@ -16,9 +16,9 @@ let failed = 0;
 const ok = (cond, what) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${what}`); if (!cond) failed++; };
 for (let i = 0; i < 60; i++) { try { if ((await fetch(`${BASE}/healthz`)).status) break; } catch {} await wait(100); }
 
-medialog.note('owner', 'scr-a', { build: 'b<1>', list: [{ what: 'stop<script>', was: 'paused', did: 'played', ago: 500 }, { what: '' }, null] });
+medialog.note('owner', 'scr-a', { build: 'b<1>', list: [{ what: 'stop<script>', was: 'paused', did: 'played', ago: 500, touch: '<b>' }, { what: '' }, null] });
 const first = medialog.recent();
-ok(first.length === 1 && first[0].what === 'stopscript' && first[0].build === 'b1' && first[0].hold === true && !JSON.stringify(first).includes('scr-a'), 'the record keeps plain words, and no screen’s own id');
+ok(first.length === 1 && first[0].what === 'stopscript' && first[0].build === 'b1' && first[0].hold === true && !('touch' in first[0]) && !JSON.stringify(first).includes('scr-a'), 'the record keeps plain words, and no screen’s own id');
 medialog.note('owner', 'scr-a', { list: 'x' }); medialog.note('owner', '', null);
 for (let i = 0; i < 12; i++) medialog.note('owner', 'scr-a', { list: Array.from({ length: 90 }, () => ({ what: 'pause' })) });
 ok(medialog.recent().length === 400, 'the last 400 are kept');
@@ -62,7 +62,16 @@ else {
     await press('stop'); await taken(); await wait(700); await t.ev('localStorage.setItem("tesflix.holdMedia","true")'); await wait(1600);
     ok(await paused() && !(await silent()), 'turned on again while paused: held again, still paused');
 
-    await wait(1500);
+    // What may tell another source chosen from a press: the page's focus and size around it, and when it was last touched.
+    const [W, H] = await t.ev('[innerWidth,innerHeight]'), size = (h) => t.s('Emulation.setDeviceMetricsOverride', { width: W, height: h, deviceScaleFactor: 1, mobile: false });
+    await t.ev('dispatchEvent(new PointerEvent("pointerdown"));dispatchEvent(new Event("blur"))'); await size(H - 200); await wait(1100);
+    await press('pause'); await taken(); await wait(900); await t.ev('dispatchEvent(new Event("focus"))'); await size(H);
+
+    await wait(1800);
+    const all = medialog.recent().filter(x => x.build !== 'b1').slice(-14), whats = all.map(x => x.what), at = whats.indexOf('focus lost');
+    ok(at >= 0 && whats[at + 1] === `size ${W}x${H - 200}` && whats.indexOf('pause', at) > at + 1 && whats.indexOf('silence paused', at) > at && whats.indexOf('focus back', at) > at && whats.includes(`size ${W}x${H}`), `the page’s focus, its size and the silence are in the record around a press (${whats.slice(at).join(', ')})`);
+    const touch = all.slice(at).find(x => x.what === 'pause').touch;
+    ok(touch >= 1 && touch <= 3, `…and how long since the page was touched (${touch} s)`);
     const got = medialog.recent().filter(x => x.build !== 'b1' && x.did), says = (what, did, hold) => got.some(x => x.what === what && x.did === did && x.hold === hold);
     ok(says('pause', 'paused', true) && says('stop', 'played', true) && says('stop', 'nothing', false) && says('silence stopped from outside', 'paused, left it stopped', false) && got.every((x, i) => !i || x.at >= got[i - 1].at), `each is in the record, in order, with what was done (${got.length})`);
     ok(!t.errors.length, `no errors on the page${t.errors.length ? ` (${t.errors.join('; ')})` : ''}`);

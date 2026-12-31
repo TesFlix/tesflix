@@ -536,7 +536,7 @@ function browserMemPart(m) {
     ${m.services.length ? `<table class="wide"><thead><tr><th>Service</th>${MEM_STATES.map(([, t]) => `<th class="r">${t}</th>`).join('')}</tr></thead><tbody>${m.services.map(x => `<tr><td>${esc(x.svc)}</td>${MEM_STATES.map(([k]) => cell(x.states[k])).join('')}</tr>`).join('')}</tbody></table>` : '<p class="ok-line">No browser ran.</p>'}`;
 }
 // What the vehicles' own media controls sent (lib/medialog.js), the newest first. Copied oldest first, with no names.
-const mediaDid = (x) => [x.was && `was ${x.was}`, x.did].filter(Boolean).join(', ');
+const mediaDid = (x) => [x.was && `was ${x.was}`, x.did, x.touch != null && `touched ${x.touch} s before`].filter(Boolean).join(', ');
 function mediaPart(list) {
   const head = '<div class="hrow"><h2>Vehicle media</h2><span class="sub">what each vehicle’s media controls sent, since the last restart</span></div>';
   if (!list || !list.length) return `${head}<p class="ok-line">Nothing sent yet.</p>`;
