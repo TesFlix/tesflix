@@ -107,6 +107,19 @@ else {
       await wait(600); // (the page's own copy of its modules, at their versioned address)
       const run = await t.ev('(async()=>{const u=performance.getEntriesByType("resource").map(x=>x.name).find(x=>/\\/shorts\\.js$/.test(x));const [m,g]=await Promise.all([import(u),import(u.replace("shorts.js","util.js"))]);const r=m.shortsRun();return JSON.stringify(r?{at:r.at,n:r.list.length,same:g.routeNow().endsWith(r.list[r.at].id)}:{})})()');
       ok(/^{"at":2,"n":(1[6-9]|[2-6]\d),"same":true}$/.test(run), `${label}: a Short opens in the Shorts player, with the page’s others to swipe to (${run})`);
+      // At rest nothing of the one before or after shows, whatever the screen's height; a swipe brings the next to the middle.
+      await t.until('!!document.querySelector("#player.shorts")', 10000);
+      const peeks = [], [w, h, big] = label === 'phone' ? [390, 844, [[390, 844], [390, 664]]] : [1180, 919, [[1180, 919], [1180, 700], [1920, 1080], [1080, 1920]]];
+      const size = (W, H) => t.s('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: label === 'phone' });
+      for (const [W, H] of big) {
+        await size(W, H); await wait(300);
+        peeks.push(await t.ev('(()=>{const r=(i)=>document.getElementById(i).getBoundingClientRect(),a=r("ps-prev"),b=r("ps-next"),s=r("screen");return {on:a.height>0&&b.height>0,over:Math.round(Math.max(a.bottom,innerHeight-b.top)),size:innerWidth+"x"+innerHeight}})()'));
+        if (H === big[0][1]) await shot('short');
+      }
+      ok(peeks.every(p => p.on && p.over <= 0), `${label}: a Short shows nothing of the ones before and after it (${peeks.map(p => `${p.size} ${p.over}`).join(', ')})`);
+      await size(w, h); await wait(300);
+      const off = await t.ev('(()=>{document.getElementById("ps-down").click();document.getElementById("player").classList.remove("ps-anim");const b=document.getElementById("ps-next").getBoundingClientRect();return Math.abs(b.top+b.height/2-innerHeight/2)})()');
+      ok(off <= 2, `${label}: moving on slides the next one to the middle (${off} px off)`);
       ok(!t.errors.length, `${label}: no errors on the pages${t.errors.length ? ` (${t.errors.join('; ')})` : ''}`);
     }
   } finally { await br.cleanup(); }

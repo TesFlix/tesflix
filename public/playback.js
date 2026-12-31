@@ -1039,7 +1039,7 @@ function stopNextCount(e) {
   if ($('un-play')) $('un-play').textContent = 'Play now';
 }
 // ---- Shorts, as YouTube's app plays them (public/shorts.js) ---------------------------------------------------------
-// The Short tall in the middle over a blur of its own picture; the ones before and after peek above and below. A swipe
+// The Short tall in the middle over a blur of its own picture; the ones before and after wait just off the screen. A swipe
 // follows the finger: past a third of the height, or a flick, it carries on to the next (up) or the one before (down) in
 // 380 ms; short of that it springs back the same way. A tap pauses or plays. The arrows beside it, the arrow keys, a
 // mouse wheel and the steering wheel's next and previous move on too; at its end the next starts (never again by itself).
@@ -1092,7 +1092,8 @@ function renderRated() {
 }
 // The frame takes the video's own shape, as large as fits beside its buttons: --sw, --sh in px. A wide one (X's) that would
 // be clearly larger with the whole screen has it (ps-over): its buttons lie on the picture, and go while it plays (psWake).
-let psAr = 9 / 16;
+// The ones before and after start past the screen's edges, whatever its height (--sg; psGo slides as far).
+let psAr = 9 / 16, psGap = 24;
 function psShape(ar) {
   psAr = ar > 0.2 && ar < 5 ? ar : 9 / 16;
   const pl = $('player'), W = innerWidth, H = innerHeight, low = W < 700 && psAr > 1, room = low ? W : W < 700 ? W - 32 : W - 480; // (its buttons and the arrows beside it, either side)
@@ -1102,7 +1103,8 @@ function psShape(ar) {
   if (over) { w = fw; h = fw / psAr; }
   pl.classList.toggle('ps-low', low);
   if (pl.classList.toggle('ps-over', over)) psWake(); else psSleep(false);
-  pl.style.setProperty('--sw', `${Math.round(w)}px`); pl.style.setProperty('--sh', `${Math.round(h)}px`);
+  psGap = Math.max(24, Math.ceil((H - h) / 2) + 8);
+  pl.style.setProperty('--sw', `${Math.round(w)}px`); pl.style.setProperty('--sh', `${Math.round(h)}px`); pl.style.setProperty('--sg', `${psGap}px`);
 }
 addEventListener('resize', () => { if (shortsOn) psShape(psAr); });
 // Over the picture, its buttons and words go after 3.5 s of playing with nobody touching it; a touch brings them back.
@@ -1157,7 +1159,7 @@ function psGo(d) {
   const back = () => { pl.classList.add('ps-anim'); pl.style.setProperty('--sy', '0px'); };
   if (!canStep(d)) { back(); return; }
   pl.classList.add('ps-anim');
-  pl.style.setProperty('--sy', `${-d * ($('ps-lane').offsetHeight + 24)}px`); // (the next one's picture to where this one was)
+  pl.style.setProperty('--sy', `${-d * ($('ps-lane').offsetHeight + psGap)}px`); // (the next one's picture to where this one was)
   setTimeout(() => { if (shortsOn && !stepShorts(d, back)) back(); }, 380);
 }
 function psToggle() {

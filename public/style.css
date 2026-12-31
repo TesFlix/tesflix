@@ -3833,16 +3833,16 @@ body.flat.mv-adding :is(.card, .ep) > .art::after { backdrop-filter: none; -webk
 @media (max-width: 640px) { #player .p-more { display: none; } } /* (an upright phone: the list is under the picture instead) */
 
 /* A Short, as YouTube's app plays them (public/playback.js renderShorts, public/shorts.js): tall in the middle over a blur of
-   its own picture, the ones before and after peeking above and below, Like and Dislike beside it, arrows on the right.
+   its own picture, the ones before and after just off the screen above and below (--sg: how far) until a swipe, Like and Dislike beside it, arrows on the right.
    --sy: how far the column is moved (a swipe), --sp: how much of it has played. Only the ✕ of the player's controls stays. */
-#player.shorts { --sh: min(94vh, calc((100vw - 48px) * 16 / 9)); --sw: calc(var(--sh) * 9 / 16); --sy: 0px; }
+#player.shorts { --sh: min(94vh, calc((100vw - 48px) * 16 / 9)); --sw: calc(var(--sh) * 9 / 16); --sg: calc(max(16px, (100vh - var(--sh)) / 2) + 8px); --sy: 0px; }
 #player.shorts #screen { left: 50%; top: 50%; width: var(--sw); height: var(--sh); transform: translate(-50%, calc(-50% + var(--sy))); border-radius: 20px; }
 .p-shorts { position: absolute; inset: 0; pointer-events: none; }
 .ps-bg { position: absolute; left: -60px; top: -60px; width: calc(100% + 120px); height: calc(100% + 120px); object-fit: cover; filter: blur(60px) saturate(130%); opacity: .5; z-index: -1; }
 .ps-lane { position: absolute; left: 50%; top: 50%; width: var(--sw); height: var(--sh); transform: translate(-50%, calc(-50% + var(--sy))); }
 .ps-peek { position: absolute; left: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 20px; }
-.ps-prev { bottom: calc(100% + 24px); }
-.ps-next { top: calc(100% + 24px); }
+.ps-prev { bottom: calc(100% + var(--sg)); }
+.ps-next { top: calc(100% + var(--sg)); }
 .ps-cap { position: absolute; left: 0; right: 0; bottom: 0; padding: 80px 18px 24px; border-radius: 0 0 20px 20px; background: linear-gradient(180deg, transparent, rgba(0,0,0,.72)); display: flex; flex-direction: column; gap: 6px; font-size: 16px; }
 .ps-cap:empty { display: none; }
 .ps-cap b { font-size: 17px; }
