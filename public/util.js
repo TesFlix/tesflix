@@ -142,7 +142,9 @@ export function startRoutes() {
 // audibly playing: on Windows' Chrome a paused page let go of it. A file doesn't.)
 // Settings → Playback → Hold vehicle media (this screen's own, on unless turned off; for now, while it is found out what a
 // vehicle sends when another source is chosen). On: all of the above. Off: a stop or a pause only ever pauses, and once
-// something has stopped the silence it stays stopped until TesFlix plays again, so another source keeps the vehicle.
+// the silence stops with it until TesFlix plays again. (Left running, the vehicle went on taking the page for one that plays:
+// Play on the screen after its own Spotify had been on was no change to it, and the wheel stayed with Spotify, 2026-12-31. A
+// silence begun anew is what makes the page its source again.)
 const holding = () => { try { return localStorage.getItem('tesflix.holdMedia') !== 'false'; } catch { return true; } };
 // What the vehicle sent, in order, for the owner to read (/admin → Server → Vehicle media): each press, the silence stopped
 // or started, playing and paused, the page hidden and shown. Never a title. Sent when a press or a stop of the silence is
@@ -161,6 +163,7 @@ function noteMedia(what, did = '', was = stateNow()) {
   seenTimer = setTimeout(() => { const list = seen, t = Date.now(); seen = []; mediaLog.send(list.map(({ at, ...x }) => ({ ...x, ago: t - at }))); }, 1200);
 }
 const keepers = new Set();
+let restTimer = 0;
 let keep = null, buttons = null, lastAction = 0, silence = '';
 function silentWav() {
   if (silence) return silence;
@@ -260,12 +263,18 @@ export function continueOrder(homes) {
 export function keepPlaying(on) {
   if (keepers.size && on !== wasOn) { wasOn = on; noteMedia(on ? 'playing' : 'paused', '', ''); }
   if (on && keep && keep.again && stateNow() === 'playing') keep.again();
+  clearTimeout(restTimer); // (not held: a moment on, so what only passes through a pause keeps it)
+  if (!on && !holding()) restTimer = setTimeout(() => { if (!holding() && keep && keep.rest && buttons && !buttons.own && stateNow() === 'paused') keep.rest(); }, 1000);
   try { if (keepers.size) navigator.mediaSession.playbackState = on ? 'playing' : 'paused'; } catch {}
 }
 function startKeep() {
   if (typeof Audio === 'undefined' || typeof Blob === 'undefined') return { stop() {} };
-  let el = null, retry = null, stopping = false, letGo = 0, look = null; // (letGo: when the silence was left stopped, 0 while it isn't)
+  let el = null, retry = null, stopping = false, resting = false, letGo = 0, look = null; // (letGo: when the silence was left stopped, 0 while it isn't)
   const seenHidden = () => noteMedia(document.hidden ? 'hidden' : 'shown');
+  const leave = () => {
+    letGo = Date.now(); clearInterval(look);
+    look = setInterval(() => { if (holding() || (Date.now() - letGo > 3000 && stateNow() === 'playing')) go(); }, 1000);
+  };
   const go = () => {
     if (!el || stopping) return;
     letGo = 0; clearInterval(look);
@@ -284,6 +293,7 @@ function startKeep() {
     // (a call). Without a press just before, TesFlix pauses too. It starts again either way.
     // (Looked at a moment later: Chrome may pause it just before the stop itself arrives.)
     el.addEventListener('pause', () => {
+      if (resting) { resting = false; return; } // (TesFlix's own: rest, below)
       if (stopping) return;
       const at = Date.now();
       setTimeout(() => {
@@ -294,14 +304,16 @@ function startKeep() {
         noteMedia(pressed ? 'silence stopped by the press' : 'silence stopped from outside', [pauses && 'paused', hold ? 'restarting the silence' : 'left it stopped'].filter(Boolean).join(', '), was);
         if (hold) return go();
         // Left stopped until TesFlix plays again: told at once by keepPlaying, or seen here (a multi-view's tile), or the switch turned on.
-        letGo = Date.now(); clearInterval(look);
-        look = setInterval(() => { if (holding() || (Date.now() - letGo > 3000 && stateNow() === 'playing')) go(); }, 1000);
+        leave();
       }, 300);
     });
     document.addEventListener('visibilitychange', seenHidden);
     go();
   } catch {}
-  return { again() { if (letGo) go(); }, stop() {
+  return { again() { if (letGo) go(); }, rest() {
+    if (!el || stopping || letGo || el.paused) return;
+    resting = true; leave(); el.pause(); noteMedia('silence stopped with the pause');
+  }, stop() {
     stopping = true;
     clearInterval(look); document.removeEventListener('visibilitychange', seenHidden);
     if (retry) removeEventListener('pointerdown', retry, true);

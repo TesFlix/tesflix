@@ -64,7 +64,9 @@ Nothing in this sequence pauses or restarts the hidden silence (R2).
 Settings → Playback, each screen's own, on unless turned off. It is there while it is found out what a vehicle sends when another source is chosen during a pause: `stop` as a toggle would start TesFlix again over it.
 
 - **On:** everything above.
-- **Off:** `pause` and `stop` only ever pause. Once something has stopped the silence, it stays stopped until TesFlix plays again (R1 and R2 don't hold), so the wheel may go to another source after a pause.
+- **Off:** `pause` and `stop` only ever pause. The silence stops a second after the pause and begins anew when TesFlix plays again (R1 and R2 don't hold), so the wheel may go to another source after a pause, and comes back when Play is tapped on the screen.
+
+What a vehicle sent (2026-12-31): `pause` for every press of the wheel, playing or paused, and never `play` or `stop`. While the silence runs, the vehicle takes the page for one that plays. With the silence left running through a pause, Play on the screen was no change to it, and the wheel stayed with the source used in between.
 
 `/admin` → Server → **Vehicle media** lists what each vehicle sent, in order, with what TesFlix was doing and what it did: the presses, the silence stopped and started, the page hidden and shown. No titles. The last 400, in memory (`noteMedia` in `public/util.js`, `lib/medialog.js`).
 

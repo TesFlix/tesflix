@@ -49,6 +49,11 @@ else {
 
     await t.ev('localStorage.setItem("tesflix.holdMedia","false")');
     await t.ev('pb.player.play()'); await playing();
+    // (the vehicle of 2026-12-31: `pause` for every press, and nothing stops the silence but TesFlix)
+    await press('pause'); await wait(500); const soon = await silent(); await wait(1000); ok(!soon && await paused() && await silent(), 'not held: a pause stops the silence with it, a moment on');
+    await press('pause'); await wait(4000); ok(await paused() && await silent(), '…another press leaves it so');
+    await t.ev('document.getElementById("p-play").click()'); await playing(); await wait(500); ok(await playing() && !(await silent()), '…and Play on the screen begins it anew, for the vehicle to take the page as its source again');
+    await t.ev('pb.player.pause()'); await wait(300); await t.ev('pb.player.play()'); await playing(); await wait(1500); ok(!(await silent()), '…a pause that only passes leaves it on');
     await press('stop'); await taken(); await wait(900); ok(await paused() && await silent(), 'not held: a stop pauses, and the silence stays stopped');
     await press('stop'); await press('pause'); await wait(5000); ok(await paused() && await silent(), 'not held: more of them, and it stays so');
     await t.ev('document.getElementById("p-play").click()'); await playing(); await wait(500); ok(await playing() && !(await silent()), 'not held: Play on the screen plays, and the silence with it');
