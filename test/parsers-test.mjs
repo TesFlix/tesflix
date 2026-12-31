@@ -2186,20 +2186,20 @@ lines
   };
   const id = 'movie|tt7';
   const first = await st.streamChoices(id);
-  st.choose(id, first.streams[1].key); // (the 1080p one, chosen on the player's sheet)
+  st.choose(id, first.streams[1].key); // (the 720p one, chosen on the player's sheet: 1080p is listed first)
   const a = await st.chosenStream(id), b = await st.chosenStream(id);
-  check(asks === 1 && a.url === 'https://cdn.test/b.mkv?sig=1' && b.url === a.url, 'stremio stale: an add-on’s answer is kept, and the chosen stream plays from it');
+  check(asks === 1 && a.url === 'https://cdn.test/a.mkv?sig=1' && b.url === a.url, 'stremio stale: an add-on’s answer is kept, and the chosen stream plays from it');
   whoM.run(whoM.make('friend', '88', null), () => st.dropStreams(id, a));
   const c = await st.chosenStream(id);
   check(asks === 1 && c.url === a.url, 'stremio stale: a friend’s refused link drops only the friend’s kept answers');
   st.dropStreams(id, a);
   const d = await st.chosenStream(id), sheet = await st.streamChoices(id);
-  check(asks === 2 && d.url === 'https://cdn.test/b.mkv?sig=2' && d.key !== a.key && sheet.chosen === d.key && collections === 1,
-    'stremio stale: the owner’s refused link: the add-on asked again once, the same stream (1080p, not the first) plays with its new link and the sheet shows it chosen; the list of add-ons is not asked again');
-  st.choose(id, sheet.streams[0].key); // (the 720p one, chosen on the sheet after the refusal)
+  check(asks === 2 && d.url === 'https://cdn.test/a.mkv?sig=2' && d.key !== a.key && sheet.chosen === d.key && collections === 1,
+    'stremio stale: the owner’s refused link: the add-on asked again once, the same stream (720p, not the first) plays with its new link and the sheet shows it chosen; the list of add-ons is not asked again');
+  st.choose(id, sheet.streams[0].key); // (the 1080p one, chosen on the sheet after the refusal)
   st.dropStreams(id);
   const e = await st.chosenStream(id);
-  check(asks === 3 && e.url === 'https://cdn.test/a.mkv?sig=3', 'stremio stale: a stream chosen on the sheet after a refusal wins over the one remembered from it');
+  check(asks === 3 && e.url === 'https://cdn.test/b.mkv?sig=3', 'stremio stale: a stream chosen on the sheet after a refusal wins over the one remembered from it');
   globalThis.fetch = realFetch;
   fs.rmSync(config.settings.configDir, { recursive: true, force: true }); config.settings.configDir = was;
 }
@@ -2730,6 +2730,42 @@ lines
   const none = ['', '#/', '#/games', '#/games/pc', '#/games/gfn/play/1/One', '#/yt', '#/yt/live/news', '#/twitch/live', '#/lib/plex/2', '#/lib/plex/2/genres', '#/movie/plex/5'].filter(home);
   check(!none.length, `an app's own pages and tabs have none${none.length ? `: ${none.join(', ')}` : ''}`);
   check(samePage('#/yt/ch/UC1/videos', '#/yt/ch/UC1/shorts') && !samePage('#/yt/ch/UC1', '#/yt/ch/UC12') && !samePage('#/games', '#/games'), 'a channel’s tabs are one page, another channel is not');
+}
+{ // Versions of a title from add-ons (lib/versions.js): which comes first, and the short silent picture that is none.
+  const { factsOf, ranked, standIn } = await import('../lib/versions.js');
+  const now = Date.parse('2026-12-31T00:00:00Z'), aired = now - 536 * 864e5, v = (t) => ({ t, facts: factsOf(t) }), order = (list, o) => ranked(list.map(v), { now, ...o }).map(x => x.t).join('|');
+  const list = ['1080p BluRay 📅 241d', '1080p WEB-DL 📅 40d', '1080p WEB-DL 📅 537d', '2160p WEB-DL 📅 536d', '720p WEB-DL 📅 538d', '1080p HDTV 📅 536d', '1080p HDCAM 📅 536d'];
+  check(order(list, { aired }) === '1080p WEB-DL 📅 537d|1080p BluRay 📅 241d|1080p WEB-DL 📅 40d|1080p HDTV 📅 536d|2160p WEB-DL 📅 536d|720p WEB-DL 📅 538d|1080p HDCAM 📅 536d', 'versions: 1080p first, then the file from nearest the air date; off the air after the web, a cinema copy last');
+  check(order(['1080p 📅 20d', '1080p 📅 3000d'], { aired: now - 40 * 365 * 864e5 }) === '1080p 📅 20d|1080p 📅 3000d' && order(['b', 'a', 'c']) === 'b|a|c', '…an old title’s, or ones that say nothing, stay in the add-on’s order');
+  check(order(['1080p', '2160p', '720p', '480p'], { cap: 720 }) === '720p|1080p|2160p|480p', '…and an owner’s cap is the height looked for');
+  const blue = { duration: 120, videoCodec: 'h264', audio: [] };
+  check(standIn(blue, 3060) && standIn(blue, 0) && !standIn(blue, 300) && !standIn({ ...blue, duration: 3083 }, 3060) && !standIn({ ...blue, audio: [{}] }, 3060) && !standIn({}, 3060), 'a stand-in: two silent minutes for an hour’s episode; not a short film, one with sound, or a file that couldn’t be read');
+}
+{ // An add-on page's rows (lib/addons.js homeRows): one that mostly repeats those above is left to Browse.
+  const { create } = await import('../lib/addons.js'), real = globalThis.fetch;
+  const has = { trend: [1, 2, 3, 4], pop: [2, 3, 4, 5], year: [6, 7, 8, 9], fresh: [10, 1, 11, 12], mine: [1, 2] };
+  const cat = (id, name) => ({ type: 'movie', id, name }), A = { base: 'https://a.test', q: '', name: 'A', manifest: { id: 'a', resources: ['catalog'], types: ['movie'], catalogs: [cat('trend', 'Trending Movies'), cat('pop', 'Popular Movies'), cat('year', 'Movies by Year'), cat('fresh', 'New Movies')] } }, B = { base: 'https://b.test', q: '', name: 'B', manifest: { id: 'b', resources: ['catalog'], types: ['movie'], catalogs: [cat('mine', 'My list')] } };
+  globalThis.fetch = async (u) => { const id = /movie\/(\w+)/.exec(String(u))[1]; return new Response(JSON.stringify({ metas: has[id].map(n => ({ id: `tt${n}`, type: 'movie', name: `T${n}` })) }), { headers: { 'Content-Type': 'application/json' } }); };
+  try {
+    const mine = create({ sk: 'stremio', name: 'T', person: () => 'p', addons: async () => [A, B], left: async () => [], places: async () => ({ at: null, of: () => null }), canPlay: () => true, torrentsOk: () => true, server: () => '' });
+    const h = await mine.home(), b = await mine.browsing();
+    check(h.browse.map(r => `${r.title}:${r.items.map(i => i.title).join('')}`).join() === 'Trending Movies:T1T2T3T4,New Movies:T10T11T12T1,My list Movies:T1T2', `an add-on’s rows: no near copies, what is new first, another add-on’s own list kept (${h.browse.map(r => r.title).join()})`);
+    check(b.length === 5, '…and Browse still has every catalog');
+  } finally { globalThis.fetch = real; }
+}
+{ // Search's order (public/search.js).
+  const { arrange, nearness, words } = await import('../public/search.js');
+  check([['3 Body Problem', 1], ['Three-Body', 0], ['The Three-Body Problem', 1], ['My 3 Body Diary', 2], ['Body Double 3', 3], ['Rappers Caught on Bodycam 3', 3], ['Silo', 9], ['', 9]].every(([t, n]) => nearness(t, '3 body') === n), 'how near a title is to what was typed, numbers said either way');
+  check(words('Amélie & Bob’s: 2').join() === 'amelie,and,bobs,2' && nearness('La Casa', 'la cas') === 1, 'names as plain words, and a word half typed');
+  const f = (sk, title, more = {}) => ({ sk, id: `${sk}-${title}-${more.year || ''}`, type: 'show', title, ...more });
+  const r = arrange([{ sk: 'plex', items: [f('plex', '3 Body Problem', { year: 2024 })] }, { sk: 'netflix', items: [f('netflix', 'Tires', { type: 'movie' }), f('netflix', '3 Body Problem', { type: 'movie' })] },
+    { sk: 'nuvio', items: [f('nuvio', 'Body Double 3', { type: 'movie' }), f('nuvio', '3 Body Problem', { year: 2024 }), f('nuvio', 'The 3 Body Problem Explained', { type: 'movie' })] }, { sk: 'youtube', items: [{ sk: 'youtube', id: 'v', type: 'video', title: '3 body' }] }], '3 body');
+  check(r.top[0].title === '3 Body Problem' && r.top[0].items.map(i => i.sk).join() === 'plex,netflix,nuvio' && r.top[0].type === 'show' && r.top[0].year === 2024, 'one title in three places is one entry, in the order the places were given');
+  check(r.rows.map(x => `${x.sk}:${x.films.length}/${x.all.length}`).join() === 'plex:0/1,netflix:0/2,nuvio:0/3', `far ones are left to the place’s own chip (${r.rows.map(x => `${x.sk}:${x.films.length}/${x.all.length}`).join()})`);
+  const two = arrange([{ sk: 'plex', items: [f('plex', 'Dune', { type: 'movie', year: 1984 }), f('plex', 'Dune', { type: 'movie', year: 2021 })] }, { sk: 'nuvio', items: [f('nuvio', 'Dune', { type: 'movie', year: 2021 })] }], 'dune');
+  check(two.top.length === 2 && two.top[0].year === 2021 && two.top[0].items.length === 2, 'two films of one name stay two');
+  const actor = arrange([{ sk: 'plex', items: [f('plex', 'Big'), f('plex', 'Splash')] }], 'tom hanks');
+  check(!actor.top.length && actor.rows[0].films.length === 2, 'nothing near, as for an actor: everything is shown');
 }
 console.log(failed ? `\n${failed} check(s) failed` : '\nall checks passed');
 process.exit(failed ? 1 : 0);

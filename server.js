@@ -2011,6 +2011,15 @@ app.get('/api/src/prime/home', primeOn(async (req) => { const tab = str(req.quer
 app.get('/api/src/prime/search', primeOn(async (req) => { const q = str(req.query.q, 100); return q.length < 2 ? { items: [], channels: [] } : relayed.primeFound(await primeplay.search(q)); }));
 app.get('/api/src/appletv/home', appletvOn(async () => relayed.appleHome(await appletv.browse())));
 app.get('/api/src/appletv/search', appletvOn(async (req) => { const q = str(req.query.q, 100); return q.length < 2 ? { items: [], channels: [] } : relayed.appleFound(await appletv.search(q)); }));
+// Netflix's and the other services' search, for the results page: titles as cards. One that can't be asked while a film of
+// its own is open says `busy`.
+const appFound = async (s, q) => {
+  if (q.length < 2 || !(s.enabled() && s.kept())) return { items: [], channels: [] };
+  try { return relayed.found(s.id || 'netflix', (await s.search(q)).items); }
+  catch (err) { if (err.status === 409) return { items: [], channels: [], busy: true }; throw err; }
+};
+app.get('/api/src/netflix/search', wrap(async (req, res) => res.json(await appFound(netflix, str(req.query.q, 80)))));
+app.get('/api/src/:sk/search', (req, res, next) => { const s = WEB.get(req.params.sk); if (!s) return next(); wrap(async () => res.json(await appFound(s, str(req.query.q, 80))))(req, res); });
 // The other services played in a Chrome here, the same way (lib/webservices.js).
 app.get('/api/src/:sk/home', (req, res, next) => {
   const s = WEB.get(req.params.sk);

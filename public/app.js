@@ -20,7 +20,8 @@ import { itemHref, playHref } from './cards.js';
 import { logoAttrs, tileClass } from './pics.js';
 import { linkTimer, pairTimer, showAdd, showLibraries, showLogin, showPlexLink, signinTimer, showSpotifyAdd } from './setup.js';
 import { showHome } from './home.js';
-import { showCollection, showMovie, showSearch, showSection, showShow, stopWatchingEnd } from './library.js';
+import { arrange, isMusic, words } from './search.js';
+import { inOrder, placeName, searchedApps, showCollection, showMovie, showSearch, showSection, showShow, stopWatchingEnd } from './library.js';
 import { MUSIC_ICON, closeNowPlaying, showAlbum, showArtist, showMpl, showPod } from './music.js';
 import { showYouTube, showYtChannel, showYtSignin, ytTimer } from './youtube.js';
 import { showTwitch, showTwitchSignin } from './twitch.js';
@@ -790,7 +791,6 @@ $('search-cancel').addEventListener('click', () => {
   if (had) $('search').dispatchEvent(new Event('input'));
   if (routeNow().startsWith('#/search/')) history.back();
 });
-const words = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim().split(' ').filter(Boolean);
 const FILLER = new Set(['the', 'of', 'and', 'for', 'a', 'an', 'to', 'in', 'on']);
 export function matchGames(list, q) {
   const qs = words(q);
@@ -835,13 +835,13 @@ function closeDrop() {
   $('search-drop').innerHTML = '';
   $('search').setAttribute('aria-expanded', 'false');
 }
-function dropRow(it, many) {
+function dropRow(it, many, places = '') {
   const isChan = it.kind === 'chan';
   const thumb = isChan ? it.logo : (it.type === 'video' ? it.thumb : (it.poster || it.thumb));
   const title = isChan ? it.name : it.title;
   const type = isChan ? 'Live channel' : it.type === 'podcast' ? 'Podcast' : it.type === 'track' ? `${it.episode ? 'Episode' : 'Song'}${it.artist ? ` · ${it.artist}` : ''}` : it.type === 'album' ? `Album${it.artist ? ` · ${it.artist}` : ''}` : it.type === 'artist' ? 'Artist' : it.type === 'mplaylist' ? 'Playlist' : it.type === 'episode' ? `${it.grandparent || ''}${it.parentIndex != null ? ` · S${it.parentIndex} · E${it.index}` : ''}`
     : it.type === 'show' ? 'Show' : it.type === 'season' ? `${it.parent || it.grandparent || ''} · Season` : it.type === 'video' ? (it.channel || 'YouTube') : `Movie${it.year ? ` · ${it.year}` : ''}`;
-  const where = many && !isChan && it.sk !== 'youtube' ? sourceName(it.sk) : it.sk === 'youtube' ? 'YouTube' : '';
+  const where = places || (many && !isChan && it.sk !== 'youtube' ? sourceName(it.sk) : it.sk === 'youtube' ? 'YouTube' : '');
   const open = isChan ? playHref(it) : itemHref(it);
   const playable = isChan || !['show', 'season', 'playlist', 'collection', 'track', 'album', 'artist', 'mplaylist', 'podcast'].includes(it.type); // (music opens its page)
   return `<div class="sd-row" role="option">
@@ -856,7 +856,9 @@ async function showDrop(q) {
   if (only === 'netflix' || only === 'appletv' || only === 'prime' || isWeb(only)) { closeDrop(); return; } // (Netflix, Apple TV, Prime Video and the web services are searched on their own pages: each search is a read of the service's on the server)
   const srcs = only ? sources().filter(x => x.kind === only) : sources();
   const many = srcs.filter(x => x.kind !== 'youtube').length > 1;
-  const lib = [], chans = [], vids = [], spot = [], ytm = [], mus = [];
+  const lib = [], chans = [], films = new Map();
+  const apps = only ? [] : searchedApps();
+  const vids = [], spot = [], ytm = [], mus = [];
   let left = srcs.length;
   let games = [];
   if (!only) gamesIndex().then(list => { if (seq !== dropSeq) return; games = matchGames(list, q); draw(); });
@@ -865,7 +867,11 @@ async function showDrop(q) {
     // Shows first, then movies, then episodes, like Plex's top results.
     const order = { show: 0, movie: 1, season: 2, episode: 3 };
     const top = lib.slice().sort((x, y) => (order[x.type] ?? 4) - (order[y.type] ?? 4)).slice(0, 8);
-    const rows = [...top.map(i => dropRow(i, many)), ...chans.slice(0, 3).map(c => dropRow({ ...c, kind: 'chan' }, many))];
+    // Among everything: the nearest titles, one row each with the places that have it, then what else each place has.
+    const near = only ? null : arrange(inOrder(srcs).filter(s => films.has(s.id)).map(s => ({ sk: s.id, items: films.get(s.id) })), q);
+    const found = near ? [...near.top.map(g => dropRow({ ...g.items[0], poster: (g.items.find(i => i.poster) || g.items[0]).poster }, many, many ? g.items.map(i => placeName(i.sk)).join(', ') : '')),
+      ...near.rows.filter(r => r.films.length).map(r => `${many ? `<div class="sd-sub">${esc(placeName(r.sk))}</div>` : ''}${r.films.slice(0, near.top.length ? 2 : 4).map(i => dropRow(i, false)).join('')}`)] : top.map(i => dropRow(i, many));
+    const rows = [...found, ...chans.slice(0, 3).map(c => dropRow({ ...c, kind: 'chan' }, many))];
     const yt = vids.slice(0, only === 'youtube' ? 8 : 4).map(i => dropRow(i, many));
     // Spotify alone: a few of each kind in turn (songs, artists, podcasts, albums, episodes,
     // playlists), not nine songs.
@@ -886,7 +892,7 @@ async function showDrop(q) {
       ${gameFirst ? gameGroup : ''}${rows.join('')}${gameFirst ? '' : gameGroup}${mz.length ? `<div class="sd-sub">Music</div>${mz.join('')}` : ''}${sp.length ? `${only ? '' : '<div class="sd-sub">Spotify</div>'}${sp.join('')}` : ''}${ym.length ? `${only ? '' : '<div class="sd-sub">YouTube Music</div>'}${ym.join('')}` : ''}${yt.length ? `${only ? '' : '<div class="sd-sub">YouTube</div>'}${yt.join('')}` : ''}
       ${!rows.length && !yt.length && !sp.length && !ym.length && !gm.length && !mz.length && !left ? '<p class="sd-empty">No matches.</p>' : ''}
       ${left ? '<p class="waiting sd-wait">Searching…</p>' : ''}
-      ${rows.length || yt.length || sp.length || ym.length || gm.length || mz.length ? `<div class="sd-foot"><a class="btn sd-more" href="#/search/${only ? `@${only}/` : ''}${enc(q)}">View more results</a></div>` : ''}`;
+      ${rows.length || yt.length || sp.length || ym.length || gm.length || mz.length || apps.length ? `<div class="sd-foot"><a class="btn sd-more" href="#/search/${only ? `@${only}/` : ''}${enc(q)}">${apps.length ? 'Search all services' : 'View more results'}</a></div>` : ''}`;
     drop.hidden = false;
     $('search').setAttribute('aria-expanded', 'true');
   };
@@ -894,6 +900,7 @@ async function showDrop(q) {
   await Promise.all(srcs.map(src => api(`/api/src/${src.id}/search?q=${enc(q)}`).catch(() => ({ items: [], channels: [] })).then(r => {
     if (seq !== dropSeq) return;
     for (const i of r.items || []) (i.type === 'video' ? vids : i.sk === 'spotify' ? spot : i.sk === 'ytmusic' ? ytm : ['track', 'album', 'artist', 'mplaylist'].includes(i.type) ? mus : lib).push(i);
+    films.set(src.id, (r.items || []).filter(i => i.type !== 'video' && !isMusic(i)));
     chans.push(...(r.channels || []));
     left--;
     draw();

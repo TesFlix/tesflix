@@ -42,8 +42,10 @@ const srv = http.createServer(async (req, res) => {
   if (u.pathname.startsWith('/st/')) {
     if (u.searchParams.get('key') !== 's3cret' || u.searchParams.get('x') !== '1') { nv.bad.push(req.url); return say(403, {}); }
     if (u.pathname === '/st/manifest.json') return say(200, { id: 'st', name: 'Streams add-on', resources: ['stream'], types: ['movie', 'series'], idPrefixes: ['tt'], catalogs: [] });
+    if (/tt5/.test(u.pathname)) return say(200, { streams: ['gone', 'gone2', 'whole'].map(n => ({ name: 'Usenet 1080p', title: `WEB-DL\n${n}`, url: `${NUVIO}/v/${n}.mp4` })) });
     return say(200, { streams: /tt2(%3A|:)2/.test(u.pathname) ? [] : [{ name: 'Streams', title: '1080p', url: `${NUVIO}/v/a.mp4` }, { name: 'Streams 4K', title: 'HEVC\n12.4 GB', url: `${NUVIO}/v/b.mp4` }, { name: 'Peers', title: '720p', infoHash: 'a'.repeat(40), fileIdx: 0 }] });
   }
+  if (u.pathname.startsWith('/v/') && nv.files) { const f = nv.files[u.pathname.slice(3)]; nv.read = [...(nv.read || []), u.pathname.slice(3)]; if (!f) return say(404, {}); const m = /bytes=(\d+)-(\d*)/.exec(req.headers.range || ''), a = m ? Number(m[1]) : 0, b = m && m[2] ? Number(m[2]) : f.length - 1; res.writeHead(m ? 206 : 200, { 'Content-Type': 'video/mp4', 'Accept-Ranges': 'bytes', 'Content-Length': b - a + 1, ...(m ? { 'Content-Range': `bytes ${a}-${b}/${f.length}` } : {}) }); return res.end(f.subarray(a, b + 1)); }
   if (u.pathname.startsWith('/off/')) { nv.bad.push(req.url); return say(200, {}); }
   if (u.pathname === '/storage/v1/object/public/avatars/originals/fox.svg' || u.pathname === '/p/logo.svg') { const l = u.pathname.endsWith('logo.svg'); res.writeHead(200, { 'Content-Type': 'image/svg+xml' }); return res.end(l ? '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="160"><text x="0" y="120" font-family="Georgia" font-size="120" fill="#fff">Made up</text></svg>' : '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><rect width="200" height="200" fill="#24507a"/><circle cx="100" cy="110" r="58" fill="#f08a3c"/></svg>'); }
   if (u.pathname.startsWith('/p/')) { const wide = u.pathname.includes('/b'), n = parseInt(u.pathname.replace(/\D/g, ''), 10) || 1; res.writeHead(200, { 'Content-Type': 'image/svg+xml' }); return res.end(`<svg xmlns="http://www.w3.org/2000/svg" width="${wide ? 1280 : 300}" height="${wide ? 720 : 450}"><rect width="100%" height="100%" fill="hsl(${n * 47},45%,38%)"/><circle cx="50%" cy="60%" r="90" fill="hsl(${n * 47 + 40},60%,60%)"/></svg>`); }
@@ -173,6 +175,23 @@ ok(img.status === 200 && (await a.req('GET', '/api/src/nuvio/img?u=aHR0cDovLzEyN
   await a.req('POST', '/api/src/nuvio/stream', { id: 'movie|tt4', key: v.streams[1].key }); v = await get(at);
   ok(!v.auto && v.chosen === v.streams[1].key && (await nuvio.chosenStream('movie|tt4')).url.endsWith('/b.mp4'), 'one chosen: it is what plays');
   await a.req('POST', '/api/src/nuvio/stream', { id: 'movie|tt4', key: 'auto' });
+  // A version whose file is gone answers with a short silent picture: Auto goes on to the next, and it is last from then on.
+  {
+    const { execFileSync } = await import('node:child_process'), { settings } = await import('../lib/config.js'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tf-vers-'));
+    const make = (n, sound) => { const f = path.join(dir, `${n}.mp4`); execFileSync(settings.ffmpeg, ['-v', 'error', '-f', 'lavfi', '-i', 'color=c=blue:s=320x180:d=4', ...(sound ? ['-f', 'lavfi', '-i', 'sine=d=4'] : []), '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-shortest', '-movflags', '+faststart', f]); return fs.readFileSync(f); };
+    nv.files = { 'gone.mp4': make('gone'), 'gone2.mp4': make('gone2'), 'whole.mp4': make('whole', true) };
+    fs.rmSync(dir, { recursive: true, force: true });
+    const id = 'movie|tt5', list = () => get(`/api/src/nuvio/streams/${encodeURIComponent(id)}`), open = () => a.req('GET', `/api/src/nuvio/item/${encodeURIComponent(id)}?q=1080`);
+    const was = await list(); let o = await open();
+    ok(o.status === 200 && o.body.tracks.audio.length === 1 && o.body.stream.lines.includes('whole'), 'two versions that were only a stand-in are passed over for one that plays');
+    let now = await list();
+    ok(now.auto && now.streams.map(s => s.lines[1] + (s.dead ? '!' : '')).join() === 'whole,gone!,gone2!' && now.chosen === now.streams[0].key, 'they are last, and said to be');
+    nv.read = []; await open(); ok(!nv.read.some(f => f.startsWith('gone')), 'and aren’t asked for again');
+    await a.req('POST', '/api/src/nuvio/stream', { id, key: was.streams[0].key }); o = await open();
+    ok(o.status === 404 && o.body.code === 'VERSION_GONE' && /Choose another/.test(o.body.error), 'one chosen by name is tried, and said to be gone: nothing else plays in its place');
+    await a.req('POST', '/api/src/nuvio/stream', { id, key: 'auto' }); ok((await open()).status === 200, 'back to Auto: the one that plays');
+    nv.files = null;
+  }
   ok((await get(at)).auto && (await nuvio.chosenStream('movie|tt4')).url.endsWith('/a.mp4') && (await a.req('GET', '/api/src/youtube/streams/x')).status >= 400, 'back to Auto; a source without add-ons has none of this');
   const cats = (await get('/api/src/nuvio/section/x/catalogs')).catalogs, top = cats[0];
   ok(cats.map(c => `${c.kind}/${c.title}/${c.genres.length}${c.always ? '!' : ''}`).join() === 'Movies/Popular/2,Series/Popular/0,Movies/Movies by Year/2!', 'the catalogs to look through, with their genres');
@@ -298,6 +317,22 @@ else {
       ok(await t.ev('!!document.querySelector(".title-logo") && /48 min/.test(document.querySelector(".ep").textContent) && !!document.querySelector("#tp-lib") && !!document.querySelector("#tp-trailer")') && !(await wide()), `${label}: a show has its logo, trailer and library button, and its episodes their length`);
       ok(true, `${label}: a show opens on its season with the episode left partway`);
       await shot('4-show');
+      // Search: the nearest titles once each with every place that has them (here with two made-up services beside Nuvio).
+      await t.ev(`(async () => { const at = performance.getEntriesByType('resource').map(r => r.name).find(n => /\\/core\\.js/.test(n)), { session } = await import(at); session.netflix = session.disney = session.hulu = true;
+        const real = window.fetch, say = (items, more) => new Response(JSON.stringify({ items, channels: [], ...more }), { headers: { 'Content-Type': 'application/json' } });
+        window.asked = []; window.fetch = (u, o) => { const m = /\\/api\\/src\\/(netflix|disney|hulu|youtube)\\/search/.exec(String(u)); if (!m) return real(u, o); if (m[1] === 'youtube') return Promise.resolve(say([])); window.asked.push(m[1]); return new Promise(r => setTimeout(() => r(m[1] === 'netflix' ? say([{ sk: 'netflix', id: '7', type: 'movie', title: 'The Long Field' }, { sk: 'netflix', id: '8', type: 'movie', title: 'Nothing like it' }]) : m[1] === 'disney' ? say([{ sk: 'disney', id: 'x', type: 'movie', title: 'Long Field Stories' }, { sk: 'disney', id: 'y', type: 'movie', title: 'Tales of a Long Field' }]) : say([], { busy: true })), m[1] === 'disney' ? 1200 : 300)); }; })()`);
+      await t.ev('document.querySelector("#search").value = "long field"; document.querySelector("#search").dispatchEvent(new Event("input"))'); await t.until('document.querySelectorAll("#search-drop .sd-row").length === 1 && /Search all services/.test(document.querySelector("#search-drop").textContent)', 8000);
+      ok(await t.ev('window.asked.length === 0'), `${label}: the list under the box asks no streaming service`);
+      await shot('5-drop');
+      await t.ev('document.querySelector("#search-drop .sd-more").click()'); await t.until('/be searched once/.test(document.querySelector(".search-page").textContent) && document.querySelectorAll(".sr-one").length === 1 && document.querySelectorAll(".sr-one .chip").length === 2', 8000);
+      ok(await t.ev('/Searching Disney/.test(document.querySelector(".search-page").textContent)'), `${label}: results as they come, and which service is still looking`);
+      await t.until('document.querySelectorAll(".sr-one").length === 2', 8000);
+      const sp = JSON.parse(await t.ev('JSON.stringify({ tops: [...document.querySelectorAll(".sr-one")].map(x => x.querySelector("h3").textContent + ":" + [...x.querySelectorAll(".chip")].map(c => c.textContent).join("+")), heads: [...document.querySelectorAll(".search-page h2")].map(x => x.textContent), chips: [...document.querySelectorAll("[data-chip]")].map(x => x.textContent), text: document.querySelector(".search-page").textContent })'));
+      ok(sp.tops.join() === 'The Long Field:Netflix+Nuvio,Long Field Stories:Disney+' && sp.heads.join() === 'Top results,Disney+' && sp.chips.join() === 'All,Netflix,Disney+,Nuvio' && !/Nothing like it/.test(sp.text) && !/Searching/.test(sp.text) && !(await wide()), `${label}: one entry for a title in two places, then what else each has (${sp.tops})`);
+      await shot('6-search');
+      await t.ev('[...document.querySelectorAll("[data-chip]")].find(x => x.textContent === "Netflix").click()');
+      ok(await t.ev('/Nothing like it/.test(document.querySelector(".search-page").textContent) && !document.querySelector(".sr-top") && document.querySelector("[data-chip].on").textContent === "Netflix"'), `${label}: one service alone has everything it answered`);
+      await shot('7-search-one');
       await t.ev('location.hash="#/settings/source/nuvio"'); await t.until('!!document.querySelector("[data-act=nv-signout]")', 8000);
       ok(/ProfileAlex/.test((await t.ev('document.querySelector("[data-act=nv-profile]").textContent')).replace(/\s/g, '')) && !(await wide()), `${label}: Settings has the profile, the streaming server and signing out`);
       await shot('5-settings');

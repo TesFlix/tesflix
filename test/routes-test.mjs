@@ -55,6 +55,12 @@ for (const id of ['netflix', ...WEB.keys()]) {
   ok(r.status === 200 && r.body && Array.isArray(r.body.browse), `GET /api/src/${id}/home answers as ${id}'s own rows (${r.status}, ${r.body && Array.isArray(r.body.browse) ? `${r.body.browse.length} rows` : 'no rows'})`);
 }
 
+// …and their search, for the results page: nothing for one not signed in to, and never a source's.
+for (const id of ['netflix', ...WEB.keys()]) {
+  const r = await req('GET', `/api/src/${id}/search?q=dune`);
+  ok(r.status === 200 && r.body && Array.isArray(r.body.items) && !r.body.items.length && !r.body.busy, `GET /api/src/${id}/search answers as ${id}'s own (${r.status})`);
+}
+
 // Every service offered only where it can run (`needs` in public/services.js) has that field in the session.
 const { SERVICES } = await import('../public/services.js');
 const sess = (await req('GET', '/api/session')).body || {}, missing = SERVICES.filter(s => s.needs && typeof sess[s.needs] !== 'boolean').map(s => `${s.id}: ${s.needs}`);
@@ -217,7 +223,7 @@ ok((await req('POST', '/api/tips/seen', { tip: 'other', names: [] })).status ===
     'GET /api/profiles', 'POST /api/profiles/ask', 'POST /api/profiles/switch', 'POST /api/pair', 'GET /api/pair/:code/status', ...car,
     ...svc('/api/remote', ['session', 'events'], ['queue', 'name', 'cmd']), ...svc('/api/watch', ['session', 'events', 'clock', 'mirror', 'art', 'view', 'subs/:sub'], ['cmd', 'leave']),
     'GET /api/sources', 'POST /api/sources/:sk', 'GET /api/sources/:sk/libraries', 'POST /api/sources/:sk/libraries', 'POST /api/sources/:sk/streams/remove', 'POST /api/sources/:sk/refresh', 'POST /api/sources/:sk/remove', // (their own Live TV's: eight hex digits)
-    'GET /api/stream/:sk/:id', 'GET /api/src/netflix/home', 'GET /api/src/prime/home', 'GET /api/src/prime/search', 'GET /api/src/appletv/home', 'GET /api/src/appletv/search', 'GET /api/src/netflix/item/:id', 'GET /api/src/netflix/next/:id', 'POST /api/src/netflix/progress',
+    'GET /api/stream/:sk/:id', 'GET /api/src/netflix/home', 'GET /api/src/netflix/search', 'GET /api/src/prime/home', 'GET /api/src/prime/search', 'GET /api/src/appletv/home', 'GET /api/src/appletv/search', 'GET /api/src/netflix/item/:id', 'GET /api/src/netflix/next/:id', 'POST /api/src/netflix/progress',
     'GET /api/src/ytv/item/:id', 'GET /api/src/ytv/next/:id', 'POST /api/src/ytv/progress', 'GET /api/src/prime/item/:id', 'GET /api/src/prime/next/:id', 'GET /api/src/appletv/next/:id', 'GET /api/src/appletv/item/:id',
     ...svc('/api/src/:sk', ['home', 'section/:key', 'section/:key/:what', 'search', 'children/:id', 'item/:id', 'next/:id', 'streams/:id', 'music/:key', 'music/:key/:what', 'mpl/:id', 'tracks/:id', 'img', 'subs/:id/:sub', 'live/groups', 'live/channels', 'live/guide'], ['progress', 'watched', 'library', 'stream', 'live/fav']),
     'GET /api/src/tv/live/groups', 'GET /api/src/tv/live/channels', 'POST /api/plexlive/enable', // (Plex Channels: their own switch)

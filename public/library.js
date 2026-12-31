@@ -1,13 +1,15 @@
 // Library pages: a library's grid, a film, a show and its seasons, collections, and Search.
 import { $, esc, enc, onPhone, CHOOSE } from './util.js';
 import { guestSearched, nextBtn, whereLine } from './guest.js';
-import { goTo } from './util.js';
+import { goTo, routeNow } from './util.js';
 import { HELD, backdrop, chrome, gameAttrs, gameSub, gamesIndex, matchGames, route } from './app.js';
-import { PLAY_DARK, allSections, api, left, refreshing, sectionCache, sized, smooth, sourceName, sources, toast, versionChoice, view } from './core.js';
+import { PLAY_DARK, allSections, api, left, refreshing, sectionCache, session, sized, smooth, sourceName, sources, toast, versionChoice, view } from './core.js';
 import { hevcNow } from './playback.js';
-import { card, channelTile, fromAddons, epCard, epCode, itemAttr, itemKey, itemsByKey, leftLong, pageArt, playHref, skeletonGrid, skeletonRows, skeletonShow } from './cards.js';
+import { card, channelTile, fromAddons, epCard, epCode, itemAttr, itemHref, itemKey, itemsByKey, leftLong, pageArt, playHref, skeletonGrid, skeletonRows, skeletonShow } from './cards.js';
 import { fitMeta } from './billboard.js';
 import { musicResults, showMusic, wireMusicResults } from './music.js';
+import { APPS, arrange, isMusic } from './search.js';
+import { serviceOf } from './services.js';
 import { MORE_SVG, openVersions, setSaved } from './watched.js';
 
 // A phone's title page only (style.css .ph-only): Start over's and Up Next's marks, and the season button's chevron.
@@ -435,10 +437,45 @@ function wireVersions(sk, id) {
 // Search as you type: each source's results appear as soon as it answers
 // (your library first, YouTube when it's back); older answers are ignored.
 let searchSeq = 0;
-// A search's results are kept ten minutes: come back to (closing what was opened from them, Back), they show as they were,
-// where they were, without searching again. Pulled down to refresh, it searches again; one a source failed in isn't kept.
-const searchKept = new Map(); // `${only}|${q}` -> {at, results, games}
+// A search's answers are kept ten minutes: come back to (closing what was opened from them, Back), they show as they were,
+// where they were, and only what hadn't answered is asked. Pulled down to refresh, everything is asked again.
+const searchKept = new Map(); // `${only}|${q}` -> {at, answers: Map(sk -> answer), games, chip}
 const SEARCH_KEPT = 10 * 60e3;
+const SHORT = { prime: 'Prime Video' };
+/** The streaming services signed in to here that a search asks: each search is a page read in the service's own tab on the
+ *  server, so the results page asks them, and never what is typed as it is typed. A guest's are fewer (guest.js). */
+export const searchedApps = () => (CHOOSE ? guestSearched().map(s => s.id) : APPS.filter(id => session[id])).map(id => ({ id, kind: id, app: true, name: placeName(id) }));
+export const placeName = (sk) => SHORT[sk] || sourceName(sk) || (serviceOf(sk) || {}).name || sk;
+/** Places in the order they are named: your own libraries, the streaming services, then what add-ons have, then the rest. */
+export const inOrder = (list) => { const at = (s) => s.kind === 'plex' || s.kind === 'jellyfin' ? 0 : s.app ? 1 : s.kind === 'nuvio' ? 2 : s.kind === 'stremio' ? 3 : s.kind === 'youtube' ? 5 : s.kind === 'twitch' ? 6 : s.kind === 'spotify' || s.kind === 'ytmusic' ? 7 : 4; return list.map((s, i) => ({ s, i })).sort((a, b) => at(a.s) - at(b.s) || a.i - b.i).map(x => x.s); };
+const listed = (names) => names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+
+// One title and every place that has it: pressed on its picture or first place, the first one opens.
+function topCard(g) {
+  const pic = g.items.find(i => i.poster) || g.items.find(i => i.art || i.thumb) || g.items[0], art = pic.poster || pic.art || pic.thumb;
+  return `<article class="sr-one"><a class="art" href="${itemHref(g.items[0])}" tabindex="-1" aria-hidden="true">${art ? `<img src="${sized(art, 300, 450)}" alt="" loading="lazy">` : ''}</a>
+    <div class="sr-txt"><h3>${esc(g.title)}</h3><p>${esc([g.type === 'show' ? 'Show' : g.type === 'movie' ? 'Movie' : '', g.year || ''].filter(Boolean).join(', '))}</p>
+    <div class="sr-at">${g.items.map((i, n) => `<a class="chip${n ? '' : ' on'}" href="${itemHref(i)}"${itemAttr(i)} aria-label="${esc(`${g.title} on ${placeName(i.sk)}`)}">${esc(placeName(i.sk))}</a>`).join('')}</div></div></article>`;
+}
+const filmCard = (i) => card(i, !i.poster);
+const gameCard = (g) => `<a class="card g-card" ${gameAttrs(g)}><div class="art g-art g-${esc(g.source)}">${g.art ? `<img src="${esc(g.art)}" alt="" loading="lazy">` : `<span class="g-name">${esc(g.name)}</span>`}</div><span class="t">${esc(g.name)}</span><span class="s">${esc(gameSub(g))}</span></a>`;
+// The page's parts put in place: one that is the same as before is left alone (a row stays where it was scrolled to).
+function place(page, parts) {
+  const had = new Map([...page.children].map(e => [e.dataset.k, e])), keep = new Set(parts.map(p => p.k));
+  for (const [k, e] of had) if (!keep.has(k)) e.remove();
+  parts.forEach((p, i) => {
+    let e = had.get(p.k);
+    if (!e || e.drawn !== p.html) {
+      const held = e && e.contains(document.activeElement) && document.activeElement.dataset.chip, n = document.createElement('section');
+      n.dataset.k = p.k; n.drawn = p.html; n.innerHTML = p.html;
+      if (e) e.replaceWith(n);
+      e = n;
+      if (p.wire) p.wire(n);
+      if (held !== undefined && held !== false && held !== null) { const b = [...n.querySelectorAll('[data-chip]')].find(x => x.dataset.chip === held); if (b) b.focus({ preventScroll: true }); }
+    }
+    if (page.children[i] !== e) page.insertBefore(e, page.children[i] || null);
+  });
+}
 export async function showSearch(q, only) {
   const seq = ++searchSeq;
   await allSections();
@@ -448,43 +485,53 @@ export async function showSearch(q, only) {
   if (document.activeElement !== $('search')) $('search').value = q;
   if (!view.querySelector('.search-page')) view.innerHTML = '<div class="search-page"></div>';
   const page = view.querySelector('.search-page');
-  const results = [];
-  let games = [];
-  const srcs = only ? sources().filter(x => x.kind === only) : CHOOSE ? [...sources(), ...guestSearched()] : sources();
-  const k = `${only || ''}|${q}`, kept = searchKept.get(k), useKept = !!kept && !refreshing() && Date.now() - kept.at < SEARCH_KEPT;
-  const entry = { at: 0, results, games: [] };
-  let failed = false;
-  if (!only && !useKept) gamesIndex().then(list => { games = matchGames(list, q); entry.games = games; draw(left > 0); });
-  const draw = (pending) => {
-    if (seq !== searchSeq) return;
-    const all = results.flatMap(r => r.items || []);
-    const spot = all.filter(i => i.sk === 'spotify'), ytm = all.filter(i => i.sk === 'ytmusic');
-    const service = (i) => i.sk === 'spotify' || i.sk === 'ytmusic'; // (a music service, shown under its own name)
-    const isMusic = (i) => ['track', 'album', 'artist', 'mplaylist'].includes(i.type);
-    const music = all.filter(i => !service(i) && isMusic(i)); // (your own library's music: Plex or Jellyfin)
-    const items = all.filter(i => i.type !== 'video' && !service(i) && !isMusic(i));
-    const vids = all.filter(i => i.type === 'video');
-    const chans = results.flatMap(r => r.channels || []);
-    page.innerHTML = `<h1>${only ? `On ${{ spotify: 'Spotify', ytmusic: 'YouTube Music', twitch: 'Twitch' }[only] || 'YouTube'}: ` : 'Results for '}“${esc(q)}”</h1>
-      ${only ? `<p class="search-all"><a class="btn ghost" href="#/search/${enc(q)}">Search everything</a></p>` : ''}
-      ${items.length ? `<h2>Movies and shows</h2><div class="grid">${items.map(i => card(i)).join('')}</div>` : ''}
-      ${chans.length ? `<h2>Channels</h2><div class="row">${chans.map(channelTile).join('')}</div>` : ''}
-      ${music.length ? `<h2>Music</h2><div class="search-music" data-of="lib">${musicResults(music)}</div>` : ''}
-      ${spot.length ? `${only ? '' : '<h2>Spotify</h2>'}<div class="search-music" data-of="spotify">${musicResults(spot)}</div>` : ''}
-      ${ytm.length ? `${only ? '' : '<h2>YouTube Music</h2>'}<div class="search-music" data-of="ytmusic">${musicResults(ytm)}</div>` : ''}
-      ${vids.length ? `${only ? '' : '<h2>YouTube</h2>'}<div class="vgrid">${vids.map(i => card(i, true)).join('')}</div>` : ''}
-      ${games.length ? `<h2>Games</h2><div class="row g-row">${games.map(g => `<a class="card g-card" ${gameAttrs(g)}><div class="art g-art g-${esc(g.source)}">${g.art ? `<img src="${esc(g.art)}" alt="" loading="lazy">` : `<span class="g-name">${esc(g.name)}</span>`}</div><span class="t">${esc(g.name)}</span><span class="s">${esc(gameSub(g))}</span></a>`).join('')}</div>` : ''}
-      ${pending ? '<p class="loading">Searching…</p>' : !all.length && !chans.length && !games.length ? '<p class="muted">No matches. Try fewer letters.</p>' : ''}`;
-    if (music.length) wireMusicResults(page.querySelector('.search-music[data-of="lib"]'), music);
-    if (spot.length) wireMusicResults(page.querySelector('.search-music[data-of="spotify"]'), spot);
-    if (ytm.length) wireMusicResults(page.querySelector('.search-music[data-of="ytmusic"]'), ytm);
-  };
-  if (useKept) { results.push(...kept.results); games = kept.games; draw(false); return; }
-  let left = srcs.length;
-  draw(true);
-  await Promise.all(srcs.map(src => api(`/api/src/${src.id}/search?q=${enc(q)}`).catch(() => { failed = true; return { items: [], channels: [] }; })
-    .then(r => { results.push(r); left--; draw(left > 0); })));
-  if (seq !== searchSeq || failed) return;
-  entry.at = Date.now(); searchKept.delete(k); searchKept.set(k, entry);
+  const srcs = inOrder(only ? sources().filter(x => x.kind === only) : [...sources(), ...searchedApps()]);
+  const k = `${only || ''}|${q}`, kept = searchKept.get(k), entry = kept && !refreshing() && Date.now() - kept.at < SEARCH_KEPT ? kept : { at: Date.now(), answers: new Map(), games: [], chip: '' };
+  searchKept.delete(k); searchKept.set(k, entry);
   if (searchKept.size > 20) searchKept.delete(searchKept.keys().next().value);
+  const asked = srcs.filter(s => !entry.answers.has(s.id)), waiting = new Set(asked), busy = [], failed = [];
+  const here = () => seq === searchSeq && page.isConnected && routeNow().startsWith('#/search/');
+
+  const draw = () => {
+    if (!here()) return;
+    const got = srcs.filter(s => entry.answers.has(s.id)).map(s => ({ s, sk: s.id, ...entry.answers.get(s.id) }));
+    const { top, rows } = arrange(got, q), of = (sk) => rows.find(r => r.sk === sk) || { all: [], films: [] };
+    const chans = got.flatMap(g => g.channels || []), chips = [];
+    const parts = [{ k: 'title', html: `<h1>${only ? `On ${esc(placeName(only))}: ` : 'Results for '}“${esc(q)}”</h1>${only ? `<p class="search-all"><a class="btn ghost" href="#/search/${enc(q)}">Search everything</a></p>` : ''}` }];
+    const body = [];
+    if (!only && !entry.chip && top.length) body.push({ k: 'top', html: `<h2>Top results</h2><div class="sr-top">${top.map(topCard).join('')}</div>` });
+    // (One place alone, by its chip or on its own search page: everything it answered, in a grid.)
+    for (const g of got) {
+      const alone = only || entry.chip === g.sk, f = alone ? of(g.sk).all : of(g.sk).films.slice(0, 20), vids = (g.items || []).filter(i => i.type === 'video'), tunes = (g.items || []).filter(isMusic), name = placeName(g.sk);
+      if (of(g.sk).all.length || vids.length || tunes.length) chips.push([g.sk, name]);
+      if (!alone && entry.chip) continue;
+      const head = (t) => alone ? '' : `<h2>${esc(t)}</h2>`;
+      if (f.length) body.push({ k: `${g.sk}/films`, html: `${head(name)}<div class="${alone ? (f.some(i => i.poster) ? 'grid' : 'vgrid') : 'row'}">${f.map(alone && f.some(i => i.poster) ? i => card(i) : filmCard).join('')}</div>` });
+      if (vids.length) body.push({ k: `${g.sk}/videos`, html: `${f.length ? '' : head(name)}<div class="${alone ? 'vgrid' : 'row'}">${(alone ? vids : vids.slice(0, 12)).map(i => card(i, true)).join('')}</div>` });
+      if (tunes.length) body.push({ k: `${g.sk}/music`, html: `${head(of(g.sk).all.length ? `${name} · Music` : name)}<div class="search-music">${musicResults(alone ? tunes : tunes.filter(i => i.type === 'track').slice(0, 4).concat(tunes.filter(i => i.type !== 'track').slice(0, 16)))}</div>`, wire: (el) => wireMusicResults(el, alone ? tunes : tunes.filter(i => i.type === 'track').slice(0, 4)) });
+    }
+    if (chans.length) { chips.push([':live', 'Live TV']); if (!entry.chip || entry.chip === ':live') body.push({ k: 'chans', html: `<h2>Channels</h2><div class="row">${chans.map(channelTile).join('')}</div>` }); }
+    if (entry.games.length) { chips.push([':games', 'Games']); if (!entry.chip || entry.chip === ':games') body.push({ k: 'games', html: `<h2>Games</h2><div class="row g-row">${entry.games.map(gameCard).join('')}</div>` }); }
+    if (!only && chips.length > 1) parts.push({ k: 'chips', html: `<div class="chips br-row" role="group" aria-label="Show">${[['', 'All'], ...chips].map(([v, l]) => `<button class="chip${v === entry.chip ? ' on' : ''}" type="button" data-chip="${esc(v)}" aria-pressed="${v === entry.chip}">${esc(l)}</button>`).join('')}</div>`,
+      wire: (el) => { el.onclick = (e) => { const b = e.target.closest('[data-chip]'); if (b) { entry.chip = b.dataset.chip; draw(); } }; } });
+    const left = [...waiting], apps = left.filter(s => s.app).map(s => s.name);
+    const say = left.length ? (left.length === apps.length && apps.length < 4 ? `Searching ${listed(apps)}…` : 'Searching…') : !chips.length ? 'No matches. Try fewer letters.' : '';
+    const notes = [say, busy.length ? `${listed(busy)} can be searched once what’s playing there stops.` : '', failed.length ? `${listed(failed)} didn’t answer.` : ''].filter(Boolean);
+    place(page, [...parts, ...body, ...(notes.length ? [{ k: 'say', html: notes.map(t => `<p class="muted" role="status">${esc(t)}</p>`).join('') }] : [])]);
+  };
+  if (!only) gamesIndex().then(list => { entry.games = matchGames(list, q); draw(); });
+  draw();
+  const ask = async (s) => {
+    try {
+      const r = await api(`/api/src/${s.id}/search?q=${enc(q)}`, s.app ? { timeout: 45000 } : {});
+      if (r.busy) busy.push(s.name); else entry.answers.set(s.id, r);
+    } catch { if (s.app) failed.push(s.name); }
+    waiting.delete(s);
+    draw();
+  };
+  // The streaming services a few at a time, and a moment after the page is up: a title opened from the list under the box
+  // has this page behind it for an instant, and nothing is asked for that.
+  const apps = asked.filter(s => s.app);
+  const lane = async () => { for (let s; here() && (s = apps.shift());) await ask(s); };
+  await Promise.all([...asked.filter(s => !s.app).map(ask), new Promise(r => setTimeout(r, 400)).then(() => Promise.all([lane(), lane(), lane()]))]);
 }

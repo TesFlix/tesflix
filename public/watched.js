@@ -76,7 +76,7 @@ export async function openVersions(it) {
   const all = r.streams || [], row = (key, on, b, lines, off) => `<button class="vers-row${on ? ' on' : ''}" type="button" data-v="${esc(key)}"${on ? ' aria-current="true"' : ''}${off ? ' disabled' : ''}><b>${esc(b)}</b>${lines.map(l => `<span>${esc(l)}</span>`).join('')}</button>`;
   if (!all.length) { list.innerHTML = `<p class="muted" role="status">${esc(r.error || 'None of your add-ons has a stream for this.')}</p>`; return; }
   // (Auto: the first that plays, or one like the episode before had. A torrent plays only through a streaming server.)
-  list.innerHTML = row('auto', r.auto, 'Auto', []) + all.map(s => row(s.key, !r.auto && s.key === r.chosen, s.name || s.addon, [...(s.lines || []), ...(s.playable ? [] : [s.torrent && !r.server ? 'Needs a streaming server' : 'Can’t play here'])], !s.playable)).join('');
+  list.innerHTML = row('auto', r.auto, 'Auto', []) + all.map(s => row(s.key, !r.auto && s.key === r.chosen, s.name || s.addon, [...(s.lines || []), ...(s.dead ? ['Didn’t play'] : []), ...(s.playable ? [] : [s.torrent && !r.server ? 'Needs a streaming server' : 'Can’t play here'])], !s.playable)).join('');
   list.onclick = async (e) => {
     const b = e.target.closest('[data-v]');
     if (!b) return;

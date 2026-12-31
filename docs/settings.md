@@ -138,6 +138,7 @@ Diagnostics tests the one in use and, if it fails, names the ones that work; the
 - **Playback details**: the (i) button in a video's tools on a main screen shows the picture, bitrate, route and how it is drawing.
 - **The address bar** shows your TesFlix address only. Back, Forward and reload work as usual. A bookmark opens Home.
 - **The full-screen music player** returns to the bar above the dock when pulled down, or with ⌄.
+- **Search** shows the closest titles first, each once with every place that has it, then a row for each service. The buttons above them show one service alone, with everything it found. The results page also asks the streaming services you're signed in to; one that is playing something can be searched once it stops.
 - **On a phone** the header has the page's name, a search button that opens the search field in its place (**Cancel** closes it) and the settings button. The dock is a bar at the foot of the screen: Home, Watch, Music, Games. Watch and Music open a sheet from the bottom with every app of theirs, the one you are in lit; tap the tab again, the dimmed page or drag the sheet down to close it. Hold an app in the sheet to pin it: one pin takes a fifth place in the bar, two or three become **Pinned**, which opens them as a short column. Hold a pin to remove it.
 - **A film or show on a phone** opens with its art across the top: Resume and ⋯ under its name, then Start over and **Up Next**. A show's season is one button that opens every season as a sheet; its episodes run down the page. In the player the picture stands at the top, with the controls and the season's episodes under it; turned on its side, the controls lie over the picture. Every player menu opens as a sheet. The phone's own brightness sets the picture's.
 - **Pull down to refresh.** At the top of a service's page, draw a finger down and let go once the button turns white. The page is read again from the service. Up on a controller at the very top does the same.
@@ -356,8 +357,8 @@ Add it under Settings → Sources → Watch, scan the code with your phone, sign
 - **Add-ons** are the ones your Nuvio profile has. Add, remove and arrange them in Nuvio's own app; TesFlix reads them again every ten minutes. Plugins and Nuvio's media server connections aren't read.
 - **What you watch** is saved to your Nuvio profile, so your other Nuvio apps carry on from the same place.
 - **A profile with a PIN** asks for it when you choose it. Nuvio checks it; TesFlix doesn't keep it.
-- **Browse**, at the top of the Nuvio and Stremio pages, goes through your add-ons' catalogs by kind and genre.
-- **A title's page** has its trailer, **Library** to add it to your Nuvio or Stremio library or take it out, and **Versions**: what your add-ons have for it. For an episode, press and hold it and choose **Choose a version**.
+- **Browse**, at the top of the Nuvio and Stremio pages, goes through all your add-ons' catalogs by kind and genre. The page itself leaves out rows that mostly repeat the ones above them.
+- **A title's page** has its trailer, **Library** to add it to your Nuvio or Stremio library or take it out, and **Versions**: what your add-ons have for it. For an episode, press and hold it and choose **Choose a version**. 1080p comes first, then, for newer titles, the files posted nearest the release date. If a version turns out to be gone, **Auto** goes on to the next one, and **Versions** marks it “Didn’t play” for a day.
 - **Torrents** play through the same streaming server as [Stremio's](#stremio); its address and **Friends' torrents** are in Settings → Sources → Nuvio too.
 - **Your own Nuvio server:** set `NUVIO_SERVER` to its address.
 
