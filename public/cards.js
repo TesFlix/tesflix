@@ -26,7 +26,7 @@ export const leftLong = (s) => { s = Math.max(0, Math.round(s / 60)); return s >
  *  line under its name is its length and story on wider screens; a phone shows the length alone, or the time left of the
  *  one under way (.ep-left), and its list runs down the page (style.css .tp-eps). `attrs`: more attributes for the link. */
 export const epCard = (ep, cur, attrs = '') => {
-  const len = ep.duration ? `${Math.round(ep.duration / 60)} min` : '';
+  const len = [ep.duration ? `${Math.round(ep.duration / 60)} min` : '', ep.aired ? new Date(ep.aired).toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' }) : '', ep.score ? `★ ${esc(ep.score)}` : ''].filter(Boolean).join(' · '); // (the last two where its source sends them: Stremio, Nuvio)
   const going = ep.viewOffset > 0 && !ep.watched && ep.duration > 0;
   return `<a class="ep${cur ? ' current' : ''}" href="${playHref(ep)}"${attrs}>
       <div class="art">${ep.thumb ? `<img loading="lazy" src="${sized(ep.thumb, 680, 383)}" alt="">` : `<span class="noart">${esc(ep.title)}</span>`}${progBar(ep)}${ep.watched ? '<span class="done">✓</span>' : ''}</div>
@@ -38,6 +38,8 @@ export const epCard = (ep, cur, attrs = '') => {
 // press, or ⋯ on a show page, opens their actions. Remembered by "sk/id" for that sheet.
 export const itemsByKey = new Map();
 const kindOf = (sk) => (sources().find(x => x.id === sk) || {}).kind;
+/** A source made of add-ons (Stremio, Nuvio): its titles have a library, versions and a trailer. */
+export const fromAddons = (sk) => ['stremio', 'nuvio'].includes(kindOf(sk));
 const keepsWatched = (it) => { const k = kindOf(it.sk); return k === 'plex' || k === 'jellyfin' ? ['movie', 'episode', 'season', 'show'].includes(it.type) : k === 'youtube' ? it.type === 'video' && !it.live : k === 'stremio' || k === 'nuvio' ? it.type === 'movie' || it.type === 'episode' : false; };
 export function itemKey(it) {
   if (!it || !it.sk || it.id == null || !keepsWatched(it)) return '';

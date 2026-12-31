@@ -105,7 +105,7 @@ export function report(state) {
   const t = player.currentTime, d = player.duration;
   if (!d) return;
   lastReport = Date.now();
-  api(`/api/src/${current.sk}/progress`, { body: { id: current.id, state, time: t, duration: d, ...(current.yt ? { yt: current.yt } : {}) } }).catch(() => {});
+  if (!current.trailer) api(`/api/src/${current.sk}/progress`, { body: { id: current.id, state, time: t, duration: d, ...(current.yt ? { yt: current.yt } : {}) } }).catch(() => {});
 }
 
 export function showControls(stay) {
@@ -687,6 +687,8 @@ export async function openPlayer(sk, id, here = false, opened = false) {
       // (A multi-view's last tile played on its own: a hidden Chrome's film is 'film' here, opened by its service first.)
       if (hop && hop.sk === sk && (hop.id === id || (hop.film && id === 'film')) && Date.now() - hop.at < 10 * 60e3) start = hop.t;
       sessionStorage.removeItem('tc-resume');
+      current.trailer = sk === 'youtube' && sessionStorage.getItem('tf-trailer') === String(id); // (a title's trailer, library.js: nothing follows it, and it keeps no place)
+      sessionStorage.removeItem('tf-trailer');
     } catch {}
     current.type = meta.type;
     current.prog = meta.prog || null; current.from = meta.from || 0;
@@ -694,7 +696,7 @@ export async function openPlayer(sk, id, here = false, opened = false) {
     current.began = meta.live && Number(meta.began) > 0 && Date.now() - Number(meta.began) < 24 * 3600e3 ? Number(meta.began) : 0; // (when a live stream began, ms: how long it has been live, by the LIVE key. Not for one on all day every day: "32860 hours" says nothing)
     current.markers = meta.markers || [];
     if (meta.type === 'episode') api(`/api/src/${sk}/next/${enc(id)}`).then(r => { if (current && current.id === id) current.nextEp = r.next; }).catch(() => {});
-    if (sk === 'youtube' && !meta.live && !inList()) askPick(id); // (the video YouTube would play after this one: Autoplay, below)
+    if (sk === 'youtube' && !meta.live && !inList() && !current.trailer) askPick(id); // (the video YouTube would play after this one: Autoplay, below)
     moreFor({ sk, id, live: !!meta.live, short: sk === 'youtube' && isShort(String(id)) }); // (More like this: public/morelike.js)
     if (meta.type === 'episode') { current.showId = meta.showId || null; current.season = meta.parentIndex; loadEps(); }
     current.thumb = meta.thumb || meta.art || null;

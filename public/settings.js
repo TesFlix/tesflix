@@ -273,7 +273,7 @@ export async function showSettings(section = 'sources', arg) {
          ${streamServerRows(s)}
          ${s.signedIn ? `${APART}<button class="set-row hold" data-act="st-signout"><span class="fill"></span><span class="lbl">Hold to sign out of Stremio</span></button>` : '<a class="set-row act" href="#/stremio-signin">Sign in to Stremio</a>'}`
       : s.kind === 'nuvio'
-      ? `<button class="set-row" data-act="nv-profile"><span class="set-label grow">Profile</span><span class="hint">${esc(s.profile)}</span>${CHEVRON}</button>
+      ? `<button class="set-row" data-act="nv-profile"><span class="set-label grow">Profile</span>${whoPic({ thumb: s.profilePic, title: s.profile }, 'set-av')}<span class="hint">${esc(s.profile)}</span>${CHEVRON}</button>
          ${streamServerRows(s)}
          ${APART}<button class="set-row hold" data-act="nv-signout"><span class="fill"></span><span class="lbl">Hold to sign out of Nuvio</span></button>`
       : s.kind === 'twitch'

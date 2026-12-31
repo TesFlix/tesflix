@@ -18,8 +18,8 @@ const ok = (cond, what) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${what}`); i
 
 // ---- A made-up Nuvio ------------------------------------------------------------------------------------------
 const KEY = 'sb_publishable_made_up_key', day = 864e5, t0 = Date.now();
-const nv = { down: false, approved: false, denied: false, exchanges: 0, refresh: 'r1', access: 'a1', n: 1, renewals: 0, early: false, ended: false, pushes: [], watchedPush: [], deletes: [], unwatched: [], logout: '', asked: [], nonce: '', bad: [],
-  profiles: [{ profile_index: 1, name: 'Alex', uses_primary_addons: false, pin_enabled: false }, { profile_index: 2, name: 'Kids', uses_primary_addons: true, pin_enabled: false }, { profile_index: 3, name: 'Private', uses_primary_addons: false, pin_enabled: true }],
+const nv = { down: false, approved: false, denied: false, exchanges: 0, refresh: 'r1', access: 'a1', n: 1, renewals: 0, early: false, ended: false, pushes: [], watchedPush: [], deletes: [], unwatched: [], saved: [], removed: [], pins: [], pinWait: 0, logout: '', asked: [], nonce: '', bad: [],
+  profiles: [{ profile_index: 1, name: 'Alex', uses_primary_addons: false, pin_enabled: false, avatar_id: 'fox' }, { profile_index: 2, name: 'Kids', uses_primary_addons: true, pin_enabled: false }, { profile_index: 3, name: 'Private', uses_primary_addons: false, pin_enabled: true }],
   addons: { 1: [{ url: `${NUVIO}/cat/manifest.json`, name: 'Films', enabled: true, sort_order: 1 }, { url: `${NUVIO}/st/manifest.json?key=s3cret&x=1`, name: 'Streams', enabled: true, sort_order: 2 }, { url: `${NUVIO}/off/manifest.json`, name: 'Off', enabled: false, sort_order: 0 }] },
   progress: { 1: [
     { content_id: 'tt2', content_type: 'series', video_id: 'tt2:1:2', season: 1, episode: 2, position: 600000, duration: 3000000, last_watched: t0 - day, progress_key: 'tt2_s1e2' },
@@ -28,22 +28,24 @@ const nv = { down: false, approved: false, denied: false, exchanges: 0, refresh:
   watched: { 1: [{ content_id: 'tt3', content_type: 'movie', title: 'Harbour Light', season: null, episode: null, watched_at: t0 }], 2: [] },
   library: { 1: [{ content_id: 'tt1', content_type: 'movie', name: 'Saltmarsh', poster: `${NUVIO}/p/1.svg`, background: `${NUVIO}/p/b1.svg`, genres: ['Drama'], release_info: '2024' }], 2: [] } };
 const TITLES = [['tt1', 'movie', 'Saltmarsh'], ['tt3', 'movie', 'Harbour Light'], ['tt4', 'movie', 'The Long Field'], ['tt5', 'movie', 'Low Water'], ['tt6', 'movie', 'Northbound'], ['tt7', 'movie', 'Paper Kites']];
-const meta = (id, type, name) => ({ id, type, name, poster: `${NUVIO}/p/${id.slice(2)}.svg`, background: `${NUVIO}/p/b${id.slice(2)}.svg`, releaseInfo: '2024', runtime: '115 min', description: `${name}, made up for this test.`, genres: ['Drama'],
-  ...(type === 'series' ? { videos: [[1, 1], [1, 2], [1, 3], [2, 1]].map(([s, e]) => ({ id: `${id}:${s}:${e}`, season: s, episode: e, title: `Part ${e}`, released: '2024-01-01T00:00:00Z', ...(s === 2 ? { streams: [{ name: 'With the title', url: `${NUVIO}/v/with.mp4` }] } : {}) })) } : {}) });
+const meta = (id, type, name) => ({ id, type, name, poster: `${NUVIO}/p/${id.slice(2)}.svg`, background: `${NUVIO}/p/b${id.slice(2)}.svg`, releaseInfo: '2024', runtime: '115 min', imdbRating: '8.1', ageRating: 'PG-13', logo: `${NUVIO}/p/logo.svg`, trailers: [{ source: 'not an id', type: 'Trailer' }, { source: 'aaaaaaaaaaa', type: 'Clip' }, { source: 'bbbbbbbbbbb', type: 'Trailer' }], description: `${name}, made up for this test.`, genres: ['Drama'],
+  ...(type === 'series' ? { videos: [[1, 1], [1, 2], [1, 3], [2, 1]].map(([s, e]) => ({ id: `${id}:${s}:${e}`, season: s, episode: e, title: `Part ${e}`, released: '2024-01-01T00:00:00Z', runtime: '48min', rating: '7.4', ...(s === 2 ? { streams: [{ name: 'With the title', url: `${NUVIO}/v/with.mp4` }] } : {}) })) } : {}) });
 const read = (req) => new Promise(r => { let b = ''; req.on('data', d => { b += d; }); req.on('end', () => { try { r(JSON.parse(b || '{}')); } catch { r({}); } }); });
 const srv = http.createServer(async (req, res) => {
   const u = new URL(req.url, NUVIO), body = await read(req), say = (status, j) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(j === undefined ? '' : JSON.stringify(j)); };
   // Its add-ons. (The one with "?key=" answers only when that comes with every ask.)
-  if (u.pathname === '/cat/manifest.json') return say(200, { id: 'cat', name: 'Films add-on', resources: ['catalog', 'meta'], types: ['movie', 'series'], idPrefixes: ['tt'], catalogs: [{ type: 'movie', id: 'top', name: 'Popular', extra: [{ name: 'search' }] }, { type: 'series', id: 'top', name: 'Popular' }] });
+  if (u.pathname === '/cat/manifest.json') return say(200, { id: 'cat', name: 'Films add-on', resources: ['catalog', 'meta'], types: ['movie', 'series'], idPrefixes: ['tt'], catalogs: [{ type: 'movie', id: 'top', name: 'Popular', extra: [{ name: 'search' }, { name: 'genre', options: ['Drama', 'Sci-Fi & Fantasy'] }] }, { type: 'series', id: 'top', name: 'Popular' }, { type: 'movie', id: 'year', name: 'Movies by Year', extra: [{ name: 'genre', isRequired: true, options: ['2024', '2023'] }] }] });
+  if (/genre=/.test(u.pathname)) { nv.genres = [...(nv.genres || []), u.pathname]; return say(200, { metas: TITLES.slice(0, 2).map(t => meta(...t)) }); }
   if (u.pathname.startsWith('/cat/catalog/movie/')) return say(200, { metas: TITLES.filter(t => !/search=/.test(u.pathname) || t[2].toLowerCase().includes(decodeURIComponent(/search=([^.]+)/.exec(u.pathname)[1]))).map(t => meta(...t)) });
   if (u.pathname.startsWith('/cat/catalog/series/')) return say(200, { metas: [meta('tt2', 'series', 'Ferry Road')] });
   if (u.pathname.startsWith('/cat/meta/')) { const id = decodeURIComponent(u.pathname.split('/').pop()).replace('.json', ''), t = [...TITLES, ['tt2', 'series', 'Ferry Road']].find(x => x[0] === id); return t ? say(200, { meta: meta(...t) }) : say(404, {}); }
   if (u.pathname.startsWith('/st/')) {
     if (u.searchParams.get('key') !== 's3cret' || u.searchParams.get('x') !== '1') { nv.bad.push(req.url); return say(403, {}); }
     if (u.pathname === '/st/manifest.json') return say(200, { id: 'st', name: 'Streams add-on', resources: ['stream'], types: ['movie', 'series'], idPrefixes: ['tt'], catalogs: [] });
-    return say(200, { streams: /tt2(%3A|:)2/.test(u.pathname) ? [] : [{ name: 'Streams', title: '1080p', url: `${NUVIO}/v/a.mp4` }] });
+    return say(200, { streams: /tt2(%3A|:)2/.test(u.pathname) ? [] : [{ name: 'Streams', title: '1080p', url: `${NUVIO}/v/a.mp4` }, { name: 'Streams 4K', title: 'HEVC\n12.4 GB', url: `${NUVIO}/v/b.mp4` }, { name: 'Peers', title: '720p', infoHash: 'a'.repeat(40), fileIdx: 0 }] });
   }
   if (u.pathname.startsWith('/off/')) { nv.bad.push(req.url); return say(200, {}); }
+  if (u.pathname === '/storage/v1/object/public/avatars/originals/fox.svg' || u.pathname === '/p/logo.svg') { const l = u.pathname.endsWith('logo.svg'); res.writeHead(200, { 'Content-Type': 'image/svg+xml' }); return res.end(l ? '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="160"><text x="0" y="120" font-family="Georgia" font-size="120" fill="#fff">Made up</text></svg>' : '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><rect width="200" height="200" fill="#24507a"/><circle cx="100" cy="110" r="58" fill="#f08a3c"/></svg>'); }
   if (u.pathname.startsWith('/p/')) { const wide = u.pathname.includes('/b'), n = parseInt(u.pathname.replace(/\D/g, ''), 10) || 1; res.writeHead(200, { 'Content-Type': 'image/svg+xml' }); return res.end(`<svg xmlns="http://www.w3.org/2000/svg" width="${wide ? 1280 : 300}" height="${wide ? 720 : 450}"><rect width="100%" height="100%" fill="hsl(${n * 47},45%,38%)"/><circle cx="50%" cy="60%" r="90" fill="hsl(${n * 47 + 40},60%,60%)"/></svg>`); }
   if (nv.down) return say(503, {});
   if (u.pathname === '/.well-known/nuvio') return say(200, { version: 1, service: 'nuvio', self_hosted: true, backend_url: NUVIO, publishable_key: KEY, capabilities: { tv_login: true } });
@@ -64,12 +66,16 @@ const srv = http.createServer(async (req, res) => {
   if (name === 'user') return say(200, { email: 'alex@example.com' });
   if (name === 'logout') { nv.logout = u.search; return say(204); }
   if (name === 'sync_pull_profiles') return say(200, nv.profiles);
+  if (name === 'get_avatar_catalog') return say(200, [{ id: 'fox', storage_path: 'originals/fox.svg', bg_color: '#123' }]);
+  if (name === 'verify_profile_pin') { nv.pins.push(body); return say(200, [{ unlocked: !nv.pinWait && p === 3 && body.p_pin === '2580', retry_after_seconds: nv.pinWait }]); }
+  if (name === 'sync_push_library_items') { nv.saved.push(body); nv.library[p] = [...(nv.library[p] || []), ...body.p_items]; return say(204); }
+  if (name === 'sync_delete_library_items') { nv.removed.push(body); nv.library[p] = (nv.library[p] || []).filter(x => !body.p_keys.some(k => k.content_id === x.content_id && k.content_type === x.content_type)); return say(204); }
   if (name === 'addons') return say(200, nv.addons[/eq\.(\d)/.exec(u.search)[1]] || []);
   if (name === 'sync_pull_library') return say(200, nv.library[p] || []);
   if (name === 'sync_pull_watch_progress') return say(200, nv.progress[p] || []);
   if (name === 'sync_pull_watched_items') return say(200, nv.watched[p] || []);
   if (name === 'sync_push_watch_progress') { nv.pushes.push(body); return say(204); }
-  if (name === 'sync_push_watched_items') { nv.watchedPush.push(body); return say(204); }
+  if (name === 'sync_push_watched_items') { nv.watchedPush.push(body); nv.watched[p] = [...(nv.watched[p] || []), ...body.p_items]; return say(204); }
   if (name === 'sync_delete_watch_progress') { nv.deletes.push(body); nv.progress[p] = (nv.progress[p] || []).filter(x => !body.p_keys.includes(x.progress_key)); return say(204); }
   if (name === 'sync_delete_watched_items') { nv.unwatched.push(body); return say(204); }
   say(404, {});
@@ -105,8 +111,12 @@ const settled = async () => { for (let i = 0; i < 40; i++) { const s = await get
   const rows = nuvio.addonsOf([{ url: 'stremio://b.test/x/manifest.json', sort_order: 2 }, { url: 'https://a.test/manifest.json?k=1', name: 'A', sort_order: 1 }, { url: 'https://a.test/manifest.json?k=1', sort_order: 3 }, { url: 'https://c.test', sort_order: 4 }, { url: 'https://d.test/manifest.json', enabled: false }, { url: 'nonsense' }, null]);
   ok(rows.map(r => r.base + r.q).join() === 'https://a.test?k=1,https://b.test/x,https://c.test', 'add-ons in Nuvio’s order, with what follows a link’s “?”; none twice, none switched off');
   ok(nuvio.profilesOf([]).length === 1 && nuvio.profilesOf(null)[0].id === 1, 'an account with no profile listed yet has its first');
+  const { catalogName } = await import('../lib/addons.js');
+  ok([['Popular', 'movie'], ['Popular Movies', 'movie'], ['Movies by Year', 'movie'], ['Airing Today', 'series'], ['New and Returning Series', 'series'], ['Top TV Shows', 'series'], ['Sports', 'tv'], ['Extras', 'other']].map(x => catalogName(...x)).join() === 'Popular Movies,Popular Movies,Movies by Year,Airing Today Series,New and Returning Series,Top TV Shows,Sports TV,Extras', 'a row says what it holds once');
   const c = nuvio.continueOf([{ content_id: 'x', content_type: 'series', season: 1, episode: 4, position: 5000, duration: 100000, last_watched: 5 }, ...nv.progress[1]]);
   ok(c.map(x => x.metaId).join() === 'tt2,x' && c[1].videoId === 'x:1:4' && c[0].time === 600, 'Continue is each title’s last thing watched, if it was left partway, latest first');
+  const n = nuvio.continueOf(nv.progress[1], [{ content_id: 'y', content_type: 'series', season: 1, episode: 1, watched_at: t0 }, { content_id: 'y', content_type: 'series', season: 1, episode: 2, watched_at: t0 }, { content_id: 'tt2', content_type: 'series', season: 1, episode: 1, watched_at: t0 - 2 * day }]);
+  ok(n.length === 2 && n[0].next && n[0].metaId === 'y' && n[0].episode === 2 && !n[1].next && n[1].videoId === 'tt2:1:2', '…and a show whose last episode was finished is there for the next one');
 }
 
 // ---- Signing in ----------------------------------------------------------------------------------------------
@@ -121,12 +131,18 @@ ok((await settled()) === 'profile' && nv.exchanges === 1 && acc().email === 'ale
 ok(!(await get('/api/sources')).sources.some(s => s.id === 'nuvio'), 'not a source before a profile is chosen');
 const list = (await get('/api/nuvio/profiles')).profiles;
 ok(list.map(p => `${p.name}${p.locked ? '*' : ''}`).join() === 'Alex,Kids,Private*' && !list.some(p => p.on), 'its profiles, one with a PIN');
-r = await a.req('POST', '/api/nuvio/profile', { id: 3 });
-ok(r.status === 400 && /has a PIN/.test(r.body.error) && !acc().profile, 'one with a PIN is refused, in words');
+{
+  const pick = (body) => a.req('POST', '/api/nuvio/profile', body);
+  ok(/\/img\?/.test(list[0].pic) && !list[0].pic.includes(NUVIO) && list[1].pic === null && (await a.req('GET', list[0].pic)).status === 200, 'a profile’s own picture, through the server, before one is chosen; none for one without');
+  r = await pick({ id: 3 }); ok(r.status === 400 && r.body.code === 'PIN' && !nv.pins.length && !acc().profile, 'one with a PIN isn’t used without it');
+  r = await pick({ id: 3, pin: '1111' }); ok(r.status === 400 && r.body.code === 'WRONG_PIN' && !acc().profile, 'a wrong PIN is refused');
+  nv.pinWait = 270; r = await pick({ id: 3, pin: '2580' }); nv.pinWait = 0; ok(r.status === 429 && /in 5 minutes/.test(r.body.error) && !acc().profile, 'too many tries: how long to wait');
+  r = await pick({ id: 3, pin: '2580' }); ok(r.status === 200 && acc().profile === 3 && nv.pins.every(x => x.p_profile_id === 3) && !JSON.stringify(config.get()).includes('2580'), 'the right one opens it, checked by Nuvio and kept nowhere');
+}
 await a.req('POST', '/api/nuvio/profile', { id: 1 });
 r = await a.req('GET', '/api/sources');
 const src = r.body.sources.find(s => s.id === 'nuvio');
-ok(src && src.profile === 'Alex' && src.detail === 'Signed in as alex@example.com' && src.server === '' && !/"(a1|r1)"|s3cret/.test(r.text), 'chosen: Nuvio is a source, and pages never get its keys or an add-on’s link');
+ok(src && src.profile === 'Alex' && src.profilePic === list[0].pic && src.detail === 'Signed in as alex@example.com' && src.server === '' && !/"(a1|r1)"|s3cret/.test(r.text), 'chosen: Nuvio is a source, and pages never get its keys or an add-on’s link');
 
 // ---- Its rows, titles and places -----------------------------------------------------------------------------
 r = await a.req('GET', '/api/src/nuvio/home');
@@ -142,6 +158,28 @@ ok((await nuvio.chosenStream('movie|tt1')).url === `${NUVIO}/v/a.mp4` && (await 
 const img = await a.req('GET', h.browse[1].items[0].poster);
 ok(img.status === 200 && (await a.req('GET', '/api/src/nuvio/img?u=aHR0cDovLzEyNy4wLjAuMS8')).status >= 400, 'its pictures open; an address that isn’t one of ours doesn’t');
 
+// ---- What a title says, its versions, the library, and the catalogs looked through ------------------------------
+{
+  const item = (id) => get(`/api/src/nuvio/item/${encodeURIComponent(id)}`), m = await item('movie|tt1'), s = await item('series|tt2');
+  ok(m.score === '8.1' && m.contentRating === 'PG-13' && m.trailer === 'bbbbbbbbbbb' && m.saved === true && s.logo && s.genres[0] === 'Drama' && s.saved === false, 'a title: its score, rating, trailer and logo, and whether it is in the library');
+  ok(eps[0].duration === 3000 || eps[0].duration === 2880, 'an episode’s length'); ok(eps[2].score === '7.4' && eps[2].aired === Date.parse('2024-01-01T00:00:00Z'), 'its score, and the day it was shown');
+  await a.req('POST', '/api/src/nuvio/library', { id: 'series|tt2', on: true });
+  const p = nv.saved[0], it = p.p_items[0];
+  ok(p.p_profile_id === 1 && p.p_items.length === 1 && it.content_id === 'tt2' && it.content_type === 'series' && it.name === 'Ferry Road' && it.poster === `${NUVIO}/p/2.svg` && (await item('series|tt2')).saved === true && (await get('/api/src/nuvio/section/library')).items.length === 2, 'added to the library: that title alone is sent');
+  await a.req('POST', '/api/src/nuvio/library', { id: 'series|tt2', on: false });
+  ok(JSON.stringify(nv.removed[0].p_keys) === '[{"content_id":"tt2","content_type":"series"}]' && (await item('series|tt2')).saved === false && (await a.req('POST', '/api/src/nuvio/library', { id: 'series|tt2' })).status === 400, 'taken out again: that one alone');
+  const at = `/api/src/nuvio/streams/${encodeURIComponent('movie|tt4')}`; let v = await get(at);
+  ok(v.streams.map(x => x.name + (x.playable ? '' : '!')).join() === 'Streams,Streams 4K,Peers!' && v.auto && v.chosen === v.streams[0].key && !JSON.stringify(v).includes(NUVIO), 'every version its add-ons have, the one that would play marked, no address given out');
+  await a.req('POST', '/api/src/nuvio/stream', { id: 'movie|tt4', key: v.streams[1].key }); v = await get(at);
+  ok(!v.auto && v.chosen === v.streams[1].key && (await nuvio.chosenStream('movie|tt4')).url.endsWith('/b.mp4'), 'one chosen: it is what plays');
+  await a.req('POST', '/api/src/nuvio/stream', { id: 'movie|tt4', key: 'auto' });
+  ok((await get(at)).auto && (await nuvio.chosenStream('movie|tt4')).url.endsWith('/a.mp4') && (await a.req('GET', '/api/src/youtube/streams/x')).status >= 400, 'back to Auto; a source without add-ons has none of this');
+  const cats = (await get('/api/src/nuvio/section/x/catalogs')).catalogs, top = cats[0];
+  ok(cats.map(c => `${c.kind}/${c.title}/${c.genres.length}${c.always ? '!' : ''}`).join() === 'Movies/Popular/2,Series/Popular/0,Movies/Movies by Year/2!', 'the catalogs to look through, with their genres');
+  const g = await get(`/api/src/nuvio/section/${encodeURIComponent(top.key)}?group=${encodeURIComponent('Sci-Fi & Fantasy')}`), y = await get(`/api/src/nuvio/section/${encodeURIComponent(cats[2].key)}`), odd = await get(`/api/src/nuvio/section/${encodeURIComponent(top.key)}?group=x`);
+  ok(g.items.length === 2 && g.genre === 'Sci-Fi & Fantasy' && /genre=Sci-Fi%20%26%20Fantasy\.json$/.test(nv.genres[0]) && y.genre === '2024' && /genre=2024/.test(nv.genres[1]) && odd.genre === '' && odd.items.length === 6, 'by genre; one that always needs one starts at its first; one it doesn’t have is left out');
+}
+
 // ---- Written back --------------------------------------------------------------------------------------------
 await nuvio.progress('series|tt2|tt2:1:3', 'playing', 95, 3000); await nuvio.progress('series|tt2|tt2:1:3', 'playing', 105, 3000);
 await nuvio.progress('movie|tt1', 'stopped', 5, 7000); await nuvio.progress('movie|tt1', 'playing', 500, 0);
@@ -149,7 +187,8 @@ ok(nv.pushes.length === 1 && nv.pushes[0].p_profile_id === 1 && JSON.stringify(n
 await nuvio.progress('movie|tt1', 'stopped', 6900, 7000);
 ok(nv.pushes[1].p_entries[0].video_id === 'tt1' && !('season' in nv.pushes[1].p_entries[0]) && nv.pushes[1].p_entries[0].position === 6900000, 'a film finished is saved at its end, and Nuvio ticks it');
 await a.req('POST', '/api/src/nuvio/watched', { id: 'series|tt2|tt2:1:2', watched: true });
-ok(nv.watchedPush[0].p_items[0].episode === 2 && nv.watchedPush[0].p_items[0].title === 'Part 2' && nv.deletes[0].p_keys.join() === 'tt2_s1e2' && !(await get('/api/src/nuvio/home')).continue.length, 'marked watched from a card: ticked in Nuvio, and out of Continue');
+ok(nv.watchedPush[0].p_items[0].episode === 2 && nv.watchedPush[0].p_items[0].title === 'Part 2' && nv.deletes[0].p_keys.join() === 'tt2_s1e2' && (r = (await get('/api/src/nuvio/home')).continue).length === 1 && r[0].id === 'series|tt2|tt2:1:3' && !r[0].viewOffset, 'marked watched from a card: ticked in Nuvio, and Continue has the next episode');
+nv.watched[1] = nv.watched[1].filter(x => x.content_id !== 'tt2');
 await a.req('POST', '/api/src/nuvio/watched', { id: 'movie|tt3', watched: false });
 ok(JSON.stringify(nv.unwatched[0].p_keys) === '[{"content_id":"tt3"}]' && nv.deletes[1].p_keys.join() === 'tt3', 'marked unwatched: the tick is taken off');
 ok(!nv.asked.some(x => /^sync_push_(addons|profiles|library|collections)$|delete_profile/.test(x)), 'nothing that replaces a whole list in Nuvio is ever called');
@@ -163,6 +202,22 @@ const n0 = nv.renewals;
 config.update({ nuvio: { accounts: { owner: { ...acc(), until: Date.now() - 1000 } } } });
 await whoM.withValues({ fresh: true }, () => Promise.all([nuvio.home(), nuvio.home(), nuvio.profiles()]));
 ok(nv.renewals === n0 + 1 && acc().refresh === nv.refresh && acc().access === nv.access && acc().profile === 1, 'a key that ran out is renewed once however many wait for it, and the new one kept');
+{
+  // The profile in use deleted in Nuvio, or renamed there.
+  const were = nv.profiles, again = () => whoM.withValues({ fresh: true }, () => nuvio.home());
+  nv.profiles = [{ ...were[0], name: 'Sam' }, ...were.slice(1)]; await again();
+  ok(acc().profile === 1 && acc().profileName === 'Sam', 'renamed in Nuvio: its new name here');
+  nv.profiles = were; await a.req('POST', '/api/nuvio/profile', { id: 2 });
+  nv.profiles = []; await again();
+  ok(acc().profile === 2, 'an empty list doesn’t count as deleted');
+  nv.profiles = [were[0], were[2]];
+  ok(/^404 That Nuvio profile was deleted/.test(await refusal(again)) && acc().profile === 0 && nuvio.signedIn() && (await get('/api/nuvio/signin')).state === 'profile', 'deleted, with others left: still signed in, and another to choose');
+  nv.profiles = were; await a.req('POST', '/api/nuvio/profile', { id: 2 });
+  nv.profiles = [were[0]]; const had = nv.progress[1]; nv.watched[1] = []; nv.progress[1] = [{ content_id: 'tt4', content_type: 'movie', video_id: 'tt4', season: null, episode: null, position: 900000, duration: 7000000, last_watched: t0, progress_key: 'tt4' }];
+  const h = await again(); nv.progress[1] = had;
+  ok(acc().profile === 1 && acc().profileName === 'Alex' && h.continue.map(x => x.title).join() === 'The Long Field' && h.browse[0].title === 'Library', 'deleted, with one left: that one is used, its places and library with it');
+  nv.profiles = were;
+}
 nv.early = true;
 ok((await nuvio.profiles()).length === 3 && nv.renewals === n0 + 2, 'one refused early is renewed too');
 nv.down = true;
@@ -202,19 +257,45 @@ else {
       await t.until('document.querySelectorAll("#sheet .who-p").length === 3', 15000);
       ok((await t.ev('document.querySelectorAll("#sheet .who-lock").length')) === 1, `${label}: approved, and the profiles open by themselves, the one with a PIN marked`);
       await shot('2-profiles');
-      await t.ev('document.querySelectorAll("#sheet .who-p")[2].click()'); await t.until('/has a PIN/.test(document.querySelector("#sheet").textContent)', 5000);
-      await t.ev('document.querySelector("[data-ws-close]").click()'); await wait(200);
-      await t.ev('document.querySelector("#nv-pick").click()'); await t.until('document.querySelectorAll("#sheet .who-p").length === 3', 5000);
-      ok(true, `${label}: the one with a PIN says why it can’t be used, and another can be chosen`);
+      await t.ev('document.querySelectorAll("#sheet .who-p")[2].click()'); await t.until('!!document.querySelector("#sheet .pin-key")', 5000);
+      const press = (pin) => t.ev(`[...'${pin}'].forEach(d => document.querySelector('#sheet .pin-key[data-k="' + d + '"]').click())`);
+      await press('1111'); await t.until('/Wrong PIN/.test(document.querySelector("#sheet .pin-msg").textContent)', 5000);
+      ok(await t.ev('!!document.querySelector("#sheet .pin-key")'), `${label}: one with a PIN asks for it, and says when it is wrong`);
+      await shot('2b-pin');
+      await t.ev('document.querySelector("[data-ws-back]").click()'); await t.until('document.querySelectorAll("#sheet .who-p").length === 3', 5000);
+      ok(await t.ev('!!document.querySelector("#sheet img.who-av")'), `${label}: a profile’s picture in the list`);
+      nv.watched[1] = [];
       nv.progress[1] = [{ content_id: 'tt2', content_type: 'series', video_id: 'tt2:1:2', season: 1, episode: 2, position: 600000, duration: 3000000, last_watched: t0 - day, progress_key: 'tt2_s1e2' }];
       await t.ev('document.querySelectorAll("#sheet .who-p")[0].click()');
       await t.until('location.hash === "#/nuvio" && document.querySelectorAll("#st-body .card").length >= 9', 10000);
       const page = await t.ev('JSON.stringify({h:[...document.querySelectorAll("#st-body h2")].map(x=>x.textContent.trim()).join(), who:(b=>b?Math.round(b.getBoundingClientRect().height):0)(document.querySelector("#nv-who")), dock:!!document.querySelector(\'#dock a[href="#/nuvio"]\')})');
       ok(/"h":"Continue,Library,Popular Movies,Popular Series"/.test(page) && JSON.parse(page).who >= 44 && !(await wide()), `${label}: Nuvio’s page: Continue, the library and the catalogs, with the profile button (${page})`);
       await shot('3-page');
+      ok(await t.ev('!!document.querySelector("#nv-who img") && document.querySelector("#nv-who img").naturalWidth > 0'), `${label}: the profile’s picture on the button`);
+      await t.ev('document.querySelector("#st-browse").click()'); await t.until('document.querySelectorAll(".br-row").length === 2 && document.querySelectorAll("#grid .card").length === 6', 8000);
+      await shot('3b-browse');
+      await t.ev('[...document.querySelectorAll(".br-row .chip")].find(x => x.textContent === "Sci-Fi & Fantasy").click()'); await t.until('document.querySelectorAll("#grid .card").length === 2 && document.querySelector(".br-row[aria-label=Genre] .on").textContent === "Sci-Fi & Fantasy"', 8000);
+      await t.ev('[...document.querySelectorAll(".lib-tabs .chip")].find(x => x.textContent === "Series").click()'); await t.until('document.querySelectorAll("#grid .card").length === 1 && document.querySelector(".lib-tabs .on").textContent === "Series"', 8000);
+      ok(!(await wide()), `${label}: Browse: by kind, catalog and genre`);
+      await t.ev('location.hash="#/movie/nuvio/" + encodeURIComponent("movie|tt4")'); await t.until('!!document.querySelector("#tp-vers") && !!document.querySelector("#tp-trailer")', 8000);
+      await shot('3c-film');
+      const saves = nv.saved.length;
+      await t.ev('document.querySelector("#tp-lib").click()'); await t.until('/In library/.test(document.querySelector("#tp-lib").textContent)', 5000);
+      ok(nv.saved.length === saves + 1 && nv.saved[saves].p_items[0].content_id === 'tt4', `${label}: a film’s page adds it to the library`);
+      await t.ev('document.querySelector("#tp-lib").click()'); await t.until('!/In library/.test(document.querySelector("#tp-lib").textContent)', 5000);
+      await t.ev('document.querySelector("#tp-vers").click()'); await t.until('document.querySelectorAll(".vers-row").length === 4', 8000);
+      ok(await t.ev('document.querySelectorAll(".vers-row:disabled").length === 1 && document.querySelector(".vers-row.on").textContent === "Auto"') && !(await wide()), `${label}: its versions, one that can’t play said so`);
+      await shot('3d-versions');
+      await t.ev('document.querySelector(".vers .is-cancel").click(); location.hash="#/nuvio"'); await t.until('document.querySelectorAll("#st-body .card").length >= 9', 8000);
+      const were = nv.profiles; await a.req('POST', '/api/nuvio/profile', { id: 2 }); nv.profiles = [were[0], were[2]];
+      await t.ev('location.hash="#/"'); await wait(400); await t.ev('location.hash="#/nuvio"');
+      await t.until('location.hash === "#/nuvio-signin" && document.querySelectorAll("#sheet .who-p").length === 2', 10000);
+      ok(true, `${label}: the profile in use deleted in Nuvio: the page goes to choosing another`);
+      nv.profiles = were; await t.ev('document.querySelectorAll("#sheet .who-p")[0].click()'); await t.until('location.hash === "#/nuvio" && document.querySelectorAll("#st-body .card").length >= 9', 10000);
       await t.ev('document.querySelector("#st-body h2 a[href*=library]").click()'); await t.until('/Saltmarsh/.test(document.querySelector("#view").textContent) && /Library/.test(document.querySelector("#view h1").textContent)', 8000);
       ok(true, `${label}: a row’s heading opens it in full`);
       await t.ev('location.hash="#/show/nuvio/" + encodeURIComponent("series|tt2")'); await t.until('/Part 2/.test(document.querySelector("#view").textContent)', 10000);
+      ok(await t.ev('!!document.querySelector(".title-logo") && /48 min/.test(document.querySelector(".ep").textContent) && !!document.querySelector("#tp-lib") && !!document.querySelector("#tp-trailer")') && !(await wide()), `${label}: a show has its logo, trailer and library button, and its episodes their length`);
       ok(true, `${label}: a show opens on its season with the episode left partway`);
       await shot('4-show');
       await t.ev('location.hash="#/settings/source/nuvio"'); await t.until('!!document.querySelector("[data-act=nv-signout]")', 8000);

@@ -219,7 +219,7 @@ ok((await req('POST', '/api/tips/seen', { tip: 'other', names: [] })).status ===
     'GET /api/sources', 'POST /api/sources/:sk', 'GET /api/sources/:sk/libraries', 'POST /api/sources/:sk/libraries', 'POST /api/sources/:sk/streams/remove', 'POST /api/sources/:sk/refresh', 'POST /api/sources/:sk/remove', // (their own Live TV's: eight hex digits)
     'GET /api/stream/:sk/:id', 'GET /api/src/netflix/home', 'GET /api/src/prime/home', 'GET /api/src/prime/search', 'GET /api/src/appletv/home', 'GET /api/src/appletv/search', 'GET /api/src/netflix/item/:id', 'GET /api/src/netflix/next/:id', 'POST /api/src/netflix/progress',
     'GET /api/src/ytv/item/:id', 'GET /api/src/ytv/next/:id', 'POST /api/src/ytv/progress', 'GET /api/src/prime/item/:id', 'GET /api/src/prime/next/:id', 'GET /api/src/appletv/next/:id', 'GET /api/src/appletv/item/:id',
-    ...svc('/api/src/:sk', ['home', 'section/:key', 'section/:key/:what', 'search', 'children/:id', 'item/:id', 'next/:id', 'music/:key', 'music/:key/:what', 'mpl/:id', 'tracks/:id', 'img', 'subs/:id/:sub', 'live/groups', 'live/channels', 'live/guide'], ['progress', 'watched', 'live/fav']),
+    ...svc('/api/src/:sk', ['home', 'section/:key', 'section/:key/:what', 'search', 'children/:id', 'item/:id', 'next/:id', 'streams/:id', 'music/:key', 'music/:key/:what', 'mpl/:id', 'tracks/:id', 'img', 'subs/:id/:sub', 'live/groups', 'live/channels', 'live/guide'], ['progress', 'watched', 'library', 'stream', 'live/fav']),
     'GET /api/src/tv/live/groups', 'GET /api/src/tv/live/channels', 'POST /api/plexlive/enable', // (Plex Channels: their own switch)
     'GET /api/scores', 'GET /api/scores/settings', 'POST /api/scores/settings', 'GET /api/scores/teams', 'GET /api/scores/img', 'GET /api/scores/sample', // (Scores: their own settings and strip)
     ...svc('/api/yt', ['sponsors/:id', 'status', 'signin', 'music-rate/:id', 'live', 'live/:cat', 'feed/:kind', 'channel/:id', 'next/:id', 'related/:id', 'autoplay'], ['sponsors', 'account', 'signin', 'signout', 'enable', 'warm', 'music', 'music-rate', 'rate', 'music-warm', 'autoplay']),
@@ -231,7 +231,7 @@ ok((await req('POST', '/api/tips/seen', { tip: 'other', names: [] })).status ===
     ...svc('/api/spotify', ['ready', 'liked/:id'], ['pair', 'liked', 'speed', 'seek', 'picture', 'release', 'signout']),
     ...svc('/api/gfn', ['status', 'signin', 'games', 'session'], ['signin', 'signout', 'session', 'ad']), 'DELETE /api/gfn/session',
     ...svc('/api/xbox', ['status', 'signin', 'games', 'consoles', 'consoles/:id/status'], ['signin', 'consoles/:id/wake', 'signout']),
-    ...svc('/api/stremio', ['signin', 'streams/:id'], ['signin', 'signout', 'stream', 'addons/remove']),
+    ...svc('/api/stremio', ['signin'], ['signin', 'signout', 'addons/remove']),
     ...svc('/api/nuvio', ['signin', 'profiles'], ['signin', 'signout', 'profile']),
     ...svc('/api/twitch', ['status', 'signin', 'top', 'categories', 'category/:name', 'search', 'following', 'channel/:login'], ['enable', 'signin', 'signout', 'follow']),
     'GET /api/games/art', 'GET /api/remote/games', 'POST /api/xfile/warm', 'POST /api/ps/pair', 'GET /api/ps/psn', 'GET /api/ps/psn/:id/status', 'POST /api/ps/signout',

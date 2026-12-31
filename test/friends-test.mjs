@@ -236,10 +236,10 @@ ok(/\/api\/src\/plex-friendown01x\/img/.test((h.body.continue[0] || {}).thumb ||
     const got = await add(`${MOCK}/addon/s3cret/manifest.json`);
     ok(got.status === 200 && got.body.name === 'Mock add-on' && got.body.where === 'stremio' && (await add(`${MOCK}/addon/s3cret/manifest.json`)).status === 410, '…one on the internet is added, and the code works once');
     const src = (await car.req('GET', '/api/sources')).body.sources.find(x => x.id === 'stremio');
-    const page = (await car.req('GET', '/api/src/stremio/home')).body, sheet = (await car.req('GET', '/api/stremio/streams/movie%7Cmk1')).body;
+    const page = (await car.req('GET', '/api/src/stremio/home')).body, sheet = (await car.req('GET', '/api/src/stremio/streams/movie%7Cmk1')).body;
     ok(src && src.addons.length === 1 && page.browse.some(r => r.items[0].title === 'Mock film') && sheet.streams[0].name === 'Mock 1080p' && !JSON.stringify([src, page, sheet]).includes('s3cret'), '…its titles and streams show, and no page carries its link');
     ok((await car.req('GET', '/api/src/stremio/item/movie%7Cmk1?play=1')).status !== 200, '…a stream of it at home isn’t played');
-    ok(!(await owner.req('GET', '/api/sources')).body.sources.some(x => x.id === 'stremio') && (await owner.req('GET', '/api/stremio/streams/movie%7Cmk1')).status === 404, '…and the owner has none of it');
+    ok(!(await owner.req('GET', '/api/sources')).body.sources.some(x => x.id === 'stremio') && (await owner.req('GET', '/api/src/stremio/streams/movie%7Cmk1')).status === 404, '…and the owner has none of it');
     await car.req('POST', '/api/stremio/addons/remove', { id: src.addons[0].id });
     ok(!(await car.req('GET', '/api/sources')).body.sources.some(x => x.id === 'stremio'), '…removed, Stremio is gone from Jamie’s sources');
   }

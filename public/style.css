@@ -235,6 +235,20 @@ body.scrolled:has(#bb) .bar { background: linear-gradient(var(--bg) 30%, rgba(5,
 .chip.on { background: var(--fg); color: var(--bg); border-color: var(--fg); }
 /* A title's versions under Play (library.js versionRow). */
 .tp-ver { margin-top: 18px; }
+/* What the add-ons have for a title (watched.js openVersions): a list in the sheet, their own words kept to their lines. */
+.sheet-card.compact:has(> .vers) { width: min(720px, 100%); }
+.vers-list { display: flex; flex-direction: column; gap: 8px; max-height: 56vh; overflow-y: auto; overscroll-behavior: contain; }
+.vers-row { flex: none; display: flex; flex-direction: column; justify-content: center; gap: 3px; min-height: 60px; padding: 12px 18px; border: 1px solid var(--line); border-radius: 18px; background: rgba(255,255,255,.06); color: var(--fg); font: inherit; font-size: 16px; line-height: 1.35; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.vers-row b { font-size: 17px; }
+.vers-row span { color: var(--fg-2); }
+.vers-row.on { background: var(--fg); color: var(--bg); }
+.vers-row.on span { color: inherit; opacity: .7; }
+.vers-row:disabled { opacity: .5; cursor: default; }
+/* The add-ons' catalogs and their genres (library.js browseChips): one line each, moved sideways. */
+.lib-head.br-head { margin-bottom: 16px; }
+.chips.br-row { margin: 0 0 14px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.br-row::-webkit-scrollbar { display: none; }
+.br-row > .chip { flex: none; white-space: nowrap; }
 .tp-ver-h { font-size: 15px; margin-bottom: 8px; }
 .tp-ver .chips { margin: 0; }
 .tp-ver .chip { cursor: pointer; font: inherit; font-size: 15px; font-weight: 600; }
@@ -252,6 +266,8 @@ body.scrolled:has(#bb) .bar { background: linear-gradient(var(--bg) 30%, rgba(5,
 /* Games launcher: the featured game's hero art across the top, fading into the rows */
 @media (prefers-reduced-motion: reduce) { .page-art { animation: none; } }
 .title-logo { display: block; max-width: min(560px, 70vw); max-height: 180px; margin: 0 0 14px; object-fit: contain; object-position: left bottom; filter: drop-shadow(0 6px 24px rgba(0,0,0,.6)); }
+/* (A show's is lower: its episodes are under it.) */
+.show-head:where(:not(.movie-head)) .title-logo { max-height: 110px; }
 .btn-sub { font-weight: 500; opacity: .6; margin-left: 4px; }
 /* ---- Dock shelf: the apps of one kind (Watch, Music), a second row the size of the dock ---- */
 .dock a .dock-up { display: grid; place-items: center; opacity: .55; margin-left: -4px; transition: transform .2s, opacity .2s; }
@@ -1150,7 +1166,7 @@ body.sc-page-on .view { padding-bottom: calc(130px + var(--scp)); }
 .sb-say { display: inline-flex; align-items: center; gap: 14px; }
 .sb-dots { display: inline-flex; flex: none; } .sb-dots i { width: 12px; height: 12px; border-radius: 50%; } .sb-dots i + i { margin-left: 5px; }
 .sb-len { margin-left: 6px; color: rgba(245,245,247,.75); font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.toast:has(.sb-say) { width: max-content; } /* (centred by its left edge, it would have only half a phone's width) */
+.toast:has(.sb-say), .toast.has-act { width: max-content; } /* (centred by its left edge, it would have only half a phone's width) */
 @media (max-width: 640px) { .sb-say { gap: 10px; } .sb-len { display: block; margin-left: 0; } .toast:has(.sb-say) { padding-left: 20px; gap: 12px; } }
 /* What it skips, under its own switch: set in from it, easing open as it is turned on. */
 .set-row:has(+ .sb-kinds) { border-bottom: 0; }
@@ -2080,8 +2096,12 @@ body.flat .setup.has-games .ob-glow { display: block; }
 .svc-who { flex: none; width: 48px; height: 48px; flex-basis: 48px; border: 0; background: var(--glass); color: var(--fg); cursor: pointer; }
 .svc-who-mark { color: var(--fg-2); }
 .addon-head { align-items: center; margin-bottom: 16px; }
-.addon-head .svc-who { margin-left: auto; }
-@media (max-width: 640px) { .addon-head { position: relative; z-index: 1; height: 48px; margin-bottom: -48px; pointer-events: none; } .addon-head .svc-who { margin-right: 3px; pointer-events: auto; } } /* (its heading is in the top bar there: the button shares the first row's line) */
+.addon-browse { margin-left: auto; }
+.addon-browse[hidden] { display: none; }
+.addon-head > .svc-who:nth-child(3) { margin-left: 0; }
+.addon-browse[hidden] + .svc-who { margin-left: auto; }
+.set-av { width: 32px; height: 32px; flex: none; border-radius: 50%; object-fit: cover; display: grid; place-items: center; font-size: 15px; font-weight: 700; }
+@media (max-width: 640px) { .addon-head { position: relative; z-index: 1; height: 48px; margin-bottom: -48px; pointer-events: none; } .addon-head .svc-who, .addon-browse { margin-right: 3px; pointer-events: auto; } } /* (its heading is in the top bar there: the button shares the first row's line) */
 /* YouTube's accounts: the round picture at the end of its tabs, "Add account" in its sheet, and their rows in Settings (the one this screen uses has the ring). */
 .yta-btn { margin-left: auto; align-self: center; }
 .lib-head:has(.yta-btn) { margin-bottom: 16px; }
@@ -3583,6 +3603,11 @@ body:has(> .game) .toast { z-index: 61; } /* (who chose the game, over it: level
   .tp-head .row-btns:not(:has(.more-btn)) > .btn:first-child { grid-column: 1 / -1; }
   .tp-head .row-btns > .more-btn { grid-column: 3; grid-row: 1; width: 52px; height: 52px; flex-basis: 52px; }
   .tp-head .row-btns > .btn.ghost { grid-row: 2; min-height: 48px; padding: 0 14px; gap: 8px; font-size: 16px; }
+  /* (With an add-on title's own buttons there: two to a line under Play, the last alone if they are odd.) */
+  .tp-head .row-btns:has(> #tp-lib, > #tp-trailer, > #tp-vers) { display: flex; flex-wrap: wrap; }
+  .tp-head .row-btns:has(> #tp-lib, > #tp-trailer, > #tp-vers) > .btn { flex: 1 1 calc(50% - 5px); order: 2; }
+  .tp-head .row-btns:has(> #tp-lib, > #tp-trailer, > #tp-vers) > .btn:first-child { flex-basis: calc(100% - 62px); order: 0; }
+  .tp-head .row-btns:has(> #tp-lib, > #tp-trailer, > #tp-vers) > .more-btn { order: 1; }
   .tp-head .row-btns > .ph-only { display: inline-flex; }
   .tp-head .btn > svg.ph-only { display: block; flex: none; }
   .tp-head .btn-sub > .ph-no { display: none; }

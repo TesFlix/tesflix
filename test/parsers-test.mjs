@@ -1883,7 +1883,9 @@ lines
   const kept = st.progressed({ ...fresh, removed: false, temp: false, name: 'Mine', state: { ...fresh.state, timesWatched: 1 } }, { meta: { id: 'tt0903747', type: 'series' }, videoId: 'tt0903747:1:3', timeSec: 2800, durationSec: 2900, now, finished: true });
   check(fresh._id === 'tt0903747' && fresh.removed && fresh.temp && fresh.state.timeOffset === 125400 && fresh.state.duration === 2900000 && fresh.state.video_id === 'tt0903747:1:2' && fresh._mtime === now.toISOString()
     && kept.name === 'Mine' && !kept.removed && kept.state.timeOffset === 0 && kept.state.timesWatched === 2 && kept.state.flaggedWatched === 0 && kept.state.video_id === 'tt0903747:1:3', 'stremio: progress as Stremio’s apps write it; an item already there keeps everything else, a finished one starts over next time');
-  check(friendAllowed('POST', '/api/stremio/signin') && friendAllowed('GET', '/api/stremio/signin') && friendAllowed('POST', '/api/stremio/signout') && friendAllowed('GET', '/api/stremio/streams/movie%7Ctt1') && friendAllowed('POST', '/api/stremio/stream')
+  const on = st.progressed(kept, { meta: { id: 'tt0903747', type: 'series' }, videoId: 'tt0903747:1:3', timeSec: 2800, durationSec: 2900, now, finished: true, nextId: 'tt0903747:1:4' });
+  check(on.state.video_id === 'tt0903747:1:4' && on.state.timeOffset === 1 && st.continueOf([on]).length === 1, 'stremio: an episode finished with another after it: that one is next in Continue');
+  check(friendAllowed('POST', '/api/stremio/signin') && friendAllowed('GET', '/api/stremio/signin') && friendAllowed('POST', '/api/stremio/signout') && friendAllowed('GET', '/api/src/stremio/streams/movie%7Ctt1') && friendAllowed('POST', '/api/src/stremio/stream') && friendAllowed('POST', '/api/src/nuvio/library')
     && !friendAllowed('POST', '/api/stremio/server') && !friendAllowed('GET', '/api/stremio/server'), 'friends: they sign in to their own Stremio and choose streams; the streaming server is the owner’s');
 }
 // YouTube TV (lib/youtubetv.js): its answers read as TesFlix's. The answers here are made up in the shape YouTube TV sends.

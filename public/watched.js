@@ -1,9 +1,9 @@
 // The long-press menu on a card: watched, unwatched, Up Next and the rest.
-import { $, esc } from './util.js';
+import { $, CHOOSE, enc, esc, goTo } from './util.js';
 import { routeNow } from './util.js';
 import { route } from './app.js';
-import { api, homeCache, homeLoading, homeRefreshed, loadHomes, sized, toast, view } from './core.js';
-import { epCode, itemsByKey } from './cards.js';
+import { api, forgetHome, homeCache, homeLoading, homeRefreshed, loadHomes, sized, toast, view } from './core.js';
+import { epCode, fromAddons, itemsByKey, playHref } from './cards.js';
 import { QUEUE_AT, carId, closeSheet } from './phones.js';
 
 // ---- Watched / unwatched ----------------------------------------------------------
@@ -23,6 +23,7 @@ function itemActions(it, inContinue) {
   } else if (it.watched) acts.push(['unwatched', 'Mark as unwatched']);
   else { acts.push(['watched', 'Mark as watched']); if (it.viewOffset > 0 && it.sk !== 'youtube') acts.push(['unwatched', 'Mark as unwatched']); } // (partway: either end of it, and unwatched forgets the place. Not for YouTube, where the two did the same: its place is all that's kept)
   if (it.type === 'movie' || it.type === 'episode' || it.type === 'video') acts.push(['queue', 'Add to Up Next']);
+  if (fromAddons(it.sk) && !CHOOSE) acts.push(['version', 'Choose a version']);
   return acts;
 }
 function itemHeading(it) {
@@ -50,10 +51,47 @@ function openItemSheet(key, inContinue) {
     if (!b) return;
     closeSheet();
     if (b.dataset.ia === 'queue') addToUpNext(it);
+    else if (b.dataset.ia === 'version') openVersions(it);
     else if (b.dataset.ia !== 'cancel') setWatched(key, b.dataset.ia);
   };
   $('sheet').hidden = false;
   card.querySelector('[data-ia]').focus({ focusVisible: false }); // ready for a keyboard, no ring after a touch
+}
+/** What a person's add-ons have for a film or an episode (Stremio, Nuvio), as their own apps list it: one pressed plays. */
+export async function openVersions(it) {
+  const [name, sub] = itemHeading(it), card = $('sheet-card');
+  card.classList.add('compact');
+  card.innerHTML = `<div class="item-sheet vers"><div class="is-head"><div><b>${esc(name)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}</div></div>
+    <div class="vers-list" aria-busy="true"><p class="muted" role="status">Asking your add-ons…</p></div>
+    <button class="btn ghost block is-cancel" type="button">Cancel</button></div>`;
+  const root = card.firstElementChild, list = root.querySelector('.vers-list');
+  card.onclick = null;
+  root.querySelector('.is-cancel').onclick = closeSheet;
+  $('sheet').hidden = false;
+  card.focus({ preventScroll: true });
+  let r;
+  try { r = await api(`/api/src/${it.sk}/streams/${enc(it.id)}`); } catch (err) { r = { error: err.message }; }
+  if (!root.isConnected) return; // (put away meanwhile)
+  list.removeAttribute('aria-busy');
+  const all = r.streams || [], row = (key, on, b, lines, off) => `<button class="vers-row${on ? ' on' : ''}" type="button" data-v="${esc(key)}"${on ? ' aria-current="true"' : ''}${off ? ' disabled' : ''}><b>${esc(b)}</b>${lines.map(l => `<span>${esc(l)}</span>`).join('')}</button>`;
+  if (!all.length) { list.innerHTML = `<p class="muted" role="status">${esc(r.error || 'None of your add-ons has a stream for this.')}</p>`; return; }
+  // (Auto: the first that plays, or one like the episode before had. A torrent plays only through a streaming server.)
+  list.innerHTML = row('auto', r.auto, 'Auto', []) + all.map(s => row(s.key, !r.auto && s.key === r.chosen, s.name || s.addon, [...(s.lines || []), ...(s.playable ? [] : [s.torrent && !r.server ? 'Needs a streaming server' : 'Can’t play here'])], !s.playable)).join('');
+  list.onclick = async (e) => {
+    const b = e.target.closest('[data-v]');
+    if (!b) return;
+    try { await api(`/api/src/${it.sk}/stream`, { body: { id: it.id, key: b.dataset.v } }); } catch (err) { toast(err.message); return; }
+    closeSheet();
+    goTo(playHref(it));
+  };
+}
+/** Into the person's library on Stremio or Nuvio, or out of it. `drawn(on)`: the button that shows it. */
+export async function setSaved(it, on, drawn, undoing) {
+  try { await api(`/api/src/${it.sk}/library`, { body: { id: it.id, on } }); } catch (err) { toast(err.message); return; }
+  it.saved = on;
+  drawn(on);
+  forgetHome();
+  if (!undoing) toast(on ? 'Added to library' : 'Removed from library', { label: 'Undo', run: () => setSaved(it, !on, drawn, true) });
 }
 async function addToUpNext(it) {
   const [title, sub] = itemHeading(it);

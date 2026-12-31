@@ -1880,15 +1880,13 @@ app.post('/api/stremio/server', wrap(async (req, res) => {
 }));
 const stremioOn = (fn) => wrap(async (req, res) => { if (!stremio.inUse()) return res.status(404).json({ error: 'Sign in to Stremio first', code: 'NO_SOURCE' }); res.json(await fn(req)); });
 // The streams for one video, and which plays (the player's "Streams" sheet).
-app.get('/api/stremio/streams/:id', stremioOn((req) => stremio.streamChoices(str(req.params.id, 700))));
-app.post('/api/stremio/stream', stremioOn(async (req) => { const { id, key } = req.body || {}; stremio.choose(str(id, 700), str(key, 120)); return { ok: true }; }));
 // Nuvio (lib/nuvio.js, off with NUVIO=0): each person's own account, approved on their phone, then one of its profiles.
 const nuvioOn = (fn) => wrap(async (req, res) => { if (!nuvio.on()) return res.status(404).json({ error: 'Not on this server' }); res.json(await fn(req)); });
 app.post('/api/nuvio/signin', nuvioOn(async () => { const r = await nuvio.startSignIn(); return { ...r, qr: await QRCode.toString(r.url, { type: 'svg', margin: 1, errorCorrectionLevel: 'M', color: { dark: '#000000', light: '#ffffff' } }) }; }));
 app.get('/api/nuvio/signin', nuvioOn(() => nuvio.signInStatus()));
 app.post('/api/nuvio/signout', nuvioOn(async () => { await nuvio.signOut(); sources.homeChanged('nuvio'); return { ok: true }; }));
-app.get('/api/nuvio/profiles', nuvioOn(async () => ({ profiles: (await nuvio.profiles()).map(({ id, name, locked, on }) => ({ id, name, locked, on })) })));
-app.post('/api/nuvio/profile', nuvioOn(async (req) => { await nuvio.setProfile(Number((req.body || {}).id)); sources.homeChanged('nuvio'); return { ok: true }; }));
+app.get('/api/nuvio/profiles', nuvioOn(async () => ({ profiles: (await nuvio.profiles()).map(({ id, name, locked, on, pic }) => ({ id, name, locked, on, pic })) })));
+app.post('/api/nuvio/profile', nuvioOn(async (req) => { await nuvio.setProfile(Number((req.body || {}).id), str((req.body || {}).pin, 8)); sources.homeChanged('nuvio'); return { ok: true }; }));
 
 // Scores (lib/scores.js): each person's own strip under the player's picture. SCORES=0: none of these answer.
 app.use('/api/scores', (req, res, next) => (scores.on() ? next() : res.status(404).json({ error: 'Scores are switched off on this server.' })));
@@ -2101,6 +2099,16 @@ app.post('/api/src/:sk/watched', wrap(async (req, res) => {
   sources.homeChanged(sk(req));
   res.status(204).end();
 }));
+// Stremio and Nuvio: a title put in the person's library there or taken out, and which of its add-ons' streams plays.
+app.post('/api/src/:sk/library', wrap(async (req, res) => {
+  const { id, on } = req.body || {};
+  if (!id || typeof on !== 'boolean') return res.status(400).json({ error: 'bad request' });
+  await sources.setSaved(sk(req), str(id, 700), on);
+  sources.homeChanged(sk(req));
+  res.status(204).end();
+}));
+app.get('/api/src/:sk/streams/:id', wrap(async (req, res) => res.json(await sources.streamChoices(sk(req), str(req.params.id, 700)))));
+app.post('/api/src/:sk/stream', wrap(async (req, res) => { const { id, key } = req.body || {}; await sources.chooseStream(sk(req), str(id, 700), str(key, 120)); res.status(204).end(); }));
 // A picture of Netflix's, Prime Video's or Apple TV's own (lib/relayed.js): fetched only from that service's picture servers.
 const relayedPic = (sk, q) => { const u = relayed.picAt(sk, String((q || {}).u || '')); return u ? fetch(u, { signal: AbortSignal.timeout(10000) }) : Promise.resolve({ ok: false }); };
 app.get('/api/src/:sk/img', (req, res, next) => (relayed.hasPics(sk(req)) ? wrap(async () => {

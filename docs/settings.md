@@ -355,7 +355,9 @@ Add it under Settings → Sources → Watch, scan the code with your phone, sign
 - **The Nuvio app** in the dock: Continue, your Nuvio library, then the catalogs of your profile's add-ons as rows. The round button at its top right changes the profile. What you left partway also shows on Home.
 - **Add-ons** are the ones your Nuvio profile has. Add, remove and arrange them in Nuvio's own app; TesFlix reads them again every ten minutes. Plugins and Nuvio's media server connections aren't read.
 - **What you watch** is saved to your Nuvio profile, so your other Nuvio apps carry on from the same place.
-- **A profile with a PIN** can't be used here: only Nuvio's own apps can check it.
+- **A profile with a PIN** asks for it when you choose it. Nuvio checks it; TesFlix doesn't keep it.
+- **Browse**, at the top of the Nuvio and Stremio pages, goes through your add-ons' catalogs by kind and genre.
+- **A title's page** has its trailer, **Library** to add it to your Nuvio or Stremio library or take it out, and **Versions**: what your add-ons have for it. For an episode, press and hold it and choose **Choose a version**.
 - **Torrents** play through the same streaming server as [Stremio's](#stremio); its address and **Friends' torrents** are in Settings → Sources → Nuvio too.
 - **Your own Nuvio server:** set `NUVIO_SERVER` to its address.
 

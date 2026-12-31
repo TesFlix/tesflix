@@ -17,8 +17,13 @@ export function pickNuvioProfile({ done, dismissed } = {}) {
     list: async () => (await api('/api/nuvio/profiles')).profiles,
     pick: async (p) => {
       if (p.on) return 'same';
-      // (One with a PIN is refused by the server, in words: only Nuvio's own apps can check it.)
+      if (p.locked) return { pin: 4 };
       try { await api('/api/nuvio/profile', { body: { id: p.id } }); } catch (err) { err.refused = true; throw err; }
+      return 'ok';
+    },
+    // (Nuvio checks it, and says when there were too many tries.)
+    pin: async (p, digits) => {
+      try { await api('/api/nuvio/profile', { body: { id: p.id, pin: digits } }); } catch (err) { err[/PIN/.test(err.code || '') ? 'wrong' : 'refused'] = true; throw err; }
       return 'ok';
     },
     done: async () => { forgetHome(); await reloadSession().catch(() => {}); if (done) done(); },
@@ -29,8 +34,9 @@ export function pickNuvioProfile({ done, dismissed } = {}) {
 export async function showNuvio() {
   await allSections();
   if (!mine()) return goTo('#/nuvio-signin'); // (no profile chosen yet, or signed out)
-  await addonPage({ id: 'nuvio', name: 'Nuvio', head: `<button class="who-btn svc-who" id="nv-who" type="button" aria-label="Nuvio profile: ${esc(mine().profile)}">${whoPic({ title: mine().profile }, 'who-btn-av')}</button>`,
-    none: 'This profile’s add-ons have no catalogs to show. Add some in Nuvio’s app.' });
+  await addonPage({ id: 'nuvio', name: 'Nuvio', head: `<button class="who-btn svc-who" id="nv-who" type="button" aria-label="Nuvio profile: ${esc(mine().profile)}">${whoPic({ thumb: mine().profilePic, title: mine().profile }, 'who-btn-av')}</button>`,
+    none: 'This profile’s add-ons have no catalogs to show. Add some in Nuvio’s app.',
+    lost: async (err) => { toast(err.message); forgetHome(); await reloadSession(); goTo('#/nuvio-signin'); } }); // (the profile was deleted, or Nuvio signed them out)
   if ($('nv-who')) $('nv-who').onclick = () => pickNuvioProfile({ done: () => { if (routeNow() === '#/nuvio') showNuvio(); } });
 }
 

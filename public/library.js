@@ -5,13 +5,14 @@ import { goTo } from './util.js';
 import { HELD, backdrop, chrome, gameAttrs, gameSub, gamesIndex, matchGames, route } from './app.js';
 import { PLAY_DARK, allSections, api, left, refreshing, sectionCache, sized, smooth, sourceName, sources, toast, versionChoice, view } from './core.js';
 import { hevcNow } from './playback.js';
-import { card, channelTile, epCard, epCode, itemAttr, itemKey, itemsByKey, leftLong, pageArt, playHref, skeletonGrid, skeletonRows, skeletonShow } from './cards.js';
+import { card, channelTile, fromAddons, epCard, epCode, itemAttr, itemKey, itemsByKey, leftLong, pageArt, playHref, skeletonGrid, skeletonRows, skeletonShow } from './cards.js';
 import { fitMeta } from './billboard.js';
 import { musicResults, showMusic, wireMusicResults } from './music.js';
-import { MORE_SVG } from './watched.js';
+import { MORE_SVG, openVersions, setSaved } from './watched.js';
 
 // A phone's title page only (style.css .ph-only): Start over's and Up Next's marks, and the season button's chevron.
 const RESTART_SVG = '<svg class="ph-only" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.6-5.9"></path><path d="M4 4v4.5h4.5"></path></svg>';
+const CHECK_SVG = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>';
 const PLUS_SVG = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>';
 const CHEV_SVG = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg>';
 
@@ -220,16 +221,30 @@ export async function showSection(sk, key, a, b, c) {
 }
 
 // IPTV libraries (and anything without the extras): one grid, category chips.
+/** A catalog of the person's add-ons (Stremio, Nuvio) among the others: films or series, which catalog, which genre. */
+function browseChips(sk, key, genre, list) {
+  const cur = list.find(c => c.key === key);
+  if (!cur) return ['', '']; // (their library: not one of the catalogs)
+  const kinds = [...new Map(list.map(c => [c.type, c.kind])).entries()], of = (t) => list.filter(c => c.type === t);
+  const chip = (on, href, label) => `<a class="chip${on ? ' on' : ''}" href="${href}"${on ? ' aria-current="true"' : ''}>${esc(label)}</a>`, at = (c, g) => `#/lib/${sk}/${enc(c.key)}${g ? `/${enc(g)}` : ''}`;
+  const row = (name, chips) => chips.length > 1 ? `<nav class="chips br-row" aria-label="${name}">${chips.join('')}</nav>` : '';
+  // (The other kind opens on the catalog of the same name, and keeps the genre, where it has them.)
+  const twin = (t) => of(t).find(c => c.title === cur.title) || of(t)[0];
+  return [kinds.length > 1 ? `<nav class="chips lib-tabs" aria-label="Kind">${kinds.map(([t, k]) => { const c = t === cur.type ? cur : twin(t); return chip(t === cur.type, at(c, c.genres.includes(genre) ? genre : ''), k); }).join('')}</nav>` : '',
+    row('Catalog', of(cur.type).map(c => chip(c === cur, at(c, c.genres.includes(genre) ? genre : ''), c.title))) + row('Genre', [...(cur.always || !cur.genres.length ? [] : [chip(!genre, at(cur), 'All')]), ...cur.genres.map(g => chip(g === genre, at(cur, g), g))])];
+}
 async function showGrid(sk, key, group) {
   chrome(true, sk === 'stremio' || sk === 'nuvio' ? sk : `${sk}/${key}`); // (Stremio's and Nuvio's catalogs belong to their one app)
   backdrop(null);
   view.innerHTML = skeletonGrid();
   let start = 0;
   const q = (s) => `/api/src/${sk}/section/${enc(key)}?start=${s}${group ? `&group=${enc(group)}` : ''}`;
-  const first = await api(q(0));
+  const addons = fromAddons(sk);
+  const [first, cats] = await Promise.all([api(q(0)), addons ? api(`/api/src/${sk}/section/${enc(key)}/catalogs`).then(r => r.catalogs || [], () => []) : []]);
+  const [kinds, browse] = addons ? browseChips(sk, key, first.genre || '', cats) : ['', ''];
   const chips = first.groups && first.groups.length > 1
     ? `<div class="chips"><a class="chip${group ? '' : ' on'}" href="#/lib/${sk}/${enc(key)}">All</a>${first.groups.map(g => `<a class="chip${g === group ? ' on' : ''}" href="#/lib/${sk}/${enc(key)}/${enc(g)}">${esc(g)}</a>`).join('')}</div>` : '';
-  view.innerHTML = `<h1>${esc(first.title)}${first.open ? '' : ` <span class="count">${first.total}</span>`}</h1>${chips}<div class="grid" id="grid"></div><div id="grid-end" class="grid-end"></div>`;
+  view.innerHTML = `${kinds ? `<div class="lib-head br-head"><h1>${esc(first.title)}</h1>${kinds}</div>` : `<h1>${esc(first.title)}${first.open ? '' : ` <span class="count">${first.total}</span>`}</h1>`}${browse}${chips}${first.items.length ? '' : '<p class="muted">Nothing here.</p>'}<div class="grid" id="grid"></div><div id="grid-end" class="grid-end"></div>`;
   let total = first.total, loading = false;
   const add = (r) => {
     $('grid').insertAdjacentHTML('beforeend', r.items.map(i => card(i)).join(''));
@@ -262,6 +277,27 @@ const tpFacts = (first, genres, rating, source) => [...first.map(f => `<span cla
   source ? `<span class="g g-drop tp-src">${esc(source)}</span>` : '', rating ? `<span class="tp-rate">${esc(rating)}</span>` : ''].join('');
 
 // Show page: artwork header, season switcher, a row of episodes.
+const logoOr = (m, title) => m && m.logo ? `<img class="title-logo" src="${sized(m.logo, 900, 300)}" alt="${esc(title)}" data-title="${esc(title)}">` : `<h1>${esc(title)}</h1>`;
+function wireLogo() {
+  const logo = view.querySelector('.title-logo');
+  if (logo) logo.onerror = () => { logo.outerHTML = `<h1>${esc(logo.dataset.title)}</h1>`; };
+}
+// A film's or a show's own buttons where its source is made of add-ons (Stremio, Nuvio): its trailer, their library there,
+// and, for a film, the versions the add-ons have (an episode's are in the sheet a long press opens).
+const saveSay = (on) => on ? `${CHECK_SVG}In library` : `${PLUS_SVG}Library`;
+const moreBtns = (m) => !m || CHOOSE ? '' : `${m.trailer && sources().some(x => x.kind === 'youtube') ? `<a class="btn ghost" id="tp-trailer" href="#/play/youtube/${enc(m.trailer)}">Trailer</a>` : ''}${
+  typeof m.saved === 'boolean' ? `<button class="btn ghost tp-lib" type="button" id="tp-lib" aria-label="${m.saved ? 'Remove from library' : 'Add to library'}">${saveSay(m.saved)}</button>` : ''}${
+  m.type === 'movie' && fromAddons(m.sk) ? '<button class="btn ghost" type="button" id="tp-vers">Versions</button>' : ''}`;
+function wireMore(m) {
+  if ($('tp-trailer')) $('tp-trailer').onclick = () => { try { sessionStorage.setItem('tf-trailer', m.trailer); } catch {} };
+  if ($('tp-vers')) $('tp-vers').onclick = () => openVersions(m);
+  const b = $('tp-lib');
+  if (b) b.onclick = async () => {
+    b.disabled = true;
+    await setSaved(m, !m.saved, (on) => { b.innerHTML = saveSay(on); b.setAttribute('aria-label', on ? 'Remove from library' : 'Add to library'); });
+    b.disabled = false;
+  };
+}
 export async function showShow(sk, id, seasonId) {
   await allSections();
   chrome(true, '');
@@ -283,16 +319,17 @@ export async function showShow(sk, id, seasonId) {
   const showKey = info ? itemKey(info) : '';
   const many = seasons && seasons.length > 1;
   const first = [info && info.year, seasons ? `${seasons.length} season${seasons.length > 1 ? 's' : ''}` : ''].filter(Boolean);
-  const plain = [...first, sourceName(sk)].filter(Boolean);
+  if (info && info.score) first.push(`★ ${info.score}`);
+  const plain = [...first, info && info.contentRating, ((info && info.genres) || []).join(', '), sourceName(sk)].filter(Boolean);
   const facts = tpFacts(first, (info && info.genres) || [], info && info.contentRating, sourceName(sk)); // (a phone's line has the genres and rating too)
   const doneSeason = (s) => s.watched || (s.leafCount > 0 && s.unwatched === 0);
   view.innerHTML = `${pageArt(art, 'tp-art')}
     <div class="show-head tp-head">
       <div class="txt">
-        <h1>${esc(title)}</h1>
+        ${logoOr(info && info.type === 'show' ? info : null, title)}
         <div class="meta tp-plain">${esc(plain.join(' · '))}</div><div class="meta tp-meta">${facts}</div>
         ${info && info.summary ? `<p class="muted show-sum">${esc(info.summary)}</p>` : ''}
-        ${next || showKey ? `<div class="row-btns">${next ? `<a class="btn" href="${playHref(next)}">${PLAY_DARK}${CHOOSE ? `Play ${esc(epCode(next))} for everyone` : `${next.viewOffset ? 'Resume' : 'Play'} ${esc(epCode(next))}`}</a>${CHOOSE ? nextBtn(next) : ''}` : ''}${showKey ? `<button class="glass-btn more-btn" type="button" data-item-menu="${esc(showKey)}" aria-label="More for ${esc(title)}">${MORE_SVG}</button>` : ''}</div>${CHOOSE ? whereLine() : ''}` : ''}
+        ${next || showKey || moreBtns(info) ? `<div class="row-btns">${next ? `<a class="btn" href="${playHref(next)}">${PLAY_DARK}${CHOOSE ? `Play ${esc(epCode(next))} for everyone` : `${next.viewOffset ? 'Resume' : 'Play'} ${esc(epCode(next))}`}</a>${CHOOSE ? nextBtn(next) : ''}` : ''}${moreBtns(info)}${showKey ? `<button class="glass-btn more-btn" type="button" data-item-menu="${esc(showKey)}" aria-label="More for ${esc(title)}">${MORE_SVG}</button>` : ''}</div>${CHOOSE ? whereLine() : ''}` : ''}
       </div>
     </div>
     ${many ? `<div class="season-row"><button class="season-pick" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="ss-sheet">${esc(season.title)}${CHEV_SVG}</button><span class="season-n">${eps.length} episode${eps.length === 1 ? '' : 's'}</span></div>` : ''}
@@ -301,6 +338,8 @@ export async function showShow(sk, id, seasonId) {
     ${many ? `<div class="ss-scrim" id="ss-scrim"></div><div class="ss-sheet" id="ss-sheet" role="dialog" aria-modal="true" aria-label="Seasons"><div class="ss-head"><div class="shelf-grab"></div><h2>Seasons</h2></div>
       <nav class="ss-tiles" aria-label="Seasons">${seasons.map(s => `<a class="ss-tile${s === season ? ' on' : ''}" href="#/show/${sk}/${enc(id)}/${enc(s.id)}"${s === season ? ' aria-current="true"' : ''}><span class="ss-name">${esc(s.title)}</span>${doneSeason(s) ? '<span class="ss-done" aria-hidden="true">✓</span><span class="sr-only">, watched</span>' : ''}</a>`).join('')}</nav></div>` : ''}`;
   fitMeta(view);
+  wireLogo();
+  wireMore(info);
   wireSeasonSheet();
   const cur = view.querySelector('.ep.current');
   // (A phone's list runs down the page: brought into view, it would scroll the art away. There a season picked from its
@@ -343,18 +382,20 @@ export async function showMovie(sk, id) {
   const key = itemKey(m);
   const resume = m.viewOffset > 30 && (!m.duration || m.viewOffset < m.duration - 60);
   const len = m.duration ? `${Math.floor(m.duration / 3600) ? `${Math.floor(m.duration / 3600)} h ` : ''}${Math.round(m.duration % 3600 / 60)} min` : '';
-  const plain = [m.year, len, m.contentRating, (m.genres || []).join(', '), sourceName(sk)].filter(Boolean);
-  const facts = tpFacts([m.year, len].filter(Boolean), m.genres || [], m.contentRating, sourceName(sk));
+  const score = m.score ? `★ ${m.score}` : '';
+  const plain = [m.year, len, score, m.contentRating, (m.genres || []).join(', '), sourceName(sk)].filter(Boolean);
+  const facts = tpFacts([m.year, len, score].filter(Boolean), m.genres || [], m.contentRating, sourceName(sk));
   view.innerHTML = `${pageArt(art, 'tp-art')}
     <div class="show-head movie-head tp-head">
       <div class="txt">
-        ${m.logo ? `<img class="title-logo" src="${sized(m.logo, 900, 300)}" alt="${esc(m.title)}" data-title="${esc(m.title)}">` : `<h1>${esc(m.title)}</h1>`}
+        ${logoOr(m, m.title)}
         <div class="meta tp-plain">${esc(plain.join(' · '))}</div><div class="meta tp-meta">${facts}</div>
         ${m.summary ? `<p class="muted show-sum">${esc(m.summary)}</p>` : ''}
         <div class="row-btns">
           <a class="btn" href="${playHref(m)}">${PLAY_DARK}${CHOOSE ? 'Play for everyone' : resume ? `Resume <span class="btn-sub"><span class="ph-no">${esc(left(m.duration - m.viewOffset))}</span><span class="ph-only">${esc(leftLong(m.duration - m.viewOffset))}</span></span>` : 'Play'}</a>
           ${CHOOSE ? nextBtn(m) : ''}
           ${resume && !CHOOSE ? `<button class="btn ghost" type="button" id="start-over">${RESTART_SVG}Start over</button>` : ''}
+          ${moreBtns(m)}
           ${key ? `<button class="glass-btn more-btn" type="button" data-item-menu="${esc(key)}" aria-label="More for ${esc(m.title)}">${MORE_SVG}</button>` : ''}
           ${key && !CHOOSE ? `<button class="btn ghost ph-only tp-queue" type="button" data-item-queue="${esc(key)}">${PLUS_SVG}Up Next</button>` : ''}
         </div>
@@ -363,8 +404,8 @@ export async function showMovie(sk, id) {
     </div>`;
   if (key) itemsByKey.set(key, m);
   fitMeta(view);
-  const logo = view.querySelector('.title-logo');
-  if (logo) logo.onerror = () => { logo.outerHTML = `<h1>${esc(logo.dataset.title)}</h1>`; };
+  wireLogo();
+  wireMore(m);
   wireVersions(sk, id);
   if ($('start-over')) $('start-over').onclick = () => {
     try { sessionStorage.setItem('tc-resume', JSON.stringify({ sk, id, t: 0, at: Date.now() })); } catch {}
