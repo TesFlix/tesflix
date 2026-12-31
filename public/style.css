@@ -241,7 +241,8 @@ body.scrolled:has(#bb) .bar { background: linear-gradient(var(--bg) 30%, rgba(5,
 /* Search's nearest titles, each with the places that have it. */
 .sr-top { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: 16px; }
 .sr-one { display: flex; gap: 18px; padding: 16px; border-radius: 20px; background: var(--panel); min-width: 0; }
-.sr-one .art { flex: 0 0 110px; height: 165px; border-radius: 12px; overflow: hidden; background: var(--panel-2); }
+.sr-one .noart { padding: 8px; font-size: 15px; line-height: 1.25; overflow-wrap: anywhere; }
+.sr-one .art { position: relative; flex: 0 0 110px; height: 165px; border-radius: 12px; overflow: hidden; background: var(--panel-2); }
 .sr-one .art img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .sr-txt { min-width: 0; flex: 1; display: flex; flex-direction: column; }
 .sr-txt h3 { margin: 0; font-size: 22px; line-height: 1.25; text-wrap: balance; overflow-wrap: anywhere; }
@@ -762,6 +763,8 @@ button.add-row { width: 100%; background: none; border: 0; font: inherit; font-w
 .show-sum { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; max-width: 720px; }
 /* The same glass as the dock it sits above. With an action (Undo), the button is the bright part. */
 .toast { position: fixed; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 20px); transform: translateX(-50%); z-index: 60; background: rgba(30,30,32,.62); color: var(--fg); border: 1px solid rgba(255,255,255,.14); backdrop-filter: blur(40px) saturate(180%); -webkit-backdrop-filter: blur(40px) saturate(180%); font-weight: 600; padding: 16px 26px; border-radius: 36px; box-shadow: 0 10px 40px rgba(0,0,0,.45); max-width: min(720px, 90vw); text-align: center; }
+.toast-wait { display: inline-flex; align-items: center; gap: 12px; }
+.toast-wait::before { content: ''; flex: none; width: 20px; height: 20px; box-sizing: border-box; border-radius: 50%; border: 2.5px solid rgba(255,255,255,.2); border-top-color: var(--fg); animation: spin .9s linear infinite; }
 .toast.has-act { display: flex; align-items: center; gap: 18px; padding: 8px 8px 8px 26px; text-align: left; }
 /* What's new and the welcome (news.js). The welcome: a strip under the top bar on Home. */
 .news { position: absolute; z-index: 5; top: calc(var(--bar-h, 92px) + 6px); left: 50%; transform: translateX(-50%); width: min(980px, calc(100% - 48px)); box-sizing: border-box; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 10px 10px 10px 24px; border-radius: 26px; }
@@ -1647,10 +1650,12 @@ body.flat .search-drop { backdrop-filter: none; -webkit-backdrop-filter: none; b
 .sd-row + .sd-row { border-top: 1px solid rgba(255,255,255,.06); }
 .sd-row:hover { background: rgba(255,255,255,.06); }
 .sd-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; padding: 8px 10px; min-height: 76px; }
-.sd-thumb { flex: 0 0 48px; height: 72px; border-radius: 8px; overflow: hidden; background: linear-gradient(160deg, #2a2a30, #151517); }
+.sd-thumb { position: relative; flex: 0 0 48px; height: 72px; border-radius: 8px; overflow: hidden; background: linear-gradient(160deg, #2a2a30, #151517); }
+/* (Behind the picture: what shows when there is none.) */
+.sd-letter { position: absolute; inset: 0; display: grid; place-items: center; font-size: 24px; font-weight: 700; font-style: normal; line-height: 1; color: var(--fg-2); }
 .sd-thumb.wide { flex-basis: 96px; height: 54px; }
 .sd-thumb.chan { flex-basis: 56px; height: 56px; background: #fff; }
-.sd-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.sd-thumb img { position: relative; width: 100%; height: 100%; object-fit: cover; display: block; }
 .sd-thumb.chan img { object-fit: contain; padding: 6px; }
 .sd-txt { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .sd-txt b { font-size: 18px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -2106,12 +2111,12 @@ body.flat .setup.has-games .ob-glow { display: block; }
 .svc-who { flex: none; width: 48px; height: 48px; flex-basis: 48px; border: 0; background: var(--glass); color: var(--fg); cursor: pointer; }
 .svc-who-mark { color: var(--fg-2); }
 .addon-head { align-items: center; margin-bottom: 16px; }
-.addon-browse { margin-left: auto; }
+/* (Browse beside the name, where the other services have their tabs; what the source adds, at the far end.) */
+.addon-browse { padding: 0 20px; }
 .addon-browse[hidden] { display: none; }
-.addon-head > .svc-who:nth-child(3) { margin-left: 0; }
-.addon-browse[hidden] + .svc-who { margin-left: auto; }
+.addon-head > .svc-who { margin-left: auto; }
 .set-av { width: 32px; height: 32px; flex: none; border-radius: 50%; object-fit: cover; display: grid; place-items: center; font-size: 15px; font-weight: 700; }
-@media (max-width: 640px) { .addon-head { position: relative; z-index: 1; height: 48px; margin-bottom: -48px; pointer-events: none; } .addon-head .svc-who, .addon-browse { margin-right: 3px; pointer-events: auto; } } /* (its heading is in the top bar there: the button shares the first row's line) */
+@media (max-width: 640px) { .addon-head { position: relative; z-index: 1; height: 48px; margin-bottom: -48px; pointer-events: none; } .addon-head .svc-who, .addon-browse { margin-right: 3px; pointer-events: auto; } .addon-browse { margin-left: auto; } .addon-browse:not([hidden]) + .svc-who { margin-left: 0; } } /* (its heading is in the top bar there: the button shares the first row's line) */
 /* YouTube's accounts: the round picture at the end of its tabs, "Add account" in its sheet, and their rows in Settings (the one this screen uses has the ring). */
 .yta-btn { margin-left: auto; align-self: center; }
 .lib-head:has(.yta-btn) { margin-bottom: 16px; }

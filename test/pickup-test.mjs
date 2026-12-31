@@ -57,7 +57,9 @@ else {
     if (u.pathname === '/api/netflix/subs') return json(200, { subs: [], audio: [] });
     if (u.pathname.startsWith('/api/netflix/')) return json(200, { ok: true });
     if (u.pathname === '/api/src/netflix/item/film') return json(200, { type: 'movie', title: 'Harbor Lights', item: '80012345', duration: 600, viewOffset: 100, top: 720, topSeen: true, tracks: { audio: [], subs: [] } });
-    if (u.pathname === '/api/stream/netflix/film') {
+    // (an add-on's title that takes its time to be found, and one that isn't)
+    if (u.pathname.startsWith('/api/src/nuvio/item/')) { await wait(3000); return /gone/.test(u.pathname) ? json(404, { error: 'None of your add-ons has a stream for this.' }) : json(200, { type: 'movie', title: 'Second Film', year: 2024, duration: 600, file: '1080p · HEVC · 8.2 Mb/s', stream: { name: '⚡ Finder 1080p', addon: 'Mock Streams', lines: ['📁 Second.Film.2024.1080p.WEB-DL', '💾 5.2 GB'], count: 3 }, tracks: { audio: [], subs: [] } }); }
+    if (u.pathname === '/api/stream/netflix/film' || u.pathname.startsWith('/api/stream/nuvio/')) {
       const t = Number(u.searchParams.get('t')) || 0; tab.asked.push(t);
       if (!tab.open) return json(409, { error: 'Open Netflix and start something first.', code: 'NF_IDLE' });
       const a = buildArgs({ input: 'testsrc2=size=640x360:rate=24', inputFormat: 'lavfi', extraInputs: [{ input: 'sine=frequency=330:sample_rate=48000', inputFormat: 'lavfi' }], start: 0, duration: 600 - t, maxHeight: 360, maxKbps: 800, encoder: 'libx264' });
@@ -86,8 +88,32 @@ else {
       return tab;
     };
     const look = (tab) => tab.ev('({ s: pb.player.state, t: pb.player.currentTime, lost: pb.player.lost || null, says: document.querySelector("#perror").hidden ? "" : document.querySelector("#perror-text").textContent })');
-    const [film, paused, held, weak] = await Promise.all([screen('netflix', 'film'), screen('netflix', 'film'), screen('test', 'x'), screen('netflix', 'film')]);
+    const [slow, film, paused, held, weak] = await Promise.all([screen('netflix', 'film'), screen('netflix', 'film'), screen('netflix', 'film'), screen('test', 'x'), screen('netflix', 'film')]);
     const cars = await Promise.all([film, paused].map(t => t.ev('import("/phones.js").then(m => m.carId)')));
+    // The next one opened over it: its own mark and the loading ring from the first moment, not the last one's mark and a Play
+    // key; the file it plays in the details; and paused, the controls go as they do while it plays.
+    {
+      const face = () => slow.ev(`(() => { const $ = (i) => document.getElementById(i), n = $('p-mark'); return { sk: n.dataset.sk, mark: n.innerHTML, shown: !n.hidden, ring: !$('spinner').hidden, title: $('p-title').textContent, says: $('perror').hidden ? '' : $('perror-text').textContent, hid: $('controls').classList.contains('hide'), stats: $('p-stats').textContent }; })()`);
+      const shot = async (n) => { if (process.env.SHOTS) fs.writeFileSync(path.join(process.env.SHOTS, `start-${n}.png`), Buffer.from((await slow.s('Page.captureScreenshot', { format: 'png' })).data, 'base64')); };
+      const nf = await face();
+      slow.ev("pb.openPlayer('nuvio', 'movie|tt1', true, true).catch(e => { window.why = String(e); })").catch(() => {});
+      await wait(700);
+      const first = await face(); await shot('waiting');
+      ok(nf.sk === 'netflix' && nf.shown && first.sk === 'nuvio' && first.shown && first.mark !== nf.mark && first.ring && !first.title, `a title that takes a while shows its own service’s mark and the loading ring at once (${first.sk}, ring ${first.ring})`);
+      ok(await slow.until('pb.player && pb.player.state === "playing"', 15000) && !(await face()).ring, '…and the ring goes as it plays');
+      await slow.ev("document.getElementById('p-stats-btn').click()"); await wait(700);
+      const d = (await face()).stats; await shot('details');
+      ok(/file +1080p · HEVC · 8\.2 Mb\/s\nversion +Finder 1080p · Mock Streams\n +Second\.Film\.2024\.1080p\.WEB-DL\n +5\.2 GB\n/.test(d), `the details say which file and version plays (${JSON.stringify(d.slice(0, 140))})`);
+      await slow.ev('pb.player.pause()'); await wait(1500);
+      const early = await face(); await wait(3200);
+      ok(!early.hid && (await face()).hid, 'paused, the controls go after the same while as when it plays');
+      slow.ev("pb.openPlayer('nuvio', 'movie|gone', true, true).catch(() => {})").catch(() => {});
+      await wait(700); const wait2 = await face();
+      await slow.until('!document.getElementById("perror").hidden', 8000);
+      const no = await face();
+      ok(wait2.ring && /None of your add-ons/.test(no.says) && !no.ring, `…one that isn’t found says so, with no ring left (${no.says})`);
+      await slow.ev('pb.closePlayer()');
+    }
     // A weak connection (2026-12-27): nothing arrives for a moment, and later the stream is cut. Each time it goes on with 4 s in hand.
     const its = tabOf(await weak.ev('import("/phones.js").then(m => m.carId)'));
     await weak.ev('(() => { const p = pb.player; window.went = []; p.addEventListener("state", () => { if (p.state === "playing") went.push(p._soundAhead()); }); })()');

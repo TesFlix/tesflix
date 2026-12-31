@@ -296,7 +296,7 @@ function openSubs() {
   m.hidden = false;
   showControls(true);
 }
-function closeMenu() { q('.f-menu').hidden = true; if (fp && fp.state === 'playing') showControls(); }
+function closeMenu() { q('.f-menu').hidden = true; if (fp && ['playing', 'paused'].includes(fp.state)) showControls(); }
 // The tools' first button: which main screen this one follows and what it may do there. Its menu: the main screens of this
 // account that are on (another one to follow; one not yet allowed asks first), this screen's level, and Stop following.
 const LEVEL_SAYS = { watch: 'Brightness, subtitles and sound on this screen', control: 'Play, pause and stop', choose: 'Play, pause, stop, and pick what plays for everyone' };
@@ -443,7 +443,7 @@ function showControls(stay) {
   q('.controls').classList.remove('hide');
   view.classList.remove('osd-hidden');
   clearTimeout(hideTimer);
-  if (!stay && (gp || (fp && fp.state === 'playing')) && q('.f-menu').hidden && q('.f-hint').hidden) hideTimer = setTimeout(hideControls, 3500);
+  if (!stay && (gp || (fp && ['playing', 'paused'].includes(fp.state))) && q('.f-menu').hidden && q('.f-hint').hidden) hideTimer = setTimeout(hideControls, 3500);
 }
 function hideControls() { q('.controls').classList.add('hide'); view.classList.add('osd-hidden'); q('.f-menu').hidden = true; }
 
@@ -542,7 +542,7 @@ function open() {
   me.addEventListener('state', (e) => {
     if (fp !== me) return;
     if (e.detail.state === 'error' || e.detail.state === 'ended') retryTimer = setTimeout(() => { if (fp === me) open(); }, 1500);
-    if (e.detail.state === 'playing') showControls(); else if (e.detail.state === 'paused') showControls(true);
+    if (['playing', 'paused'].includes(e.detail.state)) showControls();
   });
   me.addEventListener('stall', () => { if (fp === me) api('/api/car/follow', { body: { car: carId, dry: true } }).catch(() => {}); }); // (the main screen sees to it that there is more in hand: player.js holdBack)
   me.open(at.t);

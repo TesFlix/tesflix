@@ -10,7 +10,7 @@
 // included events, played the same way. Signing out is in Settings → Sources.
 import { $, esc, enc, goTo, routeNow } from './util.js';
 import { HELD, backdrop, chrome, codeTiles } from './app.js';
-import { PLAY_DARK, api, reloadSession, session, signedOutBy, toast, view } from './core.js';
+import { PLAY_DARK, api, reloadSession, session, signedOutBy, toast, toastWhile, view } from './core.js';
 import { BRAND } from './icons.js';
 import { askUntilRead, askWhenReady, readyLine, setupPage, waitLine } from './setup.js';
 import { queueAttr, skeletonGrid, skeletonRows } from './cards.js';
@@ -354,8 +354,7 @@ export async function playPrime(id, title = '', station = '', onAir = false, jus
   try {
     if (!(await mayPlay('prime', title))) return; // (playing on another of the person's screens: asked first, public/takeover.js)
     if (renew('prime', id, { title, station, onAir })) return;
-    toast(`Starting ${title || 'Prime Video'}…`);
-    await api('/api/prime/open', { body: { id, title, station, onAir }, timeout: 75000 });
+    await toastWhile(`Starting ${title || 'Prime Video'}…`, api('/api/prime/open', { body: { id, title, station, onAir }, timeout: 75000 }));
     stopMusic(); // (the person's one sound card on the server is Prime Video's from here)
     openPlayer('prime', id, false, true);
   } catch (err) {

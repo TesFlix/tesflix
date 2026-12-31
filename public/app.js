@@ -21,7 +21,7 @@ import { logoAttrs, tileClass } from './pics.js';
 import { linkTimer, pairTimer, showAdd, showLibraries, showLogin, showPlexLink, signinTimer, showSpotifyAdd } from './setup.js';
 import { showHome } from './home.js';
 import { arrange, isMusic, words } from './search.js';
-import { inOrder, placeName, searchedApps, showCollection, showMovie, showSearch, showSection, showShow, stopWatchingEnd } from './library.js';
+import { inOrder, ownKind, placeName, searchedApps, showCollection, showMovie, showSearch, showSection, showShow, stopWatchingEnd } from './library.js';
 import { MUSIC_ICON, closeNowPlaying, showAlbum, showArtist, showMpl, showPod } from './music.js';
 import { showYouTube, showYtChannel, showYtSignin, ytTimer } from './youtube.js';
 import { showTwitch, showTwitchSignin } from './twitch.js';
@@ -845,7 +845,7 @@ function dropRow(it, many, places = '') {
   const open = isChan ? playHref(it) : itemHref(it);
   const playable = isChan || !['show', 'season', 'playlist', 'collection', 'track', 'album', 'artist', 'mplaylist', 'podcast'].includes(it.type); // (music opens its page)
   return `<div class="sd-row" role="option">
-    <a class="sd-main" href="${open}"><span class="sd-thumb${it.type === 'video' ? ' wide' : ''}${isChan ? ` chan${tileClass(it)}" data-tile="` : ''}">${thumb ? `<img src="${sized(thumb, it.type === 'video' ? 160 : 96, it.type === 'video' ? 90 : 144)}" alt="" loading="lazy"${isChan ? logoAttrs(it) : ''}>` : ''}</span>
+    <a class="sd-main" href="${open}"><span class="sd-thumb${it.type === 'video' ? ' wide' : ''}${isChan ? ` chan${tileClass(it)}" data-tile="` : ''}">${isChan || it.type === 'video' ? '' : `<i class="sd-letter" aria-hidden="true">${esc([...String(title || '').replace(/^(the|an?)\s+/i, '')][0] || '')}</i>`}${thumb ? `<img src="${sized(thumb, it.type === 'video' ? 160 : 96, it.type === 'video' ? 90 : 144)}" alt="" loading="lazy"${isChan ? logoAttrs(it) : ''}>` : ''}</span>
       <span class="sd-txt"><b>${esc(title)}</b><span>${esc(type)}</span>${where ? `<em>${esc(where)}</em>` : ''}</span></a>
     ${playable ? `<a class="sd-play" href="${playHref(it)}" aria-label="Play ${esc(title)}">${PLAY_RING}</a>` : ''}</div>`;
 }
@@ -868,7 +868,7 @@ async function showDrop(q) {
     const order = { show: 0, movie: 1, season: 2, episode: 3 };
     const top = lib.slice().sort((x, y) => (order[x.type] ?? 4) - (order[y.type] ?? 4)).slice(0, 8);
     // Among everything: the nearest titles, one row each with the places that have it, then what else each place has.
-    const near = only ? null : arrange(inOrder(srcs).filter(s => films.has(s.id)).map(s => ({ sk: s.id, items: films.get(s.id) })), q);
+    const near = only ? null : arrange(inOrder(srcs).filter(s => films.has(s.id)).map(s => ({ sk: s.id, own: ownKind(s), items: films.get(s.id) })), q);
     const found = near ? [...near.top.map(g => dropRow({ ...g.items[0], poster: (g.items.find(i => i.poster) || g.items[0]).poster }, many, many ? g.items.map(i => placeName(i.sk)).join(', ') : '')),
       ...near.rows.filter(r => r.films.length).map(r => `${many ? `<div class="sd-sub">${esc(placeName(r.sk))}</div>` : ''}${r.films.slice(0, near.top.length ? 2 : 4).map(i => dropRow(i, false)).join('')}`)] : top.map(i => dropRow(i, many));
     const rows = [...found, ...chans.slice(0, 3).map(c => dropRow({ ...c, kind: 'chan' }, many))];

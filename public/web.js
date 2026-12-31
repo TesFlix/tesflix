@@ -5,7 +5,7 @@
 // is handed to the vehicle's own player.
 import { $, esc, goTo, isTesla, leaveOnClose as watchClose, routeNow } from './util.js';
 import { HELD, backdrop, chrome } from './app.js';
-import { api, dropHome, hooks, refreshing, reloadSession, signedOutBy, toast, view as page } from './core.js';
+import { api, dropHome, hooks, refreshing, reloadSession, signedOutBy, toast, toastWhile, view as page } from './core.js';
 import { playShorts } from './shorts.js';
 import { closePlayer, current, netflixSync, openPlayer, renew, webNext } from './playback.js';
 import { readyLine, setupPage, waitLine } from './setup.js';
@@ -340,7 +340,7 @@ async function begin(item, title = '', justHere = false, byId = false) {
     if (!(await mayPlay(svc, title)) || renew(id, item)) { watching = false; return; } // (playing on another of the person's screens: asked first, public/takeover.js)
     if (page.querySelector('.wv')) keep();
     stopMusic();
-    const r = await api(`${base(svc)}/open`, { body: { id: String(item) }, timeout: 30000 });
+    const r = await toastWhile(`Starting ${title || nameOf(svc)}…`, api(`${base(svc)}/open`, { body: { id: String(item) }, timeout: 30000 }));
     if (r && r.own) { watching = false; toast('Press Play on the page to start.'); live(false); return; }
     openPlayer(svc, 'film');
     leaveOnClose(id);

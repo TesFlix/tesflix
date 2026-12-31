@@ -262,7 +262,7 @@ function open() {
   me.addEventListener('state', (e) => {
     if (fp !== me) return;
     if (e.detail.state === 'error' || e.detail.state === 'ended') retryTimer = setTimeout(() => { if (fp === me && st && st.view === 'player') open(); }, 1500);
-    if (e.detail.state === 'playing') showControls(); else if (e.detail.state === 'paused') showControls(true);
+    if (['playing', 'paused'].includes(e.detail.state)) showControls();
   });
   me.addEventListener('stall', () => { if (fp === me) post('/api/watch/cmd', { type: 'dry' }).catch(() => {}); }); // (the main screen sees to it that there is more in hand: player.js holdBack)
   me.open(at.t);
@@ -348,7 +348,7 @@ function showControls(stay) {
   $('wv-controls').classList.remove('hide');
   $('wv').classList.remove('osd-hidden');
   clearTimeout(hideTimer);
-  if (!stay && fp && fp.state === 'playing' && $('wv-menu').hidden && $('wv-hint').hidden) hideTimer = setTimeout(hideControls, 3500);
+  if (!stay && fp && ['playing', 'paused'].includes(fp.state) && $('wv-menu').hidden && $('wv-hint').hidden) hideTimer = setTimeout(hideControls, 3500);
 }
 function hideControls() { $('wv-controls').classList.add('hide'); $('wv').classList.add('osd-hidden'); $('wv-menu').hidden = true; }
 

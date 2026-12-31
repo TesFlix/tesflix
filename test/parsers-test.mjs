@@ -2729,6 +2729,11 @@ lines
   check(!wrong.length, `an inner page has a way back to its own app${wrong.length ? `: not ${wrong.join(', ')}` : ''}`);
   const none = ['', '#/', '#/games', '#/games/pc', '#/games/gfn/play/1/One', '#/yt', '#/yt/live/news', '#/twitch/live', '#/lib/plex/2', '#/lib/plex/2/genres', '#/movie/plex/5'].filter(home);
   check(!none.length, `an app's own pages and tabs have none${none.length ? `: ${none.join(', ')}` : ''}`);
+  const pairs = (list) => list.filter(([a, b]) => !samePage(a, b)).map(p => p.join(' ')).join(', ');
+  const tabs = [['#/lib/nuvio/A%2Fmovie%2Ftop', '#/lib/nuvio/A%2Fseries%2Fnew/Drama'], ['#/lib/stremio/x', '#/lib/stremio/y'], ['#/show/plex/5', '#/show/plex/5/7'], ['#/lib/plex/2', '#/lib/plex/2/genres'], ['#/yt', '#/yt/live/news'], ['#/twitch', '#/twitch/live'], ['#/prime', '#/prime/movie'], ['#/tv', '#/tv/News'], ['#/ytv', '#/ytv/live']];
+  check(!pairs(tabs), `a page’s tabs are one page, so Back leaves them all${pairs(tabs) ? `: not ${pairs(tabs)}` : ''}`);
+  const apart = [['#/nuvio', '#/lib/nuvio/x'], ['#/lib/nuvio/x', '#/lib/stremio/x'], ['#/show/plex/5', '#/show/plex/55'], ['#/lib/plex/2', '#/lib/plex/3'], ['#/lib/plex/2/genres', '#/lib/plex/2/genre/31/Comedy'], ['#/yt', '#/yt/ch/UC1'], ['#/yt', '#/yt-signin'], ['#/twitch', '#/twitch/cat/Chess'], ['#/prime', '#/prime/row/abc'], ['#/', '#/tv'], ['#/settings', '#/settings/sources']].filter(([a, b]) => samePage(a, b));
+  check(!apart.length, `what is opened from a page is another${apart.length ? `: not ${apart.join('; ')}` : ''}`);
   check(samePage('#/yt/ch/UC1/videos', '#/yt/ch/UC1/shorts') && !samePage('#/yt/ch/UC1', '#/yt/ch/UC12') && !samePage('#/games', '#/games'), 'a channel’s tabs are one page, another channel is not');
 }
 { // Versions of a title from add-ons (lib/versions.js): which comes first, and the short silent picture that is none.
@@ -2755,15 +2760,22 @@ lines
 }
 { // Search's order (public/search.js).
   const { arrange, nearness, words } = await import('../public/search.js');
-  check([['3 Body Problem', 1], ['Three-Body', 0], ['The Three-Body Problem', 1], ['My 3 Body Diary', 2], ['Body Double 3', 3], ['Rappers Caught on Bodycam 3', 3], ['Silo', 9], ['', 9]].every(([t, n]) => nearness(t, '3 body') === n), 'how near a title is to what was typed, numbers said either way');
+  check([['3 Body Problem', 1], ['Three-Body', 1], ['3-Body', 0], ['The Three-Body Problem', 1], ['My 3 Body Diary', 2], ['Body Double 3', 3], ['Rappers Caught on Bodycam 3', 3], ['Silo', 9], ['', 9]].every(([t, n]) => nearness(t, '3 body') === n), 'how near a title is to what was typed, numbers said either way');
   check(words('Amélie & Bob’s: 2').join() === 'amelie,and,bobs,2' && nearness('La Casa', 'la cas') === 1, 'names as plain words, and a word half typed');
   const f = (sk, title, more = {}) => ({ sk, id: `${sk}-${title}-${more.year || ''}`, type: 'show', title, ...more });
   const r = arrange([{ sk: 'plex', items: [f('plex', '3 Body Problem', { year: 2024 })] }, { sk: 'netflix', items: [f('netflix', 'Tires', { type: 'movie' }), f('netflix', '3 Body Problem', { type: 'movie' })] },
     { sk: 'nuvio', items: [f('nuvio', 'Body Double 3', { type: 'movie' }), f('nuvio', '3 Body Problem', { year: 2024 }), f('nuvio', 'The 3 Body Problem Explained', { type: 'movie' })] }, { sk: 'youtube', items: [{ sk: 'youtube', id: 'v', type: 'video', title: '3 body' }] }], '3 body');
   check(r.top[0].title === '3 Body Problem' && r.top[0].items.map(i => i.sk).join() === 'plex,netflix,nuvio' && r.top[0].type === 'show' && r.top[0].year === 2024, 'one title in three places is one entry, in the order the places were given');
-  check(r.rows.map(x => `${x.sk}:${x.films.length}/${x.all.length}`).join() === 'plex:0/1,netflix:0/2,nuvio:0/3', `far ones are left to the place’s own chip (${r.rows.map(x => `${x.sk}:${x.films.length}/${x.all.length}`).join()})`);
-  const two = arrange([{ sk: 'plex', items: [f('plex', 'Dune', { type: 'movie', year: 1984 }), f('plex', 'Dune', { type: 'movie', year: 2021 })] }, { sk: 'nuvio', items: [f('nuvio', 'Dune', { type: 'movie', year: 2021 })] }], 'dune');
+  check(r.rows.map(x => `${x.sk}:${x.films.length}/${x.all.length}`).join() === 'plex:0/1,netflix:0/2,nuvio:1/3', `far ones are left to the place’s own chip (${r.rows.map(x => `${x.sk}:${x.films.length}/${x.all.length}`).join()})`);
+  const two = arrange([{ sk: 'plex', own: true, items: [f('plex', 'Dune', { type: 'movie', year: 1984 }), f('plex', 'Dune', { type: 'movie', year: 2021 })] }, { sk: 'nuvio', items: [f('nuvio', 'Dune', { type: 'movie', year: 2021 })] }], 'dune');
   check(two.top.length === 2 && two.top[0].year === 2021 && two.top[0].items.length === 2, 'two films of one name stay two');
+  const own = (q, list) => arrange(list, q).top.map(g => g.title).join('|');
+  check(own('3 body', [{ sk: 'plex', own: true, items: [f('plex', '3 Body Problem')] }, { sk: 'prime', items: [f('prime', 'Three-Body')] }, { sk: 'nuvio', items: [f('nuvio', 'Three-Body')] }]) === '3 Body Problem|Three-Body', 'among titles as near, one in your own library first');
+  check(own('dune', [{ sk: 'plex', own: true, items: [f('plex', 'Dune: Part Two')] }, { sk: 'netflix', items: [f('netflix', 'Dune')] }]) === 'Dune|Dune: Part Two', '…but the very title that was typed stays ahead of it');
+  const lots = arrange([{ sk: 'plex', own: true, items: [f('plex', '3 Body Problem', { year: 2024 })] }, { sk: 'nuvio', items: [f('nuvio', '3 Body Problem', { year: 2024 }), f('nuvio', 'The Three-Body Problem', { year: 2022 })] }, { sk: 'stremio', items: [f('stremio', 'Three-Body Problem', { type: 'movie', year: 2016 })] }], '3 body problem');
+  check(lots.top.map(g => g.title).join() === '3 Body Problem' && lots.rows.map(x => x.films.map(i => i.title).join()).join('|') === '|The Three-Body Problem|Three-Body Problem', 'the title looked for alone on top; the lesser ones of nearly its name in their own places’ rows');
+  check(own('three body problem', [{ sk: 'plex', own: true, items: [f('plex', '3 Body Problem')] }, { sk: 'stremio', items: [f('stremio', 'Three-Body Problem')] }]) === '3 Body Problem', '…also with its number said the other way');
+  check(own('dune', [{ sk: 'nuvio', items: [f('nuvio', 'Dune'), f('nuvio', 'Dune Drifter')] }]) === 'Dune' && own('dun', [{ sk: 'nuvio', items: [f('nuvio', 'Dune'), f('nuvio', 'Dunkirk')] }]) === 'Dune', 'with one place to look in, the nearest');
   const actor = arrange([{ sk: 'plex', items: [f('plex', 'Big'), f('plex', 'Splash')] }], 'tom hanks');
   check(!actor.top.length && actor.rows[0].films.length === 2, 'nothing near, as for an actor: everything is shown');
 }

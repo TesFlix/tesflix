@@ -1,4 +1,6 @@
 // Small helpers every page uses (the car app, the phone remote, sign-in, add-a-source).
+import { samePage } from './wayback.js';
+
 export const $ = (id) => document.getElementById(id);
 // Text into HTML, safely.
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -97,6 +99,7 @@ export function goTo(hash, replace = false) {
   const to = String(hash || '#/').startsWith('#') ? String(hash || '#/') : `#${hash}`;
   if (nav.take && nav.take(to)) return;
   if (to === where) return;
+  if (samePage(where, to)) replace = true; // (another tab of this page: the browser's Back leaves the page too)
   where = to;
   try { history[replace ? 'replaceState' : 'pushState']({ r: where }, '', atPage()); } catch {}
   setTimeout(moved, 0); // (after whatever asked for the move has finished, as a real address change would be)

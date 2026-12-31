@@ -447,13 +447,14 @@ const SHORT = { prime: 'Prime Video' };
 export const searchedApps = () => (CHOOSE ? guestSearched().map(s => s.id) : APPS.filter(id => session[id])).map(id => ({ id, kind: id, app: true, name: placeName(id) }));
 export const placeName = (sk) => SHORT[sk] || sourceName(sk) || (serviceOf(sk) || {}).name || sk;
 /** Places in the order they are named: your own libraries, the streaming services, then what add-ons have, then the rest. */
-export const inOrder = (list) => { const at = (s) => s.kind === 'plex' || s.kind === 'jellyfin' ? 0 : s.app ? 1 : s.kind === 'nuvio' ? 2 : s.kind === 'stremio' ? 3 : s.kind === 'youtube' ? 5 : s.kind === 'twitch' ? 6 : s.kind === 'spotify' || s.kind === 'ytmusic' ? 7 : 4; return list.map((s, i) => ({ s, i })).sort((a, b) => at(a.s) - at(b.s) || a.i - b.i).map(x => x.s); };
+export const ownKind = (s) => s.kind === 'plex' || s.kind === 'jellyfin';
+export const inOrder = (list) => { const at = (s) => ownKind(s) ? 0 : s.app ? 1 : s.kind === 'nuvio' ? 2 : s.kind === 'stremio' ? 3 : s.kind === 'youtube' ? 5 : s.kind === 'twitch' ? 6 : s.kind === 'spotify' || s.kind === 'ytmusic' ? 7 : 4; return list.map((s, i) => ({ s, i })).sort((a, b) => at(a.s) - at(b.s) || a.i - b.i).map(x => x.s); };
 const listed = (names) => names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 
 // One title and every place that has it: pressed on its picture or first place, the first one opens.
 function topCard(g) {
   const pic = g.items.find(i => i.poster) || g.items.find(i => i.art || i.thumb) || g.items[0], art = pic.poster || pic.art || pic.thumb;
-  return `<article class="sr-one"><a class="art" href="${itemHref(g.items[0])}" tabindex="-1" aria-hidden="true">${art ? `<img src="${sized(art, 300, 450)}" alt="" loading="lazy">` : ''}</a>
+  return `<article class="sr-one"><a class="art" href="${itemHref(g.items[0])}" tabindex="-1" aria-hidden="true">${art ? `<img src="${sized(art, 300, 450)}" alt="" loading="lazy" data-onerr="noart" data-name="${esc(g.title)}">` : `<span class="noart">${esc(g.title)}</span>`}</a>
     <div class="sr-txt"><h3>${esc(g.title)}</h3><p>${esc([g.type === 'show' ? 'Show' : g.type === 'movie' ? 'Movie' : '', g.year || ''].filter(Boolean).join(', '))}</p>
     <div class="sr-at">${g.items.map((i, n) => `<a class="chip${n ? '' : ' on'}" href="${itemHref(i)}"${itemAttr(i)} aria-label="${esc(`${g.title} on ${placeName(i.sk)}`)}">${esc(placeName(i.sk))}</a>`).join('')}</div></div></article>`;
 }
@@ -494,12 +495,12 @@ export async function showSearch(q, only) {
 
   const draw = () => {
     if (!here()) return;
-    const got = srcs.filter(s => entry.answers.has(s.id)).map(s => ({ s, sk: s.id, ...entry.answers.get(s.id) }));
+    const got = srcs.filter(s => entry.answers.has(s.id)).map(s => ({ s, sk: s.id, own: ownKind(s), ...entry.answers.get(s.id) }));
     const { top, rows } = arrange(got, q), of = (sk) => rows.find(r => r.sk === sk) || { all: [], films: [] };
     const chans = got.flatMap(g => g.channels || []), chips = [];
     const parts = [{ k: 'title', html: `<h1>${only ? `On ${esc(placeName(only))}: ` : 'Results for '}“${esc(q)}”</h1>${only ? `<p class="search-all"><a class="btn ghost" href="#/search/${enc(q)}">Search everything</a></p>` : ''}` }];
     const body = [];
-    if (!only && !entry.chip && top.length) body.push({ k: 'top', html: `<h2>Top results</h2><div class="sr-top">${top.map(topCard).join('')}</div>` });
+    if (!only && !entry.chip && top.length) body.push({ k: 'top', html: `<h2>Top result${top.length > 1 ? 's' : ''}</h2><div class="sr-top">${top.map(topCard).join('')}</div>` });
     // (One place alone, by its chip or on its own search page: everything it answered, in a grid.)
     for (const g of got) {
       const alone = only || entry.chip === g.sk, f = alone ? of(g.sk).all : of(g.sk).films.slice(0, 20), vids = (g.items || []).filter(i => i.type === 'video'), tunes = (g.items || []).filter(isMusic), name = placeName(g.sk);

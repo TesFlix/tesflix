@@ -6,7 +6,7 @@
 // vehicle's own player (a clean recording of Netflix's player, which plays in Drive too).
 import { $, esc, goTo, isTesla, leaveOnClose, routeNow } from './util.js';
 import { HELD, backdrop, chrome } from './app.js';
-import { api, hooks, refreshing, reloadSession, signedOutBy, toast, view as page } from './core.js';
+import { api, hooks, refreshing, reloadSession, signedOutBy, toast, toastWhile, view as page } from './core.js';
 import { closePlayer, current, netflixSync, openPlayer, renew } from './playback.js';
 import { readyLine, setupPage, waitLine } from './setup.js';
 import { attach, viewUrl } from './netflix-view.js';
@@ -249,7 +249,7 @@ async function begin(id, title = '', justHere = false, byId = false) {
     if (!(await mayPlay('netflix', title)) || renew('netflix', id)) { watching = false; return; } // (playing on another of the person's screens: asked first, public/takeover.js)
     stopMusic(); // (the person's one sound card on the server is Netflix's from here)
     stopHome(); // (the page under the player stops turning its hero over while a film plays)
-    await api('/api/netflix/open', { body: { id: String(id) } }); openPlayer('netflix', 'film');
+    await toastWhile(`Starting ${title || 'Netflix'}…`, api('/api/netflix/open', { body: { id: String(id) } })); openPlayer('netflix', 'film');
     // (Left when its player closes or goes on to another source, wherever the screen is: a title started by id from a phone,
     // Up Next or Play here was left only from Netflix's page of ours, and played on in its tab until it was put away. That page's loops do it while it is up.)
     leaveOnClose('netflix', { watching: () => watching, starting: () => starting, pageOwns: () => here() && !!page.querySelector('.nfh, .nf'), showing: () => (current ? current.sk : ''),

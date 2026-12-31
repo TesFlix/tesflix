@@ -112,7 +112,7 @@ export function showControls(stay) {
   $('controls').classList.remove('hide');
   $('player').classList.remove('osd-hidden');
   clearTimeout(hideTimer);
-  if (!stay && player && player.state === 'playing' && $('p-menu').hidden) hideTimer = setTimeout(hideControls, 3500);
+  if (!stay && player && ['playing', 'paused'].includes(player.state) && $('p-menu').hidden) hideTimer = setTimeout(hideControls, 3500);
 }
 // (An upright phone's controls are under the picture, not over it: they stay. style.css .p-under)
 export function hideControls() { if (onPhone()) return; $('controls').classList.add('hide'); $('player').classList.add('osd-hidden'); closeMenu(); }
@@ -124,8 +124,8 @@ function renderPlayState() {
   if (mt) { mt.innerHTML = s === 'paused' || s === 'ended' || s === 'error' ? V_PLAY : V_PAUSE; mt.setAttribute('aria-label', s === 'paused' ? 'Play' : 'Pause'); }
   $('p-play').innerHTML = s === 'playing' ? PAUSE_SVG : PLAY_SVG;
   $('p-play').setAttribute('aria-label', s === 'playing' ? 'Pause' : 'Play');
-  $('spinner').hidden = s !== 'buffering';
-  showControls(s !== 'playing');
+  $('spinner').hidden = s !== 'buffering' && !(s === 'idle' && current && current.opening); // (from the moment it is asked for: finding it can take a while before there is a stream to wait for)
+  showControls(s !== 'playing' && s !== 'paused'); // (paused, they go after the same while: the picture is there to look at)
 }
 
 function renderLabels() {
@@ -168,12 +168,14 @@ function miniAria(t, d) {
   ms.setAttribute('aria-valuemax', String(Math.round(d))); ms.setAttribute('aria-valuenow', now); ms.setAttribute('aria-valuetext', `${fmt(t)} of ${fmt(d)}`);
 }
 
+// The mark of the service that plays, before the line over the title: drawn when what plays is from another.
+function drawMark() { const pm = $('p-mark'); if (pm && pm.dataset.sk !== String(current.sk || '')) { pm.dataset.sk = String(current.sk || ''); pm.innerHTML = markOf(current.sk); pm.hidden = !pm.firstChild; } }
+
 let seeking = false;
 let fpsFrom = null, fpsNow = 0;
 function renderTime() {
   if (!player || !current) return;
-  // (the mark of the service that plays, before the line over the title: drawn when what plays is from another)
-  const pm = $('p-mark'); if (pm && pm.dataset.sk !== String(current.sk || '')) { pm.dataset.sk = String(current.sk || ''); pm.innerHTML = markOf(current.sk); pm.hidden = !pm.firstChild; }
+  drawMark();
   const d = player.duration || 0, t = webShift ? Math.max(0, Math.min(d || Infinity, pageTime())) : player.currentTime;
   if (!current.live) keepPosition(d, t);
   const back = liveBack();
@@ -227,6 +229,13 @@ function renderTime() {
 // The playback details (the (i) button): what is playing and how it came, plainly; "asked … getting …" when they differ.
 // A count in the details, short however long the video runs: 9,999 as it is, then 10.2k, 104k, 1.2M.
 const count = (n) => { n = Number(n) || 0; return n < 1e4 ? String(Math.round(n)) : n < 99950 ? `${(n / 1e3).toFixed(1)}k` : n < 999500 ? `${Math.round(n / 1e3)}k` : `${(n / 1e6).toFixed(1)}M`; };
+// The file that plays, as its library or add-on has it: what it is, then what the add-on says of the version (its little
+// pictures left out, each line kept short).
+function fileLines() {
+  const s = current.stream, tidy = (t) => { const w = String(t || '').replace(/[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}\uFE0F\u200D]/gu, ' ').replace(/\s+/g, ' ').trim(); return w.length > 76 ? `${w.slice(0, 75)}…` : w; };
+  const says = s ? [[s.name, s.name && s.addon && !s.name.toLowerCase().includes(s.addon.toLowerCase()) ? s.addon : ''].filter(Boolean).join(' · '), ...(s.lines || []).slice(0, 2)].map(tidy).filter(Boolean) : [];
+  return [...(current.file ? [`file     ${current.file}`] : []), ...says.map((t, i) => `${i ? '        ' : 'version '} ${t}`)];
+}
 let statsWide = 0; // the longest line the details have shown for this video, in characters
 function statsText(s, fs, ahead) {
   const asked = current.quality === 'auto' ? `auto, now ${current.level}p` : `${current.quality}p`;
@@ -236,6 +245,7 @@ function statsText(s, fs, ahead) {
   const route = inBrowser(current.sk) ? 'the server’s hidden browser' : mode === 'copy' ? 'the server, passed on as it came' : mode === 'copy:hevc' ? 'the server, passed on as it came (HEVC)' : mode === 'transcode:plex' ? 'Plex, converted' : mode.startsWith('transcode') ? `the server, converted (${mode.split(':')[1] || ''})` : mode === 'audio' ? 'the server, sound only' : mode || '…';
   const kbps = s.vSecs > 1 ? s.vBytes * 8 / s.vSecs / 1000 : 0;
   const lines = [
+    ...fileLines(),
     `picture  ${s.size || '…'}${s.fps ? ` · ${Math.round(s.fps * 100) / 100} a second` : ''}`,
     `asked    ${asked}${short ? ` · getting ${got}p` : ''}`,
     ...(kbps ? [`bitrate  ${kbps >= 1000 ? `${(kbps / 1000).toFixed(1)} Mb/s` : `${Math.round(kbps)} kb/s`}`] : []),
@@ -379,6 +389,7 @@ function takeTracks(meta) {
   const def = current.tracks.audio.find(a => a.default);
   current.audio = def ? def.id : null;
   current.versions = Array.isArray(meta.versions) ? meta.versions : [];
+  current.file = String(meta.file || ''); current.stream = meta.stream || null; // (the details view)
   current.versionAt = Number.isInteger(meta.version) ? meta.version : 0;
   current.autoVersion = Number.isInteger(meta.autoVersion) ? meta.autoVersion : 0;
 }
@@ -407,6 +418,7 @@ function failed(text, reopen, code) {
 }
 function showPlayError(text, reopen, code) {
   const el = $('perror');
+  if (current && current.opening) { current.opening = false; $('spinner').hidden = true; }
   const signin = code === 'YT_SIGNIN';
   el.innerHTML = `<p id="perror-text">${esc(text)}</p><div class="row-btns"><button class="btn" type="button" id="perror-retry">${signin ? 'Sign in' : 'Try again'}</button><button class="btn ghost" type="button" id="perror-close">Close</button></div>`;
   el.hidden = false;
@@ -547,12 +559,13 @@ export async function openPlayer(sk, id, here = false, opened = false) {
   // Nothing of what was watched before is shown while this starts: the picture is black until its own first one (the player blanks its own canvas as it is made, public/player.js).
   const quality = p.quality;
   const speed = quality === 'auto' ? sampleSpeed() : null; // (timed while the title loads; waited for below, a second at most)
-  current = { sk, id, quality, level: quality === 'auto' ? levelFor(net.kbps) : Number(quality), audio: null, sub: null, tracks: { audio: [], subs: [] }, version: versionChoice.get(sk, id), versions: [], live: false, stalls: [], sid: sessionId(), tl: [], byList: l && l.id === String(id) ? l.tries : whole ? 0 : -1, small };
+  current = { sk, id, quality, level: quality === 'auto' ? levelFor(net.kbps) : Number(quality), audio: null, sub: null, tracks: { audio: [], subs: [] }, version: versionChoice.get(sk, id), versions: [], live: false, stalls: [], sid: sessionId(), tl: [], opening: true, byList: l && l.id === String(id) ? l.tries : whole ? 0 : -1, small };
   // (byList: the playlist chose it, after passing over so many; -1, the person did)
   liftFollow(true); // (its source's level, before anything of it is heard; a multi-view's once its state says which tile is heard)
   $('p-title').textContent = sk === 'test' ? 'Test stream' : '';
   $('p-sub').textContent = sk === 'test' ? 'Generated by the server' : '';
   ytBy('');
+  drawMark(); // (its own from the start: the one before's stayed up until this one's time came)
   $('perror').hidden = true;
   $('player').hidden = small;
   $('p-stats').hidden = !p.details;
@@ -710,6 +723,7 @@ export async function openPlayer(sk, id, here = false, opened = false) {
     renderLive();
     renderLabels();
   }
+  current.opening = false;
   player.open(start);
 }
 

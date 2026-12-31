@@ -3,7 +3,7 @@
 import { $, esc } from './util.js';
 import { goTo, routeNow } from './util.js';
 import { HELD, backdrop, chrome, codeTiles } from './app.js';
-import { api, clock, pref, reloadSession, signedOutBy, toast, view } from './core.js';
+import { api, clock, pref, reloadSession, signedOutBy, toast, toastWhile, view } from './core.js';
 import { BRAND } from './icons.js';
 import { setupPage, waitLine } from './setup.js';
 import { EPG_HALF as HALF, EPG_PPM as PPM, epgDay, epgDragged, epgHead, epgHours, epgNow, epgPin, epgPlace, epgStep, epgWatch, fitGuide, skeletonChannels, skeletonWideCards } from './cards.js';
@@ -231,8 +231,7 @@ export async function playYtv(id, title = '', justHere = false) {
   try {
     if (!(await mayPlay('ytv', title))) return; // (playing on another of the person's screens: asked first, public/takeover.js)
     if (renew('ytv', id, { title })) return;
-    toast(`Starting ${title || 'YouTube TV'}…`);
-    await api('/api/ytv/open', { body: { id }, timeout: 75000 });
+    await toastWhile(`Starting ${title || 'YouTube TV'}…`, api('/api/ytv/open', { body: { id }, timeout: 75000 }));
     stopMusic(); // (the person's one sound card on the server is YouTube TV's from here)
     openPlayer('ytv', id, false, true);
   } catch (err) {

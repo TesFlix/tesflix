@@ -152,6 +152,14 @@ export function toast(text, action) { // (text: words, or an element made for it
   toastTimer = setTimeout(() => { t.hidden = true; }, action ? 8000 : 4000); // longer when there's something to press
 }
 
+/** "Starting …" with a small turning ring, up for as long as `work` takes (a service opening a title can need a minute). */
+export async function toastWhile(text, work) {
+  const el = document.createElement('span');
+  el.className = 'toast-wait'; el.textContent = text;
+  toast(el); clearTimeout(toastTimer);
+  try { return await work; } finally { if ($('toast').contains(el)) $('toast').hidden = true; }
+}
+
 // Something hard to take back, done by one tap on a small button: it happens after 8 s
 // unless Undo is pressed (and at once if the page is left, so it's never silently dropped).
 const pendingUndo = new Set();
