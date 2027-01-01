@@ -68,7 +68,7 @@ Settings → Playback, each screen's own, on unless turned off. It is there whil
 
 What a vehicle sent (2026-12-31): `pause` for every press of the wheel, playing or paused, and never `play` or `stop`. While the silence runs, the vehicle takes the page for one that plays. With the silence left running through a pause, Play on the screen was no change to it, and the wheel stayed with the source used in between.
 
-The Timeline of a visit (`/admin` → Sessions) keeps the presses for 7 days, over restarts, among everything else done on the screen. `/admin` → Server → **Vehicle media** lists what each vehicle sent, in order, with what TesFlix was doing and what it did: the presses, the silence stopped and started, the page hidden and shown, its focus lost and back, its size, and how many seconds before a signal the page was last touched. No titles. The last 400, in memory (`noteMedia` in `public/util.js`, `lib/medialog.js`).
+The Timeline of a visit (`/admin` → Sessions) keeps the presses for 7 days, over restarts, among everything else done on the screen. `GET /api/admin/server` (owner) has in `media` what each vehicle sent, in order, with what TesFlix was doing and what it did: the presses, the silence stopped and started, the page hidden and shown, its focus lost and back, its size, and how many seconds before a signal the page was last touched. No titles. The last 400, in memory (`noteMedia` in `public/util.js`, `lib/medialog.js`).
 
 ## Checking it
 

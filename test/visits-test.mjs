@@ -61,21 +61,21 @@ else {
     await t.go(''); await t.until('!!document.querySelector("#dock a")', 10000); await wait(800);
     const online = (await import('../lib/remote.js')).online();
     console.log('     screens:', JSON.stringify(online.map(c => c.id)));
-    await a.go('admin#live'); await a.until('document.querySelector("#live-in h2")', 15000); await wait(300);
-    const idle = await a.ev('document.querySelector(".lv-idle").innerText');
-    ok(/here since .*, 45 min, played 25 min/.test(idle), `Live: here and not playing says since when, over the restart (${idle.replace(/\s+/g, ' ').slice(0, 120)})`);
+    await a.go('admin#live'); await a.until('document.querySelector("#lv-rows tr")', 15000); await wait(300);
+    const idle = await a.ev('(r=>r.innerText+" | "+r.querySelector("[title^=Played]").title)(document.querySelector("#lv-rows tr"))');
+    ok(/Browsing/.test(idle) && /\d:\d\d [ap]m|[A-Z][a-z]{2} \d/.test(idle) && /45 min/.test(idle) && /Played 25 min/.test(idle), `Live: here and not playing says since when, over the restart (${idle.replace(/\s+/g, ' ').slice(0, 120)})`);
     await shot(a, 'live-idle');
-    await t.ev('location.hash="#/play/test/test"'); await a.until('document.querySelector("#lv-rows .lv-who")', 20000); await wait(500);
-    const head = await a.ev('document.querySelector("#lv-rows .lv-who").innerText.replace(/\\s+/g," ")+" | "+document.querySelector("#lv-rows .lv-s").innerText.replace(/\\s+/g," ")');
-    ok(/1 screen, here since .*, 45 min, played 25 min/.test(head) && /this video since/.test(head), `Live: …and while it plays, with the video’s own beside it (${head.slice(0, 170)})`);
+    await t.ev('location.hash="#/play/test/test"'); await a.until('document.querySelector("#lv-rows .lv-pos")', 20000); await wait(500);
+    const head = await a.ev('document.querySelector("#lv-rows tr").innerText.replace(/\\s+/g," ")+" | "+document.getElementById("status").innerText.replace(/\\s+/g," ")');
+    ok(/Test stream/.test(head) && / \/ \d+:\d\d/.test(head) && /45 min/.test(head) && /Here ?1 Playing ?1/.test(head), `Live: …and while it plays, with its place; the line above counts it (${head.slice(0, 220)})`);
     await shot(a, 'live-playing');
 
     // The vehicle falls asleep mid-film: its page says nothing more, its connection still looks open.
     const remote = await import('../lib/remote.js');
     await t.ev('window.realFetch=window.fetch;window.fetch=(u,o)=>/car\\/state|progress/.test(String(u))?new Promise(()=>{}):realFetch(u,o);1'); await wait(400);
     const real = Date.now, heard = remote.online()[0].heard; Date.now = () => real() + 40e3;
-    await a.until('/Not heard from since/.test(document.querySelector("#live-in").innerText)', 9000); const silent = await a.ev('document.querySelector("#live-in").innerText.replace(/\\s+/g," ")'); Date.now = real;
-    ok(/Not heard from since \d/.test(silent) && /nothing playing/.test(silent), `Live: a screen that stopped reporting isn’t called playing (${silent.slice(0, 60)})`);
+    await a.until('/No signal/.test(document.querySelector("#live-in").innerText)', 9000); const silent = await a.ev('document.body.innerText.replace(/\\s+/g," ")+document.querySelector("#live-in [title^=Last]").title'); Date.now = real;
+    ok(/Last heard \d/.test(silent) && /Playing ?0/.test(silent), `Live: a screen that stopped reporting isn’t called playing (${silent.slice(0, 60)})`);
     // (as its film were Plex's: a stand-in server hears what it is told)
     Object.assign(remote.stateOf(CAR), { sk: 'plex', id: '77', time: 57, duration: 1326 });
     remote.dropSilent(real() + 80e3); await wait(100);
@@ -90,7 +90,7 @@ else {
     await a.ev('[...document.querySelectorAll(".rail button")].find(b=>/^Sessions/.test(b.textContent)).click()'); await a.until('document.querySelector("#sessions-in tr.vis")', 15000); await wait(300);
     const rows = () => a.ev('[...document.querySelectorAll("#sessions-in .sess tbody tr.clk")].filter(r=>r.offsetParent).map(r=>r.innerText.replace(/\\s+/g," ").trim())');
     const shut = await rows();
-    ok(shut.length === 3 && /to now .*1 video.* here now/.test(shut[0]) && /Yesterday|\d/.test(shut[1]) && /2 videos.*played 50 min.*1 h 15 min.*1 of 2 rough/.test(shut[1]) && /Long before visits/.test(shut[2]), `Sessions: a row a visit, and what came before visits on its own (${shut.join(' | ')})`);
+    ok(shut.length === 3 && /to now .*1 video/.test(shut[0]) && await a.ev('!!document.querySelector("#sessions-in tr.vis .live[title=\\"Here now\\"]")') && /Yesterday|\d/.test(shut[1]) && /2 videos.*played 50 min.*1 h 15 min.*1 of 2 rough/.test(shut[1]) && /Long before visits/.test(shut[2]), `Sessions: a row a visit, and what came before visits on its own (${shut.join(' | ')})`);
     await shot(a, 'sessions-shut');
     await a.ev('document.querySelectorAll("#sessions-in .vis-b")[1].click()'); await wait(200);
     const open = await rows();
@@ -102,7 +102,12 @@ else {
     ok((await rows()).length === 3 && await a.ev('[...document.querySelectorAll("#sessions-in tr.exp")].every(r=>r.hidden)'), 'put away again, with what was open in it');
     await a.ev('document.querySelector("#sessions-in [data-rough]").click()'); await wait(700);
     const rough = await rows();
-    ok(rough.length === 2 && /Paper Boats/.test(rough[1]), `Rough only: the visits it happened in, open (${rough.length})`);
+    ok(rough.length === 2 && /Paper Boats/.test(rough[1]), `Rough: the visits it happened in, open (${rough.length})`);
+    await a.ev('document.getElementById("fold").click()'); await wait(400);
+    const menu = () => a.ev('JSON.stringify([document.querySelector(".rail").offsetWidth,document.getElementById("fold").getAttribute("aria-expanded"),document.querySelector(".rail [data-go=speed]").textContent.trim()])');
+    const folded = await menu(); await a.go('admin?again#today'); await a.until('!!document.querySelector("#tw .tile")', 15000); await wait(200);
+    ok(folded === '[53,"false","Speed"]' && await menu() === folded, `the menu folds to its icons, keeps its names for a screen reader, and stays folded (${folded})`);
+    await a.ev('document.getElementById("fold").click()'); await wait(400); ok(await menu() === '[184,"true","Speed"]', '…and opens again');
     ok(!a.errors.length && !t.errors.length, `no errors on the pages${a.errors.length ? ` (${a.errors.join('; ')})` : ''}`);
   } finally { await br.cleanup(); }
 }

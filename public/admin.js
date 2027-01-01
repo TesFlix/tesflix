@@ -1,8 +1,9 @@
 // The admin page (/admin): the owner's alone (the server refuses everyone else, lib/admin.js). Its views: Live (who is here
 // now and what the server does for them; the page opens on it), Today (what needs you), Problems (tickets), Speed (how long
 // things take), People, Sessions (how each video, sitting of music and game went), and Server.
+// Labels and figures, not sentences: a state is a dot and a word, and what is seldom needed is on hover (title) or folded.
 // No inline styles (the page's content policy allows none): bars get their widths from here after each draw.
-import { columns, spark as line, heat, heatCuts, rangeMark, rangeAxis, bandBar, fiveBands, tableView, showTip, hideTip, dayDate, wmd, md, hm, hrs, hourName, BANDS, COLORS, RAMP } from './admin-charts.js';
+import { columns, spark as line, heat, showTip, hideTip, dayDate, wmd, hm, hrs, COLORS, RAMP } from './admin-charts.js';
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const say = (t) => { $('toast').textContent = t; $('toast').hidden = false; clearTimeout(say.t); say.t = setTimeout(() => { $('toast').hidden = true; }, 2600); };
@@ -13,15 +14,14 @@ async function api(path, body) {
   return j;
 }
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many || one + 's'}`;
-const WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'];
 const clock = (at) => new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).toLowerCase();
 const date = (at) => new Date(at).toLocaleDateString([], { day: 'numeric', month: 'short' });
 const sameDay = (a, b) => new Date(a).toDateString() === new Date(b).toDateString();
 const when = (at) => !at ? '' : sameDay(at, Date.now()) ? clock(at) : date(at);
-const full = (at) => !at ? '' : `${sameDay(at, Date.now()) ? 'today' : date(at)} at ${clock(at)}`;
-const dayOf = (at) => sameDay(at, Date.now()) ? 'Today' : sameDay(at, Date.now() - 864e5) ? 'Yesterday' : new Date(at).toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'short' });
+const full = (at) => !at ? '' : `${sameDay(at, Date.now()) ? '' : `${date(at)}, `}${clock(at)}`;
+const dayOf = (at) => sameDay(at, Date.now()) ? '' : sameDay(at, Date.now() - 864e5) ? 'Yesterday' : new Date(at).toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'short' });
 const secs = (ms) => ms >= 10000 ? `${Math.round(ms / 1000)} s` : ms >= 1000 ? `${(ms / 1000).toFixed(1)} s` : `${Math.round(ms)} ms`;
-const span = (s) => s >= 172800 ? `${Math.round(s / 86400)} days` : s >= 7200 ? `${Math.round(s / 3600)} h` : s >= 120 ? `${Math.round(s / 60)} min` : 'under two minutes';
+const span = (s) => s >= 172800 ? `${Math.round(s / 86400)} days` : s >= 7200 ? `${Math.round(s / 3600)} h` : s >= 120 ? `${Math.round(s / 60)} min` : `${Math.max(0, Math.round(s))} s`;
 const size = (b) => b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : b >= 1e6 ? `${Math.round(b / 1e6)} MB` : b > 0 ? 'under 1 MB' : '0';
 const cap = (s) => s ? String(s).charAt(0).toUpperCase() + String(s).slice(1) : '';
 const names = (a) => a.length > 3 ? `${a.slice(0, 3).join(', ')} and ${a.length - 3} more` : a.join(', ');
@@ -30,6 +30,14 @@ const pixels = (v) => v && v.screen ? (/^[0-9]+[x×][0-9]+/.exec(v.screen) || ['
 // 1.649999976158142, which once filled the 40 characters kept and cut the rest off) and the parts set apart.
 const sizeText = (s) => { const m = /^(\d+)[x×](\d+) at ([\d.]+)x(?: \(screen (\d+)x(\d+)\)?)?/.exec(String(s || '')); return !m ? String(s || '') : `${m[1]} × ${m[2]}${Number(m[3]) !== 1 ? ` at ${Math.round(Number(m[3]) * 100) / 100}×` : ''}${m[4] && m[5] ? `, screen ${m[4]} × ${m[5]}` : ''}`; };
 const vehicleText = (v) => v ? [v.kind, `${v.role === 'rear' ? 'joined screen' : 'main screen'}${v.sid ? ` ${v.sid}` : ''}`].join(', ') : '';
+// A screen in a word, the whole of it (main or joined, its ID, its size) on hover. (A Linux computer's browser says what the vehicle's does.)
+const KIND = { 'Tesla or Linux': 'Tesla', 'iPhone or iPad': 'iPhone/iPad' };
+const kindOf = (k) => KIND[k] || k || '';
+const none = '<span class="faint">–</span>';
+const screenOf = (v) => v ? `<span title="${esc([vehicleText(v), sizeText(v.screen), v.browser].filter(Boolean).join(', '))}">${esc(kindOf(v.kind))}${v.role === 'rear' ? ', joined' : ''}</span>` : none;
+// A table's first five rows, and the button under it that shows the rest.
+const few = (rows, n = 5) => rows.map((r, i) => i < n ? r : r.replace('<tr', '<tr hidden')).join('');
+const moreOf = (rows, n = 5) => rows.length > n ? `<button class="link more" data-more>${rows.length - n} more</button>` : '';
 const widths = (root) => root.querySelectorAll('[data-w]').forEach(e => { e.style.width = `${e.dataset.w}%`; });
 // A build's hash opens its commit, the version the code's own page (the server says where: REPO_URL). A build with no hash ("dev") is plain text.
 let repo = '';
@@ -44,23 +52,21 @@ const keyOf = (at) => { const d = new Date(at); return `${d.getFullYear()}-${Str
 /** The builds begun inside a list of days, as marks on its axis: [{at: index, label}]. */
 const buildMarks = (days, builds) => (builds || []).map(b => ({ at: days.indexOf(keyOf(b.at)), label: String(b.build || '').slice(0, 7) })).filter(b => b.at >= 0 && b.label);
 const pct = (x) => `${Math.round(x * 100)}%`;
-const fullNote = (full) => (i) => full && full[i] ? 'That day’s log was full: counts stop early' : '';
+const fullNote = (full) => (i) => full && full[i] ? 'Log full: counts stop early' : '';
 let redraw = null;
 { let t = 0; addEventListener('resize', () => { clearTimeout(t); t = setTimeout(() => { if (redraw) redraw(); }, 120); }); }
-const numbersLink = (id) => `<button class="link" id="${id}">Numbers</button>`;
 // Plain names: services by their own names (the server's list, with these for what isn't a service), what was asked in words.
 let NAMES = {};
-const AREAS = { avatar: 'TesFlix', car: 'TesFlix', health: 'TesFlix', session: 'TesFlix', remote: 'TesFlix', settings: 'TesFlix', library: 'TesFlix', search: 'TesFlix', admin: 'TesFlix', diag: 'TesFlix', watch: 'Watch along', src: 'TesFlix', browser: 'Hidden browsers', server: 'Server', games: 'Games', pc: 'PC', ps: 'PlayStation', xbox: 'Xbox Cloud', xhome: 'Xbox', gfn: 'GeForce NOW' };
+const AREAS = { avatar: 'TesFlix', car: 'TesFlix', health: 'TesFlix', session: 'TesFlix', remote: 'TesFlix', settings: 'TesFlix', library: 'TesFlix', search: 'TesFlix', admin: 'TesFlix', diag: 'TesFlix', watch: 'Watch along', src: 'TesFlix', browser: 'Hidden browsers', server: 'Server', page: 'Page', games: 'Games', pc: 'PC', ps: 'PlayStation', xbox: 'Xbox Cloud', xhome: 'Xbox', gfn: 'GeForce NOW' };
 const svcName = (s) => { s = String(s || ''); return NAMES[s] || NAMES[s.split('-')[0]] || AREAS[s] || cap(s) || 'Server'; };
-const OPS = { open: 'opening', 'film first picture': 'a film’s first picture', 'title first picture': 'a title’s first picture', 'recording first picture': 'a recording’s first picture', 'channel first picture': 'a channel’s first picture',
-  'episode first picture': 'an episode’s first picture', 'first sound': 'first sound', 'player ready': 'player ready', catalogue: 'catalogue', 'video start': 'a video starting', 'game start': 'a game starting', 'age-restricted lookup': 'an age-restricted video looked up' };
-const STARTED = { cold: 'its browser starting', parked: 'its browser waking', warm: 'its browser ready' };
+const OPS = { 'film first picture': 'First picture, film', 'title first picture': 'First picture, title', 'recording first picture': 'First picture, recording', 'channel first picture': 'First picture, channel', 'episode first picture': 'First picture, episode' };
+const STARTED = { cold: 'cold', parked: 'waking', warm: 'ready' };
 const ROUTES = [[/^GET \/src\/:source\/children\/:id$/, 'Opening a folder, season or album'], [/^GET \/src\/:source\/subs\//, 'Subtitles'], [/^GET \/stream\/:source\//, 'A video’s stream starting'], [/^GET \/src\/:source\/(img|art|thumb)/, 'Pictures'],
   [/^GET \/src\/:source\/search/, 'Search'], [/^GET \/src\/:source\/(hubs|home|library|sections)/, 'Home page'], [/^GET \/src\/:source\/(item|meta|children)\b/, 'A title’s page'], [/^GET \/avatar/, 'A person’s picture'], [/\/home$/, 'Home page'],
   [/\/search\b/, 'Search'], [/^POST \/[a-z]+\/open$/, 'Opening a title'], [/\/guide$/, 'Guide'], [/^POST \/health$/, 'Playback reports'], [/^POST \/car\/state$/, 'A screen’s report'], [/^GET \/session$/, 'Signing in'],
   [/^(GET|POST) \/settings$/, 'Server settings'], [/^GET \/remote\/cars$/, 'Another person’s screens'], [/\/events$/, 'Live updates'], [/\/signin\b/, 'Signing in'], [/\/(img|art|poster|thumb)\b/, 'Pictures']];
 const routeName = (op) => { const hit = ROUTES.find(([re]) => re.test(String(op || ''))); return hit ? hit[1] : ''; };
-const asked = (op) => { const n = routeName(op); return n ? `${esc(n)} <span class="raw mono">${esc(op)}</span>` : `<span class="mono">${esc(op)}</span>`; };
+const asked = (op) => { const n = routeName(op); return n ? `<span title="${esc(op)}">${esc(n)}</span>` : `<span class="mono">${esc(op)}</span>`; };
 
 // ---- moving between views ---------------------------------------------------------------------------------------
 const VIEWS = ['live', 'today', 'problems', 'speed', 'people', 'sessions', 'server'];
@@ -70,7 +76,7 @@ function go(id, arg) {
   if (id !== 'sessions') tlOpen = ''; // (a Timeline is put away again once its page is left)
   view = id; redraw = null; hideTip();
   document.querySelectorAll('main > section').forEach(s => { s.hidden = s.id !== id; });
-  document.querySelectorAll('.rail button').forEach(b => b.dataset.go === id ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
+  document.querySelectorAll('.rail [data-go]').forEach(b => b.dataset.go === id ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   const hash = `#${id}${arg ? `/${arg}` : ''}`;
   if (location.hash !== hash) history.replaceState(null, '', hash);
   if (id === 'live') liveView();
@@ -87,135 +93,114 @@ document.addEventListener('click', (e) => {
     go('sessions'); return;
   }
   const g = e.target.closest('[data-go]'); if (g) { go(g.dataset.go); return; }
-  const o = e.target.closest('[data-open]'); if (o) { filter = 'all'; q = ''; $('find').value = ''; go('problems', o.dataset.open); return; }
+  const o = e.target.closest('[data-open]'); if (o) { filter = ''; q = ''; $('find').value = ''; go('problems', o.dataset.open); return; }
   const p = e.target.closest('[data-who]'); if (p) { go('people', p.dataset.who); return; }
+  const m = e.target.closest('[data-more]'); if (m) { m.previousElementSibling.querySelectorAll('tr[hidden]').forEach(r => { r.hidden = false; }); m.remove(); }
 });
+// The menu folded to its icons (each then says its name on hover or focus); kept on this computer.
+const RAIL = 'tesflix.admin.rail', app = document.querySelector('.app');
+function fold(on) {
+  app.classList.toggle('sm', on); $('fold').setAttribute('aria-expanded', String(!on)); $('fold').querySelector('.lb').textContent = on ? 'Expand' : 'Collapse';
+  if (redraw) redraw();
+}
+try { fold(localStorage.getItem(RAIL) === 'folded'); } catch {}
+requestAnimationFrame(() => requestAnimationFrame(() => app.classList.add('moves'))); // (it opens as it was left, with no movement)
+$('fold').addEventListener('click', () => { const on = !app.classList.contains('sm'); fold(on); try { localStorage.setItem(RAIL, on ? 'folded' : 'open'); } catch {} });
+app.addEventListener('transitionend', (e) => { if (e.target === app && redraw) redraw(); });
 
 // ---- the line that is always there --------------------------------------------------------------------------------
 function status(s) {
-  $('n-open').textContent = s.open || '';
-  // (The same counts as Live: playing is screens that say they are playing; converted here is this server's own conversions.)
-  $('n-live').textContent = s.connected || '';
-  $('status').innerHTML = `<span><span class="dot ${s.open ? 'bad' : ''}"></span><b>${s.open ? plural(s.open, 'open problem') : 'Nothing open'}</b></span>
-    <button class="lv-here hide-s" data-go="live">${s.connected ? `${plural(s.connected, 'person', 'people')} here` : 'Nobody here'}</button><span class="muted hide-s">${s.playing} playing</span>
-    <span class="muted hide-s">${s.converted || 0} converted here</span><span class="muted hide-s">${plural(s.browsers, 'hidden browser')} of ${s.browsersMax}</span>
-    <span class="muted hide-s">${s.sending ? `sending ${rateText(s.sending)}` : 'nothing sent'}</span><span class="muted hide-s">up ${span(s.upSecs)}</span>`;
+  const open = $('n-open'); open.textContent = s.open || ''; open.hidden = !s.open;
+  const item = (label, value, more = '') => `<span class="hide-s"${more}>${label}<b>${value}</b></span>`;
+  // (The same counts as Live: playing is screens that say they are playing; converting is this server's own conversions.)
+  $('status').innerHTML = `<button data-go="problems"><span class="dot ${s.open ? 'bad' : ''}"></span><strong>${s.open ? plural(s.open, 'problem') : 'No problems'}</strong></button>
+    <button data-go="live">Here<b>${s.connected}</b></button><span>Playing<b>${s.playing}</b></span>${item('Converting', s.converted || 0)}${item('Sending', rateText(s.sending))}
+    ${item('Browsers', `${s.browsers}/${s.browsersMax}`, ' id="st-br"')}${s.memMb ? item('Memory', gbOf(s.memMb), ` title="of ${gbOf(s.memOfMb)}"`) : ''}${item('Up', span(s.upSecs))}`;
   repo = s.repo || repo;
-  $('foot').innerHTML = `${versionLink(s.version)} · ${buildLink(s.build)}`;
+  $('foot').innerHTML = `${versionLink(s.version)} ${buildLink(s.build)}`;
 }
 
 // ---- Live ---------------------------------------------------------------------------------------------------------
-// Who is here now, on which screens, what each plays, how it goes out and how hard the server works for it
+// Who is here now: a row a screen, with what it plays, how it goes out and how hard the server works for it
 // (GET /api/admin/live: from memory only, so it is asked every 5 s while this view is open and the page is seen). Rows keep
-// their order and height: an answer with the same rows changes only what is in their cells; a playing title's place moves
-// on each second between answers.
+// their order: an answer with the same rows changes only what is in their cells; a playing title's place moves on each
+// second between answers.
 const rateText = (x) => !(x >= 0.05) ? '0 Mb/s' : x >= 10 ? `${Math.round(x)} Mb/s` : `${x.toFixed(1)} Mb/s`;
+const gbOf = (mb) => `${(mb / 1024).toFixed(1).replace(/\.0$/, '')} GB`;
 const hms = (s) => { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return h ? `${h}:${String(m).padStart(2, '0')}:${String(x).padStart(2, '0')}` : `${m}:${String(x).padStart(2, '0')}`; };
 const ENC_SHORT = { libx264: 'CPU', h264_qsv: 'Intel GPU', h264_vaapi: 'GPU', h264_nvenc: 'Nvidia GPU' };
 const encName = (e) => ENC_SHORT[String(e || '').split(':')[0]] || String(e || '');
-const LEVEL = { watch: 'Watch', control: 'Control', choose: 'Choose' };
-const times = (n) => n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`;
-let liveD = null, liveTimer = 0, liveSig = '', liveRows = new Map(), liveMax = 10;
-function spark(a, w = 72, max = liveMax) {
-  if (!a || !a.length) return '';
-  const h = 18, x = (i) => i / (a.length - 1) * w, y = (v) => h - Math.min(v, max) / max * h;
-  const line = a.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join(' ');
-  return `<svg class="lv-spark" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" data-v="${a.join(',')}" role="img" aria-label="The last two minutes, ${esc(rateText(a[a.length - 1]))} now"><path class="a" d="${line} L${w} ${h} L0 ${h} Z"></path><path class="l" d="${line}"></path><circle cx="${w}" cy="${y(a[a.length - 1]).toFixed(1)}" r="2.5"></circle></svg>`;
-}
-// A visit (lib/visits.js): since when, how long, and how much of it was watched, heard or played.
-const visitText = (v, watched = true) => !v ? '' : `here since ${sameDay(v.start, Date.now()) ? '' : `${date(v.start)}, `}${clock(v.start)}, ${mins(Math.max(0, Math.round((Date.now() - v.start) / 1000)))}${watched && v.watched >= 60 ? `, played ${mins(v.watched)}` : ''}`;
-const two = (a, b) => `<div class="lv-2"><span>${a}</span><span>${b || ''}</span></div>`;
-function howCells(h) {
-  if (!h) return ['<span class="faint">not known</span>', ''];
-  const at = h.height ? `${h.height}p` : '';
-  if (h.kind === 'copy') return ['Copy of the main screen’s', '<span class="muted">nothing more converted</span>'];
-  if (h.kind === 'as-is') return ['Sent as it is', `<span class="muted">${[at, h.hevc && 'HEVC', 'nothing converted'].filter(Boolean).join(', ')}</span>`];
-  if (h.kind === 'plex') return ['Converted by Plex', `<span class="muted">${esc(at)}</span>`];
-  if (h.kind === 'here') return ['Converted here', `<span class="muted">${esc([encName(h.encoder), at ? `to ${at}${h.kbps ? ` at ${Math.round(h.kbps / 100) / 10} Mb/s` : ''}` : ''].filter(Boolean).join(', '))}</span>`];
-  if (h.kind === 'sound') return ['Sound only', ''];
-  if (h.kind === 'browser') return [esc(h.slot ? `Hidden browser ${h.slot} of ${h.of}` : 'Hidden browser'), `<span class="muted">${esc(h.sound ? 'sound only' : [at ? `recorded at ${at}` : 'recorded', h.encoder ? `by ${encName(h.encoder)}` : ''].filter(Boolean).join(' '))}</span>`];
-  if (h.kind === 'game') return h.away ? ['Straight from NVIDIA', '<span class="muted">not through this server</span>'] : ['Game', '<span class="muted">through this server</span>'];
+let liveD = null, liveTimer = 0, liveSig = '', liveRows = new Map();
+// How the picture goes out, in a word or two: [shown, the rest on hover].
+function videoOf(h) {
+  const at = h.height ? `${h.height}p ` : '', rate = h.kbps ? `${Math.round(h.kbps / 100) / 10} Mb/s` : '';
+  if (h.kind === 'copy') return ['Copy', 'The main screen’s own stream'];
+  if (h.kind === 'as-is') return [`${at}direct`, h.hevc ? 'HEVC' : ''];
+  if (h.kind === 'plex') return [`${at}Plex`, 'Converted by Plex'];
+  if (h.kind === 'here') return [`${at}${encName(h.encoder)}`, ['Converted here', rate].filter(Boolean).join(', ')];
+  if (h.kind === 'sound') return ['Sound', ''];
+  if (h.kind === 'browser') return [h.sound ? 'Browser sound' : `${at}browser`, [h.slot ? `Hidden browser ${h.slot} of ${h.of}` : 'Hidden browser', h.encoder ? encName(h.encoder) : ''].filter(Boolean).join(', ')];
+  if (h.kind === 'game') return h.away ? ['NVIDIA', 'Not through this server'] : ['Game', ''];
   return ['', ''];
 }
-const srvText = (x) => !x ? '<span class="faint">none</span>' : two(x.cpu != null ? `CPU ${x.cpu}%` : x.mb ? `${x.mb} MB` : '', x.cpu != null && x.mb > 100 ? `<span class="muted">${x.mb} MB</span>` : '');
-const posText = (r) => r.live ? 'Live' : !r.dur ? (r.state === 'paused' ? 'Paused' : '') : `${r.state === 'paused' ? 'Paused at ' : r.state === 'buffering' ? 'Loading at ' : ''}${hms(r.t)} of ${hms(r.dur)}`;
-const posCell = (r) => `<div class="lv-pos ${r.state === 'paused' ? 'paused' : ''} ${r.live || !r.dur ? 'flat' : ''}"><div class="lv-meter"><i data-w="${r.dur ? (Math.min(r.t, r.dur) / r.dur * 100).toFixed(2) : 0}"></i></div><span>${esc(posText(r))}</span></div>`;
 // (Its page reports every few seconds while it is open: asleep, or without a signal. What it shows is the last it said.)
-const silentText = (x) => `<span class="lv-silent"><span class="dot warn"></span>Not heard from since ${clock(x.silent)}</span>`;
-// One screen's row, and the rows under it: the screens following it, the devices watching along from it, its phone remotes.
-function screenRows(x, rows, depth = 0, last = true) {
-  const role = x.following ? 'joined' : x.role === 'following' ? 'on its own' : 'main screen', at = x.following && x.level ? `at ${LEVEL[x.level] || x.level}` : '';
-  const shows = x.view === 'player' || x.view === 'music' || x.view === 'game';
-  const what = x.following ? '<span class="faint">the same</span>' : shows ? two(`<b>${esc(x.title || (x.view === 'game' ? 'A game' : 'Something'))}</b>`, `<span class="muted"><span class="tag">${esc(x.svc)}</span>${esc(x.sub || '')}</span>`) : '<span class="faint">Browsing</span>';
-  const lately = x.lately ? `<div class="lv-2"><span><span class="dot warn"></span>${x.lately.stalls ? `Stalled ${times(x.lately.stalls)}` : plural(x.lately.problems, 'problem')}</span><span class="faint">${esc(span(Math.max(1, (Date.now() - x.lately.last) / 1000)).replace('under two minutes', 'just now'))}${x.lately.stalls && x.lately.problems ? `, ${plural(x.lately.problems, 'problem')}` : ''}${x.lately.ticket ? `, <button class="link" data-open="${x.lately.ticket}">#${x.lately.ticket}</button>` : ''}</span></div>` : 'none';
-  const [h1, h2] = howCells(x.how);
-  rows.push({ k: `s${x.key}`, cls: `lv-s ${depth ? 'lv-kid' : ''} ${depth && !last ? 'lv-mid' : ''}`, model: shows || x.following ? x : null, cells: [
-    two(`<b>${esc(x.name)}</b>, ${esc(role)}`, `<span class="faint">${esc([at, x.key, depth || x.many ? visitText(x.visit) : '', x.since ? `${x.view === 'player' ? 'this video since' : 'playing since'} ${clock(x.since)}` : ''].filter(Boolean).join(', '))}</span>`),
-    what, shows || x.following ? posCell(x) : '', x.silent ? silentText(x) : x.how ? two(h1, h2) : shows ? '<span class="faint">nothing sent now</span>' : '',
-    x.following ? '<span class="faint">none</span>' : x.how && x.how.kind !== 'game' ? (x.srv ? srvText(x.srv) : '<span class="faint">not known</span>') : '',
-    `<div class="lv-out">${spark(x.series)}<b>${rateText(x.rate)}</b></div>`, `<span class="lv-pb ${x.lately ? 'hit' : ''}">${lately}</span>`] });
-  const kids = [...(x.followers || []).map(f => ['screen', f]), ...(x.devices || []).map(d => ['device', d]), ...(x.phones || []).map(p => ['phone', p])];
-  kids.forEach(([kind, k], i) => {
-    const end = i === kids.length - 1;
-    if (kind === 'screen') return screenRows(k, rows, 1, end);
-    const cls = `lv-s lv-kid lv-dev ${end ? '' : 'lv-mid'}`;
-    if (kind === 'phone') return rows.push({ k: `p${x.key}${k.name}`, cls, cells: [two(`<b>${esc(k.name)}</b>, phone remote`, ''), '<span class="faint">connected</span>', '', '', '', '', ''] });
-    rows.push({ k: `w${k.key}`, cls, model: shows ? { ...x, following: x.key } : null, cells: [two(`<b>${esc(k.name)}</b>, watching along`, `<span class="faint">at ${esc(LEVEL[k.level] || k.level || '')}</span>`),
-      shows ? '<span class="faint">the same</span>' : '', shows ? posCell(x) : '', two('Copy of the main screen’s', '<span class="muted">nothing more converted</span>'), '<span class="faint">none</span>',
-      `<div class="lv-out">${spark(k.series)}<b>${rateText(k.rate)}</b></div>`, '<span class="lv-pb">none</span>'] });
-  });
+const videoCell = (x) => { if (x.silent) return `<span class="nowrap" title="Last heard ${esc(clock(x.silent))}"><span class="dot warn"></span>No signal</span>`; if (!x.how) return none; const [t, more] = videoOf(x.how); return `<span class="nowrap"${more ? ` title="${esc(more)}"` : ''}>${esc(cap(t))}</span>`; };
+const posText = (r) => r.live ? 'Live' : !r.dur ? (r.state === 'paused' ? 'Paused' : '') : `${r.state === 'paused' ? 'Paused ' : r.state === 'buffering' ? 'Loading ' : ''}${hms(r.t)} / ${hms(r.dur)}`;
+const posCell = (r) => `<div class="lv-pos ${r.state === 'paused' || r.silent ? 'paused' : ''}">${r.live || !r.dur ? '' : `<div class="lv-meter"><i data-w="${(Math.min(r.t, r.dur) / r.dur * 100).toFixed(2)}"></i></div>`}<span>${esc(posText(r))}</span></div>`;
+const cpuCell = (x) => !x ? none : x.cpu != null ? `<span${x.mb > 100 ? ` title="${x.mb} MB"` : ''}>${x.cpu}%</span>` : x.mb ? `${x.mb} MB` : none;
+const mbCell = (r) => r >= 0.05 ? `<b>${rateText(r).replace(' Mb/s', '')}</b>` : '<span class="faint">0</span>';
+const sinceCells = (v) => !v ? ['', ''] : [`<span class="nowrap" title="${esc(full(v.start))}">${esc(when(v.start))}</span>`, `<span class="nowrap"${v.watched >= 60 ? ` title="Played ${mins(v.watched)}"` : ''}>${mins(Math.max(0, Math.round((Date.now() - v.start) / 1000)))}</span>`];
+const troubleCell = (l) => !l ? none : `<span class="nowrap"><span class="dot warn"></span>${[l.stalls ? plural(l.stalls, 'stall') : '', l.problems ? plural(l.problems, 'problem') : ''].filter(Boolean).join(', ')}${l.ticket ? ` <button class="link" data-open="${l.ticket}">#${l.ticket}</button>` : ''}</span>`;
+const LEVEL = { watch: 'Watch', control: 'Control', choose: 'Choose' };
+function screenRow(x, name, kid) {
+  const shows = x.view === 'player' || x.view === 'music' || x.view === 'game', on = shows || x.following;
+  const what = x.following ? '<span class="muted">Same</span>' : shows ? `<b>${esc(x.title || (x.view === 'game' ? 'A game' : 'Something'))}</b> <span class="faint">${esc(x.svc || '')}</span>` : '<span class="faint">Browsing</span>';
+  const role = x.following ? ', following' : x.role === 'following' ? ', on its own' : '';
+  const whole = on && !x.following ? [x.title, x.sub, x.svc].filter(Boolean).join(', ') : '';
+  return { k: `s${x.key}`, cls: kid ? 'lv-kid' : '', model: on ? x : null, cells: [name, `<span class="nowrap" title="${esc([x.key, x.following && x.level ? LEVEL[x.level] || x.level : ''].filter(Boolean).join(', '))}">${esc(x.name)}${role}</span>`, whole ? `<span title="${esc(whole)}">${what}</span>` : what, on ? posCell(x) : '', on || x.silent ? videoCell(x) : '',
+    on && !x.following ? cpuCell(x.srv) : none, mbCell(x.rate), ...sinceCells(x.visit), troubleCell(x.lately), x.visit ? `<button class="link" data-totl="${esc(x.visit.id)}">Timeline</button>` : ''] };
 }
 function liveRowsOf(d) {
   const rows = [];
-  for (const p of d.people) {
-    const all = p.screens.flatMap(s => [s, ...(s.followers || [])]), devs = all.flatMap(s => s.devices || []), phones = all.flatMap(s => s.phones || []);
-    const sum = [plural(all.length, 'screen'), ...devs.map(x => x.name), ...(phones.length ? [phones.length === 1 ? 'a phone remote' : `${phones.length} phone remotes`] : [])].join(', ').replace(/, ([^,]*)$/, ' and $1');
-    // (One screen: its visit beside the name. More: since the first of them came, and each says its own.)
-    const came = all.filter(s => s.visit).sort((a, b) => a.visit.start - b.visit.start)[0];
-    for (const s of all) s.many = all.length > 1;
-    rows.push({ k: `h${p.who}`, cls: 'lv-who', head: true, cells: [`<b>${esc(p.name)}</b><span class="muted lv-sum">${esc([sum, came ? visitText(came.visit, all.length === 1) : ''].filter(Boolean).join(', '))}</span>${came ? ` <button class="link lv-tl" data-totl="${esc(came.visit.id)}">Timeline</button>` : ''}`, `<b class="nowrap">${rateText(p.rate)}</b>`, ''] });
-    p.screens.forEach(s => screenRows(s, rows));
-    for (const b of p.browsers) rows.push({ k: `b${p.who}${b.svc}`, cls: 'lv-s lv-box', cells: [two(`<b>${esc(b.svc)}</b>, hidden browser ${b.slot} of ${b.of}`, `<span class="faint">${b.starting ? 'starting' : `open, unused ${esc(b.unused < 60e3 ? 'under a minute' : span(b.unused / 1000))}`}</span>`), '', '', '', srvText(b.srv), '', ''] });
+  for (const p of [...d.people, ...d.idle]) {
+    let name = `<b>${esc(p.name)}</b>`;
+    const add = (r) => { rows.push(r); name = ''; };
+    for (const s of p.screens) {
+      add(screenRow(s, name));
+      for (const f of s.followers || []) { add(screenRow(f, '', true)); guests(f, s); }
+      guests(s, s);
+    }
+    // The tablets and phones with a code: watching along, or a remote.
+    function guests(x, main) {
+      const shows = main.view === 'player' || main.view === 'music' || main.view === 'game';
+      for (const k of x.devices || []) add({ k: `w${k.key}`, cls: 'lv-kid', model: shows ? { ...main, following: main.key } : null, cells: ['', `<span class="nowrap" title="${esc(LEVEL[k.level] || k.level || '')}">${esc(k.name)}, watching</span>`, shows ? 'Same' : '', shows ? posCell(main) : '', 'Copy', none, mbCell(k.rate), '', '', none, ''] });
+      for (const k of x.phones || []) add({ k: `p${x.key}${k.name}`, cls: 'lv-kid', cells: ['', `<span class="nowrap">${esc(k.name)}, remote</span>`, '', '', '', none, none, '', '', none, ''] });
+    }
   }
   return rows;
 }
-const rowHtml = (r) => r.head ? `<tr class="${r.cls}" data-k="${esc(r.k)}"><td colspan="5">${r.cells[0]}</td><td class="r">${r.cells[1]}</td><td></td></tr>`
-  : `<tr class="${r.cls}" data-k="${esc(r.k)}">${r.cells.map((c, i) => `<td${i === 5 ? ' class="r"' : ''}>${c}</td>`).join('')}</tr>`;
+const LIVE_CLS = ['', '', 'cut', 'hide-s', 'hide-s', 'r hide-m', 'r', 'r hide-m', 'r', 'hide-s', 'r hide-s'];
+const rowHtml = (r) => `<tr class="${r.cls}" data-k="${esc(r.k)}">${r.cells.map((c, i) => `<td class="${LIVE_CLS[i]}">${c}</td>`).join('')}</tr>`;
 function drawLive() {
-  const d = liveD, el = $('live-in'), sv = d.server, n = d.people.length + d.idle.length, mem = sv.memory;
-  status(d.status); $('n-people').textContent = d.peopleN || '';
-  liveMax = Math.max(10, ...d.people.flatMap(p => p.screens.flatMap(s => [s, ...(s.followers || [])]).flatMap(s => [...(s.series || []), ...(s.devices || []).flatMap(x => x.series || [])])));
-  const facts = [
-    ['Playing', `<b>${sv.playing}</b>${sv.screens ? ` <span class="muted">of ${plural(sv.screens, 'screen')}</span>` : ''}`],
-    ['Converted here', `<b>${sv.converted}</b>${sv.encoders.length ? ` <span class="muted">by ${esc(sv.encoders.map(encName).join(' and '))}</span>` : ''}`],
-    ['Hidden browsers', `<b>${sv.browsers}</b> <span class="muted">of ${sv.browsersMax}</span>`],
-    ['Memory in use', mem ? `<b>${(mem.usedMb / 1024).toFixed(1)} GB</b> <span class="muted">of ${(mem.limitMb / 1024).toFixed(0)} GB${mem.of === 'machine' ? ' on this machine' : ''}${sv.browsersMb ? `, hidden browsers ${(sv.browsersMb / 1024).toFixed(1)} GB` : ''}</span>` : '<span class="faint">not known yet</span>'],
-    ['Sending now', `<span class="lv-sp"><b>${rateText(sv.sending)}</b>${spark(sv.series, 96, Math.max(10, ...sv.series) * 1.15)}</span>`],
-  ];
-  const rows = liveRowsOf(d), idleHtml = d.idle.length ? `<h2>Here, not playing</h2><table class="lv-idle"><tbody>${d.idle.map(p => `<tr data-k="i${esc(p.who)}"><td><b>${esc(p.name)}</b></td><td>${p.screens.map(s => two(esc(`${s.name}, ${s.role === 'following' ? 'joined screen' : 'main screen'} ${s.key}`), `<span class="faint">${esc(visitText(s.visit))}</span>`)).join('')}</td><td>${p.browsers.length ? esc(p.browsers.map(b => `${b.svc}’s hidden browser ${b.slot} of ${b.of}, open`).join('; ')) : ''}</td><td class="r">${esc(p.browsers.map(b => b.srv && b.srv.mb ? `${b.srv.mb} MB` : '').filter(Boolean).join(', '))}</td></tr>`).join('')}</tbody></table>` : '';
-  const sig = [n, sv.playing, rows.map(r => `${r.k}|${r.cls}`).join(','), d.idle.map(p => p.who).join(',')].join('#');
+  const d = liveD, el = $('live-in');
+  status(d.status);
+  // (The browsers left open, on hover: what each holds.)
+  const held = [...d.people, ...d.idle].flatMap(p => p.browsers.map(b => `${p.name}: ${b.svc}${b.srv && b.srv.mb ? `, ${b.srv.mb} MB` : ''}${b.starting ? ', starting' : `, idle ${span(b.unused / 1000)}`}`));
+  if (held.length && $('st-br')) $('st-br').title = held.join('\n');
+  const rows = liveRowsOf(d), sig = rows.map(r => `${r.k}|${r.cls}`).join(',');
   liveRows = new Map(rows.filter(r => r.model).map(r => [r.k, r.model]));
   if (sig === liveSig && $('lv-rows')) {
     // The same rows: only what is in them changes.
-    el.querySelectorAll('.lv-facts dd').forEach((dd, i) => { if (facts[i] && dd.innerHTML !== facts[i][1]) dd.innerHTML = facts[i][1]; });
     for (const r of rows) {
       const tr = el.querySelector(`tr[data-k="${CSS.escape(r.k)}"]`); if (!tr) continue;
-      const tds = tr.children, cells = r.head ? [r.cells[0], r.cells[1]] : r.cells;
-      cells.forEach((c, i) => { const td = r.head && i === 1 ? tds[1] : tds[i]; if (td && td.innerHTML !== c) td.innerHTML = c; });
+      r.cells.forEach((c, i) => { const td = tr.children[i]; if (td && td._html !== c) { td._html = c; td.innerHTML = c; } });
     }
-    const idle = $('lv-idle'); if (idle && idle.innerHTML !== idleHtml) idle.innerHTML = idleHtml;
     widths(el);
     return;
   }
   liveSig = sig;
-  const head = n ? `${n < WORDS.length ? WORDS[n] : n} ${n === 1 ? 'person' : 'people'} here, ${sv.playing ? `${sv.playing < WORDS.length ? WORDS[sv.playing].toLowerCase() : sv.playing} playing` : 'nothing playing'}` : 'Nobody is here';
-  el.innerHTML = `<h1 class="lead">${head}</h1>
-    ${n ? '' : '<p class="muted gap">Anyone who opens TesFlix shows here within 5 seconds. <button class="link" data-go="people">People</button> has when each was last here.</p>'}
-    <dl class="facts lv-facts">${facts.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl>
-    ${d.people.length ? `<table class="lv-t" id="lv-rows"><colgroup><col class="lv-c1"><col class="lv-c2"><col class="lv-c3"><col class="lv-c4"><col class="lv-c5"><col class="lv-c6"><col class="lv-c7"></colgroup>
-      <thead><tr><th>Screen</th><th>Playing</th><th class="hide-s">Where in it</th><th class="hide-s">How it’s sent</th><th class="hide-s">Server</th><th class="r">Sending</th><th class="hide-s">Last 5 min</th></tr></thead>
-      <tbody>${rows.map(rowHtml).join('')}</tbody></table>` : n ? '<span id="lv-rows"></span>' : ''}
-    <div id="lv-idle">${idleHtml}</div>`;
+  el.innerHTML = `<div class="top"><h1>Live</h1></div>${rows.length ? `<table class="lv-t"><thead><tr>${['Person', 'Screen', 'Playing', 'Progress', 'Video', 'CPU', 'Mb/s', 'Since', 'Here', 'Last 5 min', ''].map((h, i) => `<th class="${LIVE_CLS[i]}">${h}</th>`).join('')}</tr></thead>
+      <tbody id="lv-rows">${rows.map(rowHtml).join('')}</tbody></table>` : '<p class="muted" id="lv-rows">Nobody here</p>'}`;
   widths(el);
 }
 async function liveView() {
@@ -247,134 +232,101 @@ async function today() {
   const el = $('today-in');
   let d;
   try { d = last = await api(`/api/admin/today?tz=${TZ}`); } catch (err) { return fail(el, err); }
-  status(d.status); $('n-people').textContent = d.people.length;
-  const n = d.todo.length + d.more;
+  status(d.status);
+  const back = '<span class="tag x">came back</span>';
   const todo = d.todo.map(x => x.kind === 'update'
-    ? `<div class="do"><span class="dot warn"></span><div><b>An update is out.</b><br><span class="muted">You run build ${esc(x.running)}; ${esc(x.latest)} is ready. Update the container when it suits you.</span></div><button class="btn" data-go="server">Server</button></div>`
-    : `<div class="do"><span class="dot bad"></span><div><b>${esc(x.ticket.title)}</b>${x.ticket.back ? ' <span class="tag x">came back</span>' : ''}<br><span class="muted">${esc(cap(x.ticket.svc) || 'Server')}${x.ticket.op ? `, ${esc(x.ticket.op)}` : ''}. ${plural(x.ticket.count, 'time')}${x.ticket.lately && x.ticket.lately !== x.ticket.count ? `, ${x.ticket.lately} in the last day` : ''}${x.ticket.people.length ? `, for ${esc(names(x.ticket.people))}` : ''}. Last ${esc(full(x.ticket.last))}.</span></div><button class="btn" data-open="${x.ticket.n}">Open #${x.ticket.n}</button></div>`).join('');
-  const dealt = d.dealt.map(x => `<tr><td class="faint w-time">${esc(clock(x.at))}</td><td>${
-    x.kind === 'worked' ? `<b>${esc(x.ticket.title)}</b>${x.ticket.people.length ? ` for ${esc(names(x.ticket.people))}` : ''}. It worked when tried again.`
-    : x.kind === 'signedout' ? `<b>${esc(cap(x.svc))} ended ${esc(x.who)}’s sign-in.</b> Their vehicle says so, and the service’s tile opens its sign-in page.`
-    : `<b>The server started</b> on build ${esc(x.build)} ${x.ok ? 'and passed its start-up checks.' : 'and a start-up check failed.'}`}</td><td class="r">${
-    x.kind === 'worked' ? `<button class="link" data-open="${x.ticket.n}">#${x.ticket.n}</button>` : x.kind === 'restart' ? '<button class="link" data-go="server">Server</button>' : ''}</td></tr>`).join('');
-  el.innerHTML = `<h1 class="lead">${n ? `${n < WORDS.length ? WORDS[n] : n} ${n === 1 ? 'thing' : 'things'} for you to do` : 'Nothing for you to do'}</h1>
-    <p class="muted">${d.dealt.length ? `${plural(d.dealt.length, 'other thing')} today needed nothing from you.` : 'Nothing else has happened today.'} <button class="link" id="day-copy">Copy the last day’s report</button></p>
-    ${n ? `<h2>For you</h2><div class="todo">${todo}</div>${d.more ? `<p class="muted gap">And ${d.more} more under <button class="link" data-go="problems">Problems</button>.</p>` : ''}` : ''}
-    ${d.week ? `<div class="hrow"><h2>This week</h2><span class="sub">against the week before</span><span class="grow"></span>${numbersLink('tw-n')}</div>
-    <div class="tiles" id="tw">${['sessions', 'sessions', 'speed', 'problems'].map((g, k) => `<button class="tile" data-go="${g}"><div class="l">${['Watched', 'Went smoothly', 'A video’s first picture, usually', 'Times something failed'][k]}</div><div class="v" id="tw-v${k}"></div><div class="d" id="tw-d${k}"></div><div id="tw-s${k}"></div></button>`).join('')}</div>` : ''}
-    ${dealt ? `<h2>Dealt with, nothing to do</h2><table class="wide"><tbody>${dealt}</tbody></table>` : ''}
-    <h2>People</h2>${peopleTable(d.people)}
-    <h2>Asked for and refused</h2>
-    <p class="muted read">One asked for again and again is likely our own page asking by itself: worth passing on.</p>
-    ${d.refusals.length ? `<table class="wide gap"><thead><tr><th>Who</th><th>What their page asked for</th><th class="r">Times in 30 days</th><th>Last</th><th></th></tr></thead><tbody>${d.refusals.map(r => `<tr><td>${esc(r.name)}</td><td>${asked(r.op)}</td><td class="r">${r.n}</td><td class="muted">${esc(when(r.last))}</td><td>${r.often ? '<span class="tag x">asked often</span>' : ''}</td></tr>`).join('')}</tbody></table>` : '<p class="ok-line gap">Nothing has been refused in the last 30 days.</p>'}`;
+    ? `<tr class="clk" data-go="server"><td class="w-dot"><span class="dot warn"></span></td><td><b>Update ready</b></td><td class="muted mono">${esc(x.latest)}</td><td></td><td></td><td></td><td class="r"><button class="link" data-go="server">Server</button></td></tr>`
+    : `<tr class="clk" data-open="${x.ticket.n}"><td class="w-dot"><span class="dot bad"></span></td><td><b>${esc(x.ticket.title)}</b>${x.ticket.back ? ` ${back}` : ''}</td><td class="muted">${esc(svcName(x.ticket.svc))}</td><td class="muted">${esc(names(x.ticket.people))}</td><td class="r muted nowrap">×${x.ticket.count}</td><td class="r muted nowrap">${esc(when(x.ticket.last))}</td><td class="r"><button class="link" data-open="${x.ticket.n}">Open</button></td></tr>`);
+  const good = (t) => `<span class="nowrap"><span class="dot"></span>${t}</span>`, trouble = (t) => `<span class="nowrap"><span class="dot bad"></span>${t}</span>`;
+  const dealt = d.dealt.map(x => `<tr><td class="faint w-time nowrap">${esc(clock(x.at))}</td>${
+    x.kind === 'worked' ? `<td>${esc(x.ticket.title)} <button class="link" data-open="${x.ticket.n}">#${x.ticket.n}</button></td><td class="muted">${esc(names(x.ticket.people))}</td><td class="r">${good('Worked on retry')}</td>`
+    : x.kind === 'signedout' ? `<td>${esc(svcName(x.svc))} signed out</td><td class="muted">${esc(x.who)}</td><td class="r muted">Needs to sign in</td>`
+    : `<td>Server started</td><td class="muted mono">${esc(x.build)}</td><td class="r">${x.ok ? good('Checks passed') : trouble('Check failed')}</td>`}</tr>`);
+  el.innerHTML = `<div class="top"><h1>Today</h1><span class="grow"></span><button class="btn" id="day-copy">Copy report</button></div>
+    <h2>To do</h2>${todo.length ? `<table><tbody>${todo.join('')}</tbody></table>${d.more ? `<button class="link more" data-go="problems">${d.more} more</button>` : ''}` : `<p class="muted">${good('Nothing to do')}</p>`}
+    ${d.week ? `<h2>This week</h2><div class="tiles" id="tw">${['sessions', 'sessions', 'speed', 'problems'].map((g, k) => `<button class="tile" data-go="${g}"><div class="l">${['Watched', 'Smooth', 'First picture', 'Failures'][k]}</div><div class="v" id="tw-v${k}"></div><div id="tw-s${k}"></div></button>`).join('')}</div>` : ''}
+    ${dealt.length ? `<h2>Activity</h2><table><tbody>${dealt.join('')}</tbody></table>` : ''}
+    ${d.refusals.length ? `<h2>Refused, 30 days</h2><table><thead><tr><th>Who</th><th>Request</th><th class="r">Count</th><th class="r">Last</th></tr></thead><tbody>${d.refusals.map(r => `<tr><td>${esc(r.name)}</td><td>${asked(r.op)}</td><td class="r ${r.often ? 'am' : ''}">${r.n}</td><td class="r muted">${esc(when(r.last))}</td></tr>`).join('')}</tbody></table>` : ''}`;
   $('day-copy').addEventListener('click', async () => {
-    try { const r = await fetch('/api/admin/report', { credentials: 'same-origin' }); if (!r.ok) throw new Error(); await navigator.clipboard.writeText(await r.text()); say('Copied. Names and titles are left out.'); } catch { say('Couldn’t copy the report.'); }
+    try { const r = await fetch('/api/admin/report', { credentials: 'same-origin' }); if (!r.ok) throw new Error(); await navigator.clipboard.writeText(await r.text()); say('Copied, without names or titles'); } catch { say('Couldn’t copy'); }
   });
   if (d.week) { redraw = () => weekTiles(d.week); redraw(); }
 }
-// This week's four tiles, each with its last 14 days (the week before in grey).
+// This week's four tiles, each with its last 14 days (the week before in grey) and how far it moved.
 function weekTiles(w) {
   const days = w.days.map(dayDate), sum = (a) => a.reduce((x, y) => x + (y || 0), 0), now7 = (a) => a.slice(7), was7 = (a) => a.slice(0, 7);
-  const share = (list) => { const g = sum(list.map(x => x.good)), n = sum(list.map(x => x.n)); return n ? { p: g / n, n, rough: n - g } : null; };
+  const share = (list) => { const g = sum(list.map(x => x.good)), n = sum(list.map(x => x.n)); return n ? { p: Math.round(g / n * 100), n, rough: n - g } : null; };
   const sw = share(now7(w.smooth)), sp = share(was7(w.smooth)), fw = sum(now7(w.fails)), fp = sum(was7(w.fails)), ww = sum(now7(w.watched)), wp = sum(was7(w.watched));
+  // `better`: +1 where more is better, -1 where less is.
+  const moved = (a, b, fmt, better) => a == null || b == null || fmt(Math.abs(a - b)) === fmt(0) ? '' : `<span class="d ${(a > b) === (better > 0) ? 'up' : 'dn'}" title="Week before: ${esc(fmt(b))}">${a > b ? '▲' : '▼'} ${esc(fmt(Math.abs(a - b)))}</span>`;
   const tiles = [
-    { v: hrs(ww), d: ww === wp ? 'the same as the week before' : `${ww > wp ? 'up' : 'down'} ${hrs(Math.abs(ww - wp))} on the week before`, vals: w.watched, fmt: hrs, name: 'watched' },
-    { v: sw ? pct(sw.p) : '—', small: sw ? `of ${sw.n}` : '', d: !sw ? 'nothing watched this week' : `${sp ? `${Math.round(sw.p * 100) >= Math.round(sp.p * 100) ? 'up' : 'down'} ${Math.abs(Math.round(sw.p * 100) - Math.round(sp.p * 100))} points: ` : ''}${sw.rough} rough`,
-      vals: w.smooth.map(x => x.n ? Math.round(x.good / x.n * 100) : null), fmt: (v) => `${v}%`, name: 'went smoothly', zero: false },
-    { v: w.firstWeek == null ? '—' : secs(w.firstWeek), d: w.firstWeek == null ? 'nothing timed this week' : w.firstBefore == null ? 'nothing timed the week before' : Math.abs(w.firstWeek - w.firstBefore) / Math.max(1, w.firstBefore) < 0.15 ? 'as usual' : `${w.firstWeek > w.firstBefore ? 'slower' : 'faster'} than the week before (${secs(w.firstBefore)})`, vals: w.first, fmt: secs, name: 'usually' },
-    { v: String(fw), d: fw === fp ? 'the same as the week before' : `${fw > fp ? 'up' : 'down'} from ${fp} the week before`, vals: w.fails, fmt: (v) => String(v), name: 'times', color: COLORS.bad },
+    { v: hrs(ww), d: moved(ww, wp, hrs, 1), vals: w.watched, fmt: hrs, name: 'watched' },
+    { v: sw ? `${sw.p}%` : '–', d: moved(sw && sw.p, sp && sp.p, (v) => `${v}%`, 1), more: sw ? `${sw.rough} of ${sw.n} rough` : '', vals: w.smooth.map(x => x.n ? Math.round(x.good / x.n * 100) : null), fmt: (v) => `${v}%`, name: 'smooth', zero: false },
+    { v: w.firstWeek == null ? '–' : secs(w.firstWeek), d: moved(w.firstWeek, w.firstBefore, secs, -1), vals: w.first, fmt: secs, name: 'typical' },
+    { v: String(fw), d: moved(fw, fp, String, -1), vals: w.fails, fmt: String, name: 'failures', color: COLORS.bad },
   ];
   tiles.forEach((t, k) => {
     const v = $(`tw-v${k}`); if (!v) return;
-    v.innerHTML = `${esc(t.v)}${t.small ? `<small>${esc(t.small)}</small>` : ''}`;
-    $(`tw-d${k}`).textContent = t.d;
+    v.innerHTML = `<span${t.more ? ` title="${esc(t.more)}"` : ''}>${esc(t.v)}</span>${t.d}`;
     line($(`tw-s${k}`), { values: t.vals, from: 7, fmt: t.fmt, name: t.name, color: t.color, zero: t.zero, title: (i) => wmd(days[i]), label: `${t.name}, the last 14 days`, note: k === 3 ? fullNote(w.full) : null });
   });
-  tableView($('tw-n'), $('tw'), ['Day', 'Watched', 'Went smoothly', 'First picture, usually', 'Times something failed'],
-    days.map((d, i) => [wmd(d), hrs(w.watched[i]), w.smooth[i].n ? `${Math.round(w.smooth[i].good / w.smooth[i].n * 100)}% of ${w.smooth[i].n}` : '', w.first[i] == null ? '' : secs(w.first[i]), String(w.fails[i])]).reverse());
 }
-const peopleTable = (rows) => `<table class="wide"><thead><tr><th>Person</th><th>Vehicle</th><th>Doing</th><th class="r">Data this month</th><th class="r">Problems today</th></tr></thead><tbody>${rows.map(p => `<tr class="person" data-who="${esc(p.who)}"><td><b>${esc(p.name)}</b></td>
-  <td>${p.connected ? esc(p.vehicles.filter(v => v.online).map(vehicleText).join('; ') || 'connected') : `<span class="faint">not connected${p.seen ? `, last here ${esc(when(p.seen))}` : ''}</span>`}</td>
-  <td>${p.connected ? esc(p.doing || 'Browsing') : ''}</td><td class="r">${p.month ? size(p.month) : '<span class="faint">0</span>'}</td><td class="r">${p.problems || '<span class="faint">0</span>'}</td></tr>`).join('')}</tbody></table>`;
 
 // ---- Problems -----------------------------------------------------------------------------------------------------
 let list = [], filter = 'open', sel = 0, q = '', shownTicket = 0;
 const plain = (s) => String(s).toLowerCase().replace(/[^a-z0-9 ]/g, '');
-const shown = () => list.filter(p => (filter === 'all' || p.state === filter) && (!q || plain([p.n, p.title, p.svc, p.op, p.code, ...p.people].join(' ')).includes(q)));
+const shown = () => list.filter(p => p.state === filter && (!q || plain([p.n, p.title, p.svc, p.op, p.code, ...p.people].join(' ')).includes(q)));
 let fails = null, ranBuilds = [];
 async function problems() {
-  try { const d = await api(`/api/admin/tickets?tz=${TZ}`); list = d.list; fails = d.fails; ranBuilds = d.builds || []; for (const k of ['open', 'fixed', 'ignored']) $(`c-${k}`).textContent = d.counts[k] || 0; $('n-open').textContent = d.counts.open || ''; }
+  try { const d = await api(`/api/admin/tickets?tz=${TZ}`); list = d.list; fails = d.fails; ranBuilds = d.builds || []; for (const k of ['open', 'fixed', 'ignored']) $(`c-${k}`).textContent = d.counts[k] || 0; $('n-open').textContent = d.counts.open || ''; $('n-open').hidden = !d.counts.open; }
   catch (err) { return fail($('rows'), err); }
-  redraw = () => { failsChart(); ticketChart(); };
+  if (!filter) filter = (list.find(p => p.n === sel) || {}).state || 'open'; // (opened by its number: the list it is in)
+  redraw = failsChart;
   draw();
 }
-// Times something failed, a day for 30 days: the picked problem's service picked out in red, everything else grey.
+// Failures a day for 30 days; a day's own builds are in its tip.
 function failsChart() {
   const el = $('fails'); if (!fails) { el.innerHTML = ''; return; }
-  const p = list.find(x => x.n === sel), svc = p ? p.svc || 'server' : '', days = fails.days.map(dayDate), name = svc ? cap(svc) : '';
-  const mine = fails.bySvc.map(x => (svc && x[svc]) || 0), rest = fails.bySvc.map((x, i) => Object.values(x).reduce((a, b) => a + b, 0) - mine[i]);
-  el.innerHTML = `<div class="hrow"><h2>Times something failed</h2><span class="sub">30 days</span><span class="grow"></span>${numbersLink('fails-n')}</div>
-    <div class="legend">${svc ? `<span><i class="sw-bad"></i>${esc(name)}, the picked problem’s service</span><span><i class="sw-past"></i>everything else</span>` : '<span><i class="sw-past"></i>every service</span>'}<span><svg width="10" height="12" aria-hidden="true"><line x1="5" x2="5" y1="0" y2="12" stroke="#55555d"/></svg>a build began</span></div><div id="fails-c"></div>`;
-  columns($('fails-c'), { days, height: 96, label: 'Times something failed a day, 30 days', series: svc ? [{ name: 'everything else', color: COLORS.past, values: rest }, { name, color: COLORS.bad, values: mine }] : [{ name: 'times', color: COLORS.past, values: rest }],
-    fmt: (v) => String(Math.round(v)), builds: buildMarks(fails.days, ranBuilds), total: 'in all', min: 4, note: fullNote(fails.full) });
-  tableView($('fails-n'), $('fails-c'), ['Day', ...(svc ? [name, 'Everything else'] : []), 'In all'], days.map((d, i) => [wmd(d), ...(svc ? [String(mine[i]), String(rest[i])] : []), String(mine[i] + rest[i])]).reverse());
-}
-// One problem's own days: each time kept (the latest 50) on the same 30 days, builds marked.
-let shownP = null;
-function ticketChart() {
-  const host = $('tk-c'); if (!host || !fails || !shownP) return;
-  const per = fails.days.map(() => 0), at = new Map(fails.days.map((k, i) => [k, i]));
-  for (const t of shownP.times) { const i = at.get(keyOf(t.at)); if (i != null) per[i]++; }
-  const days = fails.days.map(dayDate);
-  columns(host, { days, height: 84, label: `Each time #${shownP.n} happened, by day`, series: [{ name: 'times', color: COLORS.bad, values: per }], fmt: (v) => String(Math.round(v)), builds: buildMarks(fails.days, ranBuilds), min: 4 });
-  tableView($('tk-n'), host, ['Day', 'Times'], days.map((d, i) => [wmd(d), String(per[i])]).filter(r => r[1] !== '0').reverse());
+  el.innerHTML = '<h2>Failures, 30 days</h2><div id="fails-c"></div>';
+  columns($('fails-c'), { days: fails.days.map(dayDate), height: 96, label: 'Failures a day, 30 days', series: [{ name: 'failures', color: COLORS.past, values: fails.bySvc.map(x => Object.values(x).reduce((a, b) => a + b, 0)) }],
+    fmt: (v) => String(Math.round(v)), builds: buildMarks(fails.days, ranBuilds), min: 4, note: fullNote(fails.full) });
 }
 function draw() {
   const rows = shown();
   if (!rows.some(p => p.n === sel)) sel = rows.length ? rows[0].n : 0;
-  document.querySelectorAll('.chips button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.f === filter)));
-  let day = '';
-  $('rows').innerHTML = rows.length ? rows.map(p => { const d = dayOf(p.last), head = d !== day ? `<div class="day">${day = d}</div>` : ''; return `${head}<div class="t ${p.state !== 'open' ? 'done' : ''}" role="option" aria-selected="${p.n === sel}" data-n="${p.n}">
-      <span class="num mono">#${p.n}</span><span class="ttl">${esc(p.title)}</span><span class="when">${esc(when(p.last))}</span>
-      <span></span><span class="sub"><span class="tag">${esc(p.svc || 'server')}</span>${p.back ? '<span class="tag x">came back</span>' : ''}${p.count > 1 ? `${p.count} times · ` : ''}${esc(names(p.people))}</span></div>`; }).join('')
-    : `<div class="empty">${q ? 'Nothing matches that.' : filter === 'open' ? 'Nothing open.' : 'Nothing here.'}</div>`;
+  document.querySelectorAll('.chips [data-f]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.f === filter)));
+  $('split').classList.toggle('one', !sel);
+  $('rows').innerHTML = rows.length ? rows.map(p => `<div class="t ${p.state !== 'open' ? 'done' : ''}" role="option" aria-selected="${p.n === sel}" data-n="${p.n}">
+      <span class="dot ${p.state === 'open' ? 'bad' : p.state === 'fixed' ? '' : 'off'}"></span><span class="ttl" title="${esc(p.title)}">${esc(p.title)}</span>${p.back ? '<span class="tag x">came back</span>' : '<span></span>'}<span class="sub">${esc(svcName(p.svc))}</span><span class="sub">${esc(names(p.people))}</span><span class="when">${p.count > 1 ? `×${p.count}` : ''}</span><span class="when">${esc(when(p.last))}</span></div>`).join('')
+    : `<div class="empty">${q ? 'No match' : filter === 'open' ? 'No open problems' : 'None'}</div>`;
   if (sel) history.replaceState(null, '', `#problems/${sel}`);
   failsChart();
   detail();
 }
 async function detail() {
   const el = $('detail');
-  if (!sel) { shownTicket = 0; el.innerHTML = '<div class="empty">No problem is picked.</div>'; return; }
+  if (!sel) { shownTicket = 0; el.innerHTML = ''; return; }
   const want = sel;
   let p;
   try { p = await api(`/api/admin/tickets/${want}`); } catch (err) { return fail(el, err); }
   if (want !== sel) return; // (another was picked meanwhile)
   shownTicket = want;
-  const b = p.began || {}, ran = b.buildSince ? (p.first - b.buildSince) / 1000 : -1;
-  const began = `First seen ${full(p.first)} on build ${p.firstBuild || 'unknown'}${p.firstBuild && p.firstBuild === b.running ? ', the one running now' : ''}.`
-    + (ran < 0 ? '' : ` That build had been running for ${span(ran)} by then.`)
-    + (b.buildSince && !b.earlier ? ' The server has no record of an earlier build to compare with.' : '')
-    + (p.builds.length > 1 ? ` Seen on ${p.builds.length} builds: ${p.builds.join(', ')}.` : '');
-  el.innerHTML = `<div class="head"><h1><span class="faint mono">#${p.n}</span> ${esc(p.title)}</h1></div>
-    <div class="act">${p.state === 'open' ? '<button class="btn go" data-set="fixed">Mark fixed</button><button class="btn" data-set="ignored">Ignore this kind</button>' : '<button class="btn" data-set="open">Open again</button>'}<button class="btn" id="copy">Copy report</button></div>
-    <dl class="facts"><div><dt>State</dt><dd>${p.state === 'open' ? '<span class="dot bad"></span>Open' : p.state === 'fixed' ? '<span class="dot"></span>Fixed' : 'Ignored'}${p.back ? ' <span class="tag x">came back</span>' : ''}</dd></div><div><dt>Service</dt><dd>${esc(cap(p.svc) || 'Server')}</dd></div><div><dt>Happened</dt><dd>${plural(p.count, 'time')}, ${plural(p.people.length, 'person', 'people')}</dd></div><div><dt>Last</dt><dd>${esc(full(p.last))}</dd></div></dl>
-    <div class="hrow"><h2>When it happened</h2><span class="sub">${p.count > p.times.length ? `the latest ${p.times.length} times` : 'each time'}, 30 days</span><span class="grow"></span>${numbersLink('tk-n')}</div><div class="tl" id="tk-c"></div>
-    <p class="said"><span class="faint">What was recorded${p.op ? `, for “${esc(p.op)}”` : ''}</span><br>${esc(p.title)}${p.code ? ` <span class="faint mono">${esc(p.code)}</span>` : ''}</p>
-    ${p.around.length ? `<h2>Around the latest time, for the same person</h2><ol class="steps">${p.around.map(r => `<li class="${r.kind === 'problem' ? 'fail' : ''}"><span class="faint">${esc(clock(r.at))}</span><span>${esc([cap(r.svc), r.op].filter(Boolean).join(': '))}${r.error ? `: ${esc(r.error)}` : ''}${r.text ? `: ${esc(r.text)}` : ''}${r.steps ? ` <span class="faint">[${esc(r.steps.join(', '))}]</span>` : ''}</span><span class="ms">${r.ms != null ? secs(r.ms) : ''}</span></li>`).join('')}</ol>` : ''}
-    <h2>Each time it happened</h2>
-    <table><thead><tr><th>Reference shown</th><th>Who</th><th>Vehicle</th><th>Its screen and browser</th><th>Page build</th><th>When</th></tr></thead><tbody>${p.times.map(t => `<tr><td class="mono">${esc(t.ref || '')}</td><td>${esc(t.name)}</td><td>${esc(vehicleText(t.vehicle)) || '<span class="faint">not known</span>'}</td><td class="muted">${t.vehicle ? esc([sizeText(t.vehicle.screen), t.vehicle.browser].filter(Boolean).join(', ')) : ''}</td><td class="mono muted">${esc((t.vehicle && t.vehicle.build) || '')}</td><td class="muted nowrap">${esc(full(t.at))}</td></tr>`).join('')}</tbody></table>
-    ${p.count > p.times.length ? `<p class="muted gap">The latest ${p.times.length} of ${p.count}.</p>` : ''}
-    <h2>When it began</h2><p class="read">${esc(began)}</p>
-    <h2>Your notes</h2><textarea id="notes" aria-label="Notes" placeholder="What you found, what you changed">${esc(p.notes || '')}</textarea>
-    <h2>Report</h2><p class="muted">Names removed.</p><pre class="bundle" id="bundle">${esc(p.bundle || '')}</pre>`;
-  shownP = p; ticketChart();
-  $('notes').addEventListener('change', async (e) => { try { await api(`/api/admin/tickets/${p.n}`, { notes: e.target.value }); say('Notes saved.'); } catch (err) { say(err.message); } });
-  $('copy').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('bundle').textContent); say('Copied.'); } catch { say('Couldn’t copy. Select the text under “Report”.'); } });
+  const fact = (k, v) => v ? `<div><dt>${k}</dt><dd>${v}</dd></div>` : '', times = p.times.map(t => `<tr><td class="nowrap">${esc(full(t.at))}</td><td>${esc(t.name)}</td><td class="muted">${screenOf(t.vehicle)}</td><td class="mono muted hide-s">${esc((t.vehicle && t.vehicle.build) || '')}</td><td class="r mono muted hide-s">${esc(t.ref || '')}</td></tr>`);
+  el.innerHTML = `<div class="head"><h1>${esc(p.title)} <span class="num">#${p.n}</span>${p.back ? ' <span class="tag x">came back</span>' : ''}</h1></div>
+    <div class="act">${p.state === 'open' ? '<button class="btn go" data-set="fixed" title="F">Mark fixed</button><button class="btn" data-set="ignored" title="I">Ignore</button>' : '<button class="btn" data-set="open">Reopen</button>'}<button class="btn" id="copy">Copy report</button></div>
+    <dl class="facts">${fact('Service', esc(svcName(p.svc)))}${fact('Count', p.count)}${fact('First', esc(full(p.first)))}${fact('Last', esc(full(p.last)))}${fact('Since build', p.firstBuild ? buildLink(p.firstBuild) : '')}${fact('Request', p.op ? `<span class="mono">${esc(p.op)}</span>` : '')}${fact('Code', p.code ? `<span class="mono">${esc(p.code)}</span>` : '')}</dl>
+    ${p.around.length ? `<h2>Around then</h2><ol class="steps">${p.around.map(r => `<li class="${r.kind === 'problem' ? 'fail' : ''}"><span class="faint">${esc(clock(r.at))}</span><span>${esc([cap(r.svc), r.op].filter(Boolean).join(': '))}${r.error ? `: ${esc(r.error)}` : ''}${r.text ? `: ${esc(r.text)}` : ''}${r.steps ? ` <span class="faint">[${esc(r.steps.join(', '))}]</span>` : ''}</span><span class="ms">${r.ms != null ? secs(r.ms) : ''}</span></li>`).join('')}</ol>` : ''}
+    <h2>Occurrences${p.count > p.times.length ? ` <span class="num">latest ${p.times.length}</span>` : ''}</h2>
+    <table><thead><tr><th>When</th><th>Who</th><th>Screen</th><th class="hide-s">Page build</th><th class="r hide-s">Ref</th></tr></thead><tbody>${few(times)}</tbody></table>${moreOf(times)}
+    <h2>Notes</h2><textarea id="notes" aria-label="Notes">${esc(p.notes || '')}</textarea>
+    <details id="rep"><summary>Report</summary><pre class="bundle" id="bundle">${esc(p.bundle || '')}</pre></details>`;
+  $('notes').addEventListener('change', async (e) => { try { await api(`/api/admin/tickets/${p.n}`, { notes: e.target.value }); say('Saved'); } catch (err) { say(err.message); } });
+  $('copy').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('bundle').textContent); say('Copied'); } catch { $('rep').open = true; say('Couldn’t copy. Select the report’s text'); } });
 }
 async function setState(st) {
   if (!sel) return;
   try { await api(`/api/admin/tickets/${sel}`, { state: st }); } catch (err) { return say(err.message); }
-  say(st === 'fixed' ? `#${sel} marked fixed. It opens again by itself if it happens again.` : st === 'ignored' ? `#${sel} ignored. It goes on being counted, and stays out of Open.` : `#${sel} is open again.`);
+  say(`#${sel} ${st === 'open' ? 'reopened' : st}`);
   problems();
 }
 function move(d) { const l = shown(), i = l.findIndex(p => p.n === sel), n = l[Math.max(0, Math.min(l.length - 1, i + d))]; if (n && n.n !== sel) { sel = n.n; draw(); const el = document.querySelector('.t[aria-selected="true"]'); if (el) el.scrollIntoView({ block: 'nearest' }); } }
@@ -382,6 +334,7 @@ $('rows').addEventListener('click', (e) => { const t = e.target.closest('.t'); i
 $('detail').addEventListener('click', (e) => { const b = e.target.closest('[data-set]'); if (b) setState(b.dataset.set); });
 document.querySelector('.chips').addEventListener('click', (e) => { const b = e.target.closest('[data-f]'); if (b) { filter = b.dataset.f; draw(); } });
 $('find').addEventListener('input', (e) => { q = plain(e.target.value.trim()); draw(); });
+// Keys: J and K (or the arrows) move, F fixed, I ignore, / find.
 document.addEventListener('keydown', (e) => {
   if (view !== 'problems' || e.ctrlKey || e.metaKey || e.altKey) return;
   const typing = /^(INPUT|TEXTAREA)$/.test(e.target.tagName);
@@ -396,196 +349,121 @@ document.addEventListener('keydown', (e) => {
 });
 
 // ---- Speed --------------------------------------------------------------------------------------------------------
-// How long things take to start, each row judged in words: against this server's own 30 days first, then against what
-// is expected of its kind. One range mark a row on one log scale. The requests that kept people waiting under it.
+// How long things take to start: the slow ones in the open (over their target, one in ten far over it, or slower this week
+// than this server's own 30 days), the rest folded. What opens ahead by itself (lib/warm.js) keeps nobody waiting: apart.
 let spDays = 30, spData = null;
-// What is expected of each kind of thing (said once, above the table).
-const expectOf = (r) => /first picture|first sound|^video start$/.test(r.op) ? 2000 : r.op === 'game start' ? 15000 : r.start === 'warm' || r.start === 'parked' ? 1000 : /^(open|start|catalogue|player ready)$/.test(r.op) ? 10000 : 2000;
+const ahead = (r) => r.svc === 'warm' || r.start === 'warm-up';
+const expectOf = (r) => ahead(r) ? Infinity : /first picture|first sound|^video start$/.test(r.op) ? 2000 : r.op === 'game start' ? 15000 : r.start === 'warm' || r.start === 'parked' ? 1000 : /^(open|start|catalogue|player ready)$/.test(r.op) ? 10000 : 2000;
+// Which group a row is in, and which of its figures put it there.
 function judge(r, withWeek) {
-  if (r.times <= 5) return { g: 'few', ic: 'ok', t: 'too few to judge' };
-  const w = withWeek && r.week && r.week.n >= 5 ? r.week.typical : null;
-  if (w != null && w > r.typical * 1.3 && w - r.typical > 200) return { g: 'look', ic: 'up', t: r.typical >= 50 ? `${Math.round((w / r.typical - 1) * 100)}% slower this week` : `slower this week: ${secs(w)}` };
-  if (r.typical > r.expect) return { g: 'look', ic: 'up', t: `usually over ${secs(r.expect)}` };
-  if (r.most > r.expect * 2) return { g: 'look', ic: 'up', t: `one in ten over ${secs(r.most)}` };
-  if (w != null && w < r.typical * 0.75 && r.typical - w > 100) return { g: 'fine', ic: 'good', t: `${Math.round((1 - w / r.typical) * 100)}% faster this week` };
-  return { g: 'fine', ic: 'ok', t: 'as expected' };
+  const w = withWeek && r.week && r.week.n >= 5 ? r.week.typical : null, up = w != null && w > r.typical * 1.3 && w - r.typical > 200, down = w != null && w < r.typical * 0.75 && r.typical - w > 100;
+  const j = { week: up || down ? `${up ? '▲' : '▼'} ${Math.round(Math.abs(w / Math.max(50, r.typical) - 1) * 100)}%` : '', up, typical: r.typical > r.expect, most: r.most > r.expect * 2 };
+  return { ...j, g: ahead(r) ? 'back' : r.times <= 5 ? 'few' : up || j.typical || j.most ? 'look' : 'fine' };
 }
-const msText = (v) => v < 10 ? 'under 10 ms' : secs(v);
+const msText = (v) => v < 10 ? '<10 ms' : secs(v);
+const stepOf = (r) => r.svc === 'browser' && r.op === 'start' ? ['Browser', 'Start'] : r.svc === 'warm' ? [svcName(r.op), 'Open ahead'] : [svcName(r.svc), OPS[r.op] || cap(r.op)];
 async function speed() {
   const el = $('speed-in');
   try { spData = await api(`/api/admin/speed?days=${spDays}&tz=${TZ}`); } catch (err) { return fail(el, err); }
   NAMES = spData.names || NAMES;
   drawSpeed();
 }
+const speedRows = () => spData.list.map(r => ({ ...r, expect: expectOf(r) })).sort((a, b) => b.typical - a.typical);
 function drawSpeed() {
-  const el = $('speed-in'), d = spData, week = d.days === 30, t = d.tiles;
-  const rows = d.list.map(r => ({ ...r, expect: expectOf(r) })).map(r => ({ r, j: judge(r, week) })).sort((a, b) => b.r.typical - a.r.typical);
-  const GROUPS = [['look', 'Needs a look'], ['fine', 'As expected'], ['few', 'Too few times to judge']];
-  const tile = (label, f, dline) => `<div class="tile"><div class="l">${label}</div><div class="v">${f}</div><div class="d">${dline}</div><div class="tk"></div></div>`;
-  const s = t.slow, before = s.before == null ? `${d.days} days` : Math.abs(s.share - s.before) < 0.001 ? `the same as the ${d.days} days before` : `${s.share < s.before ? 'down' : 'up'} from ${(s.before * 100).toFixed(1)}% the ${d.days} days before`;
-  const nameOf = (r) => r.svc === 'browser' && r.op === 'start' ? ['A hidden browser starting', ''] : [svcName(r.svc), OPS[r.op] || r.op];
-  let body = '';
-  for (const [g, title] of GROUPS) {
-    const list = rows.filter(x => x.j.g === g); if (!list.length) continue;
-    body += `<tr class="grp"><td colspan="9"><b>${title}</b> ${list.length}</td></tr>`;
-    body += list.map(({ r, j }) => { const [a, b] = nameOf(r), i = rows.findIndex(x => x.r === r); return `<tr class="row ${g === 'few' ? 'few' : ''}" tabindex="0" data-i="${i}"><td><b>${esc(a)}</b>${b ? `, ${esc(b)}` : ''}</td><td class="muted">${esc(STARTED[r.start] || '')}</td><td class="r">${r.times.toLocaleString()}</td>
-      <td class="rng"><div class="rm"></div></td><td class="r num">${msText(r.typical)}</td><td class="r num">${msText(r.most)}</td><td class="r num">${msText(r.slowest)}</td><td class="r num">${week && r.week ? msText(r.week.typical) : ''}</td>
-      <td class="judge"><i class="ic ${j.ic}"></i>${esc(j.t)}</td></tr>`; }).join('');
-  }
-  const slow = d.requests;
-  el.innerHTML = `<div class="bar flat"><h1>Speed</h1><span class="grow"></span><div class="chips range" role="group" aria-label="Range">${[7, 30].map(n => `<button data-sd="${n}" aria-pressed="${n === d.days}">${n} days</button>`).join('')}</div></div>
-    <div class="tiles three" id="sp-t">
-      ${tile('A video’s first picture', t.first ? secs(t.first.typical) : '—', t.first ? `usually; nine in ten under ${secs(t.first.most)}` : 'nothing timed yet')}
-      ${tile('A service opening, its browser starting', t.cold ? secs(t.cold.typical) : '—', t.cold ? `usually; nine in ten under ${secs(t.cold.most)}` : 'nothing timed yet')}
-      ${tile('Requests that took 3 s or more', s.n ? `${(s.share * 100).toFixed(1)}%<small>${s.slow.toLocaleString()} of ${s.n.toLocaleString()}</small>` : '—', s.n ? esc(before) : 'nothing asked yet')}
-    </div>
-    <div class="hrow"><h2>How long things take to start</h2><span class="sub">${week ? 'compared with this server’s own last 30 days' : 'the last 7 days'}</span><span class="grow"></span>${rows.length ? '<button class="link" id="sp-nums">Numbers</button>' : ''}</div>
-    ${rows.length ? `<p class="expect">Expected: a first picture or sound under 2 s; a service opening under 10 s when its browser has to start, under 1 s when it is ready; a game under 15 s.</p>
-    <div class="legend"><span><svg width="44" height="12" aria-hidden="true"><rect x="0" y="0" width="44" height="12" rx="3" fill="#18181c"/><rect x="8" y="3" width="20" height="6" rx="3" fill="#2370cd"/><circle cx="8" cy="6" r="4" fill="#6aabf1" stroke="#0b0b0c" stroke-width="2"/><line x1="28" x2="40" y1="6.5" y2="6.5" stroke="#6f6f76"/><line x1="40.5" x2="40.5" y1="2" y2="11" stroke="#a3a3aa" stroke-width="1.5"/></svg>usually, nine in ten under, slowest</span>
-      ${week ? '<span><svg width="10" height="8" aria-hidden="true"><path d="M1,0h8l-4,6z" fill="#F5F5F7"/></svg>usually, this week</span>' : ''}<span><i class="zone"></i>expected</span><span class="faint">each step ten times the one before</span></div>
-    <table class="speedt" id="sp-st"><thead><tr><th>What</th><th>Started with</th><th class="r">Times</th><th class="rng"><div id="sp-axis"></div></th><th class="r num">Usually</th><th class="r num">Nine in ten under</th><th class="r num">Slowest</th><th class="r num">${week ? 'This week' : ''}</th><th>Judgement</th></tr></thead><tbody>${body}</tbody></table>`
-    : '<p class="ok-line">Nothing has been timed yet. Timings begin with the next video, song or game that starts.</p>'}
-    <div class="hrow"><h2>Requests that kept people waiting</h2><span class="sub">time until the server began to answer</span><span class="grow"></span>${numbersLink('sp-qn')}</div>
-    <div class="legend"><span><i class="sw-warn"></i>3 s or more</span><span><i class="sw-bad"></i>failed</span><span><svg width="10" height="12" aria-hidden="true"><line x1="5" x2="5" y1="0" y2="12" stroke="#55555d"/></svg>a build began</span></div>
-    <div id="sp-q"></div>
-    ${slow.length ? `<div class="legend gap2"><span class="faint">How long they took:</span>${BANDS.map((b, i) => `<span><i class="sw-r${i}"></i>${b}</span>`).join('')}</div>
-    <table class="wide reqt"><thead><tr><th>Service</th><th>What was asked</th><th class="r">Times</th><th>How long they took</th><th class="r">3 s or more</th><th class="r">Failed</th><th class="r">Longest</th><th class="r">People</th></tr></thead><tbody>${slow.map((r, i) => {
-      const share = r.n ? r.slow / r.n : 0;
-      return `<tr class="row"><td>${esc(svcName(r.svc))}</td><td>${asked(r.op)}</td><td class="r">${r.n.toLocaleString()}</td><td class="bands"><div id="sp-b${i}"></div></td>
-        <td class="r judge">${share >= 0.25 && r.n > 5 ? '<i class="ic up"></i>' : ''}${r.slow.toLocaleString()} <span class="faint">${r.n ? pct(share) : ''}</span></td><td class="r">${r.failed || '<span class="faint">0</span>'}</td><td class="r">${secs(r.max)}</td><td class="r">${r.people}</td></tr>`; }).join('')}</tbody></table>`
-    : '<p class="ok-line gap">No request took 3 s or more or failed.</p>'}`;
-  redraw = () => speedCharts(rows, week);
+  const el = $('speed-in'), d = spData, week = d.days === 30, t = d.tiles, s = t.slow, slow = d.requests;
+  const rows = speedRows().map((r, i) => ({ r, i, j: judge(r, week) })), of = (g) => rows.filter(x => x.j.g === g);
+  const tile = (label, v, more) => `<div class="tile"><div class="l">${label}</div><div class="v"><span${more ? ` title="${esc(more)}"` : ''}>${v}</span></div><div class="tk"></div></div>`;
+  const table = (a) => `<table class="speedt"><thead><tr><th>Service</th><th>Step</th><th class="r">Typical</th><th class="r hide-s">Target</th><th class="r hide-s">Slowest 10%</th>${week ? '<th class="r">This week</th>' : ''}<th class="r hide-s">Count</th></tr></thead><tbody>${a.map(({ r, i, j }) => { const [svc, step] = stepOf(r);
+    return `<tr class="row" tabindex="0" data-i="${i}"><td><b>${esc(svc)}</b></td><td class="muted">${esc(step)}${STARTED[r.start] ? `, ${STARTED[r.start]}` : ''}</td><td class="r ${j.typical ? 'am' : ''}"><b>${msText(r.typical)}</b></td><td class="r faint hide-s">${r.expect < Infinity ? secs(r.expect) : none}</td><td class="r hide-s ${j.most ? 'am' : 'muted'}">${msText(r.most)}</td>${week ? `<td class="r ${j.up ? 'am' : 'up'}">${j.week || none}</td>` : ''}<td class="r faint hide-s">${r.times.toLocaleString()}</td></tr>`; }).join('')}</tbody></table>`;
+  const folded = (title, n, html) => n ? `<details><summary><b>${title}</b> ${n}</summary>${html}</details>` : '';
+  el.innerHTML = `<div class="top"><h1>Speed</h1><span class="grow"></span><div class="chips" role="group" aria-label="Range">${[7, 30].map(n => `<button data-sd="${n}" aria-pressed="${n === d.days}">${n} days</button>`).join('')}</div></div>
+    <div class="tiles three" id="sp-t">${tile('First picture', t.first ? secs(t.first.typical) : '–', t.first ? `90% under ${secs(t.first.most)}` : '')}${tile('Service opening, cold', t.cold ? secs(t.cold.typical) : '–', t.cold ? `90% under ${secs(t.cold.most)}` : '')}${tile('Requests over 3 s', s.n ? `${(s.share * 100).toFixed(1)}%` : '–', s.n ? `${s.slow.toLocaleString()} of ${s.n.toLocaleString()}` : '')}</div>
+    ${!rows.length ? '<h2>Starts</h2><p class="muted">Nothing timed yet</p>' : `<h2>Slow <span class="num">${of('look').length}</span></h2>${of('look').length ? table(of('look')) : '<p class="muted"><span class="dot"></span>All on target</p>'}`}
+    <div class="folds">${folded('On target', of('fine').length, table(of('fine')))}${folded('Too few to judge', of('few').length, table(of('few')))}${folded('Background', of('back').length, table(of('back')))}
+    ${folded('Slow requests', slow.length, `<table><thead><tr><th>Service</th><th>Request</th><th class="r">Count</th><th class="r">Over 3 s</th><th class="r">Failed</th><th class="r">Longest</th><th class="r">People</th></tr></thead><tbody>${slow.map(r => `<tr><td><b>${esc(svcName(r.svc))}</b></td><td class="muted">${asked(r.op)}</td><td class="r">${r.n.toLocaleString()}</td><td class="r ${r.n > 5 && r.slow / r.n >= 0.25 ? 'am' : ''}">${r.slow.toLocaleString()}</td><td class="r">${r.failed || '<span class="faint">0</span>'}</td><td class="r">${secs(r.max)}</td><td class="r muted">${r.people}</td></tr>`).join('')}</tbody></table>`)}</div>`;
+  redraw = speedCharts;
   redraw();
-  const nb = $('sp-nums'); if (nb) nb.onclick = () => { const st = $('sp-st'); st.classList.toggle('nums'); nb.textContent = st.classList.contains('nums') ? 'Range marks' : 'Numbers'; if (!st.classList.contains('nums')) speedCharts(rows, week); };
 }
-function speedCharts(rows, week) {
-  const d = spData, days = d.daily.days.map(dayDate), el = $('speed-in');
-  const ax = $('sp-axis'); if (ax) rangeAxis(ax);
-  el.querySelectorAll('#sp-st tr.row').forEach(tr => { const { r } = rows[Number(tr.dataset.i)]; rangeMark(tr.querySelector('.rm'), { ...r, few: r.times <= 5, week: week && r.week && r.week.n >= 5 ? r.week.typical : null }); });
-  const k = el.querySelectorAll('#sp-t .tk'), title = (i) => wmd(days[i]);
-  line(k[0], { values: d.daily.first, fmt: secs, name: 'usually', title, zero: false, label: 'A video’s first picture, the middle time each day' });
-  line(k[1], { values: d.daily.cold, fmt: secs, name: 'usually', title, zero: false, label: 'A service opening with its browser starting, the middle time each day' });
-  line(k[2], { values: d.daily.slow, fmt: (v) => `${v} requests`, name: '3 s or more', title, color: COLORS.warn, label: 'Requests that took 3 s or more, each day', note: fullNote(d.daily.full) });
-  columns($('sp-q'), { days, height: 100, label: 'Requests that took 3 s or more, and failed, a day', series: [{ name: '3 s or more', color: COLORS.warn, values: d.daily.slow }, { name: 'failed', color: COLORS.bad, values: d.daily.failed }],
-    fmt: (v) => String(Math.round(v)), builds: buildMarks(d.daily.days, d.builds), total: 'in all', min: 4, note: (i) => [`${d.daily.n[i].toLocaleString()} requests in all`, fullNote(d.daily.full)(i)].filter(Boolean).join('. ') });
-  tableView($('sp-qn'), $('sp-q'), ['Day', 'Requests', '3 s or more', 'Failed'], days.map((x, i) => [wmd(x), d.daily.n[i].toLocaleString(), String(d.daily.slow[i]), String(d.daily.failed[i])]).reverse());
-  d.requests.forEach((r, i) => { const host = $(`sp-b${i}`); if (host) bandBar(host, fiveBands(r.bands), `${svcName(r.svc)}: ${routeName(r.op) || r.op}`, `${r.n.toLocaleString()} in ${d.days} days`); });
+function speedCharts() {
+  const d = spData, days = d.daily.days.map(dayDate), k = $('speed-in').querySelectorAll('#sp-t .tk'), title = (i) => wmd(days[i]);
+  line(k[0], { values: d.daily.first, fmt: secs, name: 'typical', title, zero: false, label: 'First picture, typical each day' });
+  line(k[1], { values: d.daily.cold, fmt: secs, name: 'typical', title, zero: false, label: 'Service opening, typical each day' });
+  line(k[2], { values: d.daily.slow, fmt: (v) => plural(v, 'request'), name: 'over 3 s', title, color: COLORS.warn, label: 'Requests over 3 s each day', note: fullNote(d.daily.full) });
 }
-// A row's numbers on hover or focus: usually, nine in ten, slowest, this week, expected, how many times, and its steps.
+// A row's other figures on hover or focus: the slowest, this week, and its steps.
 function speedTip(tr, cx, cy) {
-  const rows = spData.list.map(r => ({ ...r, expect: expectOf(r) })).sort((a, b) => b.typical - a.typical), r = rows[Number(tr.dataset.i)]; if (!r) return;
-  const week = spData.days === 30 && r.week && r.week.n >= 5, [a, b] = r.svc === 'browser' && r.op === 'start' ? ['A hidden browser starting', ''] : [svcName(r.svc), OPS[r.op] || r.op];
-  showTip(cx, cy, [a, b, STARTED[r.start]].filter(Boolean).join(', '), [
-    { color: '#6aabf1', value: msText(r.typical), label: 'usually' }, { color: '#2370cd', value: msText(r.most), label: 'nine in ten under' }, { color: '#a3a3aa', value: msText(r.slowest), label: 'slowest' },
-    ...(week ? [{ color: COLORS.ink, value: msText(r.week.typical), label: `usually this week, ${r.week.n} times` }] : []), { value: `under ${secs(r.expect)}`, label: 'expected' }],
-    `${r.times} times in ${spData.days} days${r.steps.length ? `. Steps, usually: ${r.steps.map(s => `${s.name} ${secs(s.typical)}`).join(', ')}` : ''}`);
+  const r = speedRows()[Number(tr.dataset.i)]; if (!r) return;
+  showTip(cx, cy, stepOf(r).join(', '), [{ value: msText(r.slowest), label: 'slowest' }, ...(spData.days === 30 && r.week ? [{ value: msText(r.week.typical), label: `this week, ×${r.week.n}` }] : []), ...r.steps.map(s => ({ value: secs(s.typical), label: s.name }))]);
 }
 $('speed-in').addEventListener('click', (e) => { const b = e.target.closest('[data-sd]'); if (b) { spDays = Number(b.dataset.sd); speed(); } });
-$('speed-in').addEventListener('pointermove', (e) => { const tr = e.target.closest('#sp-st tr.row'); if (tr) speedTip(tr, e.clientX, e.clientY); });
-$('speed-in').addEventListener('pointerout', (e) => { const tr = e.target.closest('#sp-st tr.row'); if (tr && !tr.contains(e.relatedTarget)) hideTip(); });
-$('speed-in').addEventListener('focusin', (e) => { const tr = e.target.closest('#sp-st tr.row'); if (tr) { const b = tr.getBoundingClientRect(); speedTip(tr, b.left + Math.min(420, b.width / 2), b.top + 4); } });
-$('speed-in').addEventListener('focusout', (e) => { if (e.target.closest('#sp-st tr.row')) hideTip(); });
+$('speed-in').addEventListener('pointermove', (e) => { const tr = e.target.closest('tr.row'); if (tr) speedTip(tr, e.clientX, e.clientY); });
+$('speed-in').addEventListener('pointerout', (e) => { const tr = e.target.closest('tr.row'); if (tr && !tr.contains(e.relatedTarget)) hideTip(); });
+$('speed-in').addEventListener('focusin', (e) => { const tr = e.target.closest('tr.row'); if (tr) { const b = tr.getBoundingClientRect(); speedTip(tr, b.left + Math.min(420, b.width / 2), b.top + 4); } });
+$('speed-in').addEventListener('focusout', (e) => { if (e.target.closest('tr.row')) hideTip(); });
 
 // ---- People -------------------------------------------------------------------------------------------------------
 async function people(who) {
   const el = $('people-in');
-  try { if (!last) last = await api('/api/admin/today'); } catch (err) { return fail(el, err); }
-  el.innerHTML = `<h1>People</h1><p class="muted">You and the friends you have switched on. Pick one for their vehicles and what went wrong for them.</p><h2>Everyone</h2>${peopleTable(last.people)}<div id="person"></div>`;
-  if (!who) return;
-  let p;
-  try { p = await api(`/api/admin/person?who=${encodeURIComponent(who)}`); } catch (err) { return fail($('person'), err); }
+  try { last = await api(`/api/admin/today?tz=${TZ}`); } catch (err) { return fail(el, err); }
+  if (view !== 'people') return;
+  status(last.status);
+  if (!last.people.some(p => p.who === who)) who = last.people[0].who;
   history.replaceState(null, '', `#people/${who}`);
-  $('person').innerHTML = `<h2>${esc(p.name)}: vehicles and screens</h2>
-    ${p.vehicles.length ? `<table class="wide"><thead><tr><th>Screen</th><th>Size</th><th>Browser</th><th>Page build</th><th>First seen</th><th>Last seen</th></tr></thead><tbody>${p.vehicles.map(v => `<tr><td>${v.online ? '<span class="dot"></span>' : ''}${esc(vehicleText(v))}</td><td title="${esc(v.screen)}">${esc(sizeText(v.screen))}</td><td>${esc(v.browser)}</td><td class="mono muted">${esc(v.build)}</td><td class="muted">${esc(when(v.first))}</td><td class="muted">${esc(full(v.seen))}</td></tr>`).join('')}</tbody></table>` : '<p class="ok-line">No screen of theirs has opened TesFlix since this was first recorded.</p>'}
-    <h2>${esc(p.name)}: problems</h2>
-    ${p.tickets.length ? `<table class="wide"><tbody>${p.tickets.map(t => `<tr><td class="w-time"><button class="link mono" data-open="${t.n}">#${t.n}</button></td><td>${esc(t.title)}</td><td><span class="tag">${esc(t.svc || 'server')}</span>${t.state}</td><td class="r">${plural(t.count, 'time')}</td><td class="muted nowrap">${esc(full(t.last))}</td></tr>`).join('')}</tbody></table>` : '<p class="ok-line">None recorded.</p>'}
-    <h2>${esc(p.name)}: requests that were slow or failed, 30 days</h2>
-    ${p.requests.length ? `<table class="wide"><thead><tr><th>Service</th><th>What was asked</th><th class="r">Times</th><th class="r">Three seconds or more</th><th class="r">Failed</th><th class="r">Longest</th></tr></thead><tbody>${p.requests.map(r => `<tr><td>${esc(svcName(r.svc))}</td><td>${asked(r.op)}</td><td class="r">${r.n}</td><td class="r">${r.slow}</td><td class="r">${r.failed}</td><td class="r">${secs(r.max)}</td></tr>`).join('')}</tbody></table>` : '<p class="ok-line">None.</p>'}
-    ${p.refusals.length ? `<h2>${esc(p.name)}: asked for and refused</h2><table class="wide"><tbody>${p.refusals.map(r => `<tr><td>${asked(r.op)}</td><td class="r">${plural(r.n, 'time')}</td><td class="muted">${esc(when(r.last))}</td></tr>`).join('')}</tbody></table>` : ''}`;
-  $('person').scrollIntoView({ block: 'start' });
+  el.innerHTML = `<div class="split"><div class="list"><div class="top"><h1>People</h1></div><table class="pick"><thead><tr><th>Person</th><th>Last here</th><th class="r" title="This month">Watched</th><th class="r hide-s" title="This month">Data</th><th class="r">Open problems</th></tr></thead><tbody>${last.people.map(p => `<tr class="clk" data-who="${esc(p.who)}" aria-selected="${p.who === who}"><td><button class="plain"><b>${esc(p.name)}</b></button></td>
+    <td class="nowrap">${p.connected ? '<span class="dot"></span>Now' : p.seen ? `<span class="muted">${esc(when(p.seen))}</span>` : none}</td><td class="r nowrap">${p.watched ? mins(p.watched) : none}</td><td class="r nowrap hide-s">${p.month ? size(p.month) : none}</td><td class="r">${p.problems ? `<b class="dn">${p.problems}</b>` : '<span class="faint">0</span>'}</td></tr>`).join('')}</tbody></table></div><div class="detail" id="person"></div></div>`;
+  let p;
+  try { p = await api(`/api/admin/person?who=${encodeURIComponent(who)}`); } catch (err) { return $('person') && fail($('person'), err); }
+  if (!$('person') || !location.hash.endsWith(`/${who}`)) return; // (another was picked meanwhile)
+  const screens = p.vehicles.map(v => `<tr><td class="nowrap"><span class="dot ${v.online ? '' : 'off'}"></span>${screenOf(v)}</td><td class="muted nowrap" title="${esc(sizeText(v.screen))}">${esc(pixels(v).replace('×', ' × '))}</td><td class="muted">${esc(v.browser)}</td><td class="r muted nowrap">${v.online ? 'Now' : esc(when(v.seen))}</td></tr>`);
+  const probs = p.tickets.map(t => `<tr class="clk" data-open="${t.n}"><td><button class="plain"><b>${esc(t.title)}</b></button></td><td class="muted nowrap">${esc(svcName(t.svc))}</td><td class="nowrap"><span class="dot ${t.state === 'open' ? 'bad' : t.state === 'fixed' ? '' : 'off'}"></span>${cap(t.state)}</td><td class="r muted nowrap">×${t.count}</td><td class="r muted nowrap">${esc(when(t.last))}</td></tr>`);
+  $('person').innerHTML = `<div class="top"><h1>${esc(p.name)}</h1></div>
+    <h2>Screens</h2>${screens.length ? `<table><thead><tr><th>Screen</th><th>Size</th><th>Browser</th><th class="r">Last here</th></tr></thead><tbody>${few(screens)}</tbody></table>${moreOf(screens)}` : '<p class="muted">None</p>'}
+    <h2>Problems</h2>${probs.length ? `<table><tbody>${few(probs)}</tbody></table>${moreOf(probs)}` : '<p class="muted">None</p>'}
+    <div class="folds">${p.requests.length ? `<details><summary><b>Slow requests</b> ${p.requests.length}</summary><table><thead><tr><th>Service</th><th>Request</th><th class="r">Count</th><th class="r">Over 3 s</th><th class="r">Failed</th><th class="r">Longest</th></tr></thead><tbody>${p.requests.map(r => `<tr><td>${esc(svcName(r.svc))}</td><td class="muted">${asked(r.op)}</td><td class="r">${r.n}</td><td class="r">${r.slow}</td><td class="r">${r.failed}</td><td class="r">${secs(r.max)}</td></tr>`).join('')}</tbody></table></details>` : ''}
+    ${p.refusals.length ? `<details><summary><b>Refused</b> ${p.refusals.length}</summary><table><tbody>${p.refusals.map(r => `<tr><td>${asked(r.op)}</td><td class="r muted">×${r.n}</td><td class="r muted">${esc(when(r.last))}</td></tr>`).join('')}</tbody></table></details>` : ''}</div>`;
 }
 
 // ---- Server -------------------------------------------------------------------------------------------------------
-// Each build over its first three days (or until the next began), beside the one before it: problems a day, how much
-// went smoothly, a video's first picture. Worse than the one before is marked.
-function buildsTable(list) {
+// Each build over its first three days (or until the next began); a figure clearly worse than the build before's is amber.
+function buildRows(list) {
   const rate = (b) => b.fails == null ? null : b.span >= 864e5 ? b.fails / (b.span / 864e5) : null;
-  const up = '<i class="ic up"></i>', was = (t) => ` <span class="faint">was ${t}</span>`;
-  const rows = list.map((b, i) => {
-    const p = list[i + 1], r = rate(b), pr = p ? rate(p) : null;
-    const fails = b.fails == null ? '<span class="faint">not kept</span>' : r == null ? `${b.fails} <span class="faint">so far</span>`
-      : `${r > 0 && pr != null && r > pr * 1.5 && r - pr >= 1 ? up : ''}${r.toFixed(1)}${pr != null ? was(pr.toFixed(1)) : ''}`;
-    const smooth = b.smooth == null ? '<span class="faint">none</span>' : `${p && p.smooth != null && b.judged >= 5 && p.smooth - b.smooth >= 0.05 ? up : ''}${pct(b.smooth)}${p && p.smooth != null && Math.round(p.smooth * 100) !== Math.round(b.smooth * 100) ? was(pct(p.smooth)) : ''}`;
-    const first = b.first == null ? '<span class="faint">none</span>' : `${p && p.first != null && b.first > p.first * 1.3 && b.first - p.first > 200 ? up : ''}${secs(b.first)}${p && p.first != null && secs(p.first) !== secs(b.first) ? was(secs(p.first)) : ''}`;
-    return `<tr><td>${buildLink(b.build)}</td><td>${esc(b.version || '')}</td><td class="muted">${esc(full(b.at))}</td><td class="r">${b.until ? esc(span((b.until - b.at) / 1000)) : `${esc(span(Math.max(1, (Date.now() - b.at) / 1000)))}, running`}</td>
-      <td class="r judge">${fails}</td><td class="r judge">${smooth}</td><td class="r judge">${first}</td></tr>`;
-  }).join('');
-  return `<table class="wide"><thead><tr><th>Build</th><th>Version</th><th>First run</th><th class="r">Ran for</th><th class="r">Failures a day</th><th class="r">Went smoothly</th><th class="r">First picture, usually</th></tr></thead><tbody>${rows}</tbody></table>`;
+  return list.map((b, i) => {
+    const p = list[i + 1], r = rate(b), pr = p ? rate(p) : null, was = (t) => p && t ? ` title="Before: ${esc(t)}"` : '';
+    const worse = [r != null && r > 0 && pr != null && r > pr * 1.5 && r - pr >= 1, b.smooth != null && p && p.smooth != null && b.judged >= 5 && p.smooth - b.smooth >= 0.05, b.first != null && p && p.first != null && b.first > p.first * 1.3 && b.first - p.first > 200];
+    return `<tr><td title="${esc(b.version || '')}">${buildLink(b.build)}</td><td class="muted nowrap hide-s">${esc(sameDay(b.at, Date.now()) ? clock(b.at) : `${date(b.at)}, ${clock(b.at)}`)}</td><td class="r nowrap">${b.until ? esc(span((b.until - b.at) / 1000)) : 'Now'}</td>
+      <td class="r ${worse[0] ? 'am' : ''}"${was(pr == null ? '' : pr.toFixed(1))}>${b.fails == null ? none : r == null ? b.fails : r.toFixed(1)}</td><td class="r ${worse[1] ? 'am' : ''}"${was(p && p.smooth != null ? pct(p.smooth) : '')}>${b.smooth == null ? none : pct(b.smooth)}</td><td class="r nowrap ${worse[2] ? 'am' : ''}"${was(p && p.first != null ? secs(p.first) : '')}>${b.first == null ? none : secs(b.first)}</td></tr>`;
+  });
 }
-// Where the server stands on the network: what a search for a console at home covers, and why (lib/games/ps.js network()).
-// How it is connected is a guess from its addresses, and is said as one.
-const NET_MODES = { host: 'On the host’s network, it looks', bridge: 'On Docker’s inner network, not the home’s, it looks', container: 'In a container, on a network of its own', plain: 'Not in a container' };
-function networkPart(n) {
-  if (!n) return '';
-  const home = n.nets.filter(x => !/inner network/.test(x.from));
-  return `<div class="hrow"><h2>Network</h2><span class="sub">what a search for a PlayStation at home covers</span></div><dl class="two wide">
-      <dt>Connected</dt><dd>${esc(NET_MODES[n.mode] || 'Not known')}</dd>
-      <dt>Its own addresses</dt><dd class="mono">${esc(n.own.join(', ') || 'none')}</dd>
-      <dt>Home networks searched</dt><dd>${home.length ? home.map(x => `<span class="mono">${esc(x.net)}</span> <span class="muted">from ${esc(x.from)}</span>`).join('<br>') : 'None known yet: a console is found by typing its address, or by setting <span class="mono">PS_SCAN</span> on the container'}</dd></dl>
-    ${n.mode === 'bridge' && !home.length ? '<p class="muted read">On Docker’s inner network the server can’t see which network the home is on. It learns one from a gaming PC, a source at home such as Plex, a device at home opening the page, or <span class="mono">PS_SCAN</span>.</p>' : ''}
-    <div class="acts"><button class="btn" id="net-copy">Copy report</button><span class="muted" id="net-said"></span></div>
-    <pre class="bundle" id="net-line" hidden>${esc(n.line)}</pre>`;
-}
-// The hidden browsers' memory over the last 7 days (lib/browsermem.js, a sample a minute): each service's usual and high
-// (19 in 20 minutes under) by what it was doing, and the whole container's beside what BROWSER_MEMORY_GB allows them.
-const MEM_STATES = [['starting', 'Starting'], ['using', 'In use'], ['away', 'Idle, page put away'], ['idle', 'Idle']];
-const gbOf = (mb) => `${(mb / 1024).toFixed(1).replace(/\.0$/, '')} GB`;
+// How it is connected is a guess from its addresses (lib/games/ps.js network()).
+const NET_MODES = { host: 'Host', bridge: 'Docker bridge', container: 'Own network', plain: 'No container' };
+// The hidden browsers' memory over 7 days (lib/browsermem.js, a sample a minute): each service's usual while in use and idle, and its peak.
 function browserMemPart(m) {
-  const head = '<div class="hrow"><h2>Browser memory</h2><span class="sub">usual and high, by what it was doing, last 7 days</span></div>';
-  if (!m) return `${head}<p class="ok-line">Nothing measured yet. It is measured each minute.</p>`;
-  const c = m.container, cell = (f) => (f ? `<td class="r" title="${plural(f.n, 'minute')}, at most ${f.max} MB">${f.typical} MB <span class="faint">high ${f.high}</span></td>` : '<td class="r faint">–</td>');
-  return `${head}<p class="muted">${c ? `Whole container: usually <b>${gbOf(c.typical)}</b>, high <b>${gbOf(c.high)}</b>, with up to ${plural(m.most, 'browser')} at once. ` : ''}Browsers are allowed ${gbOf(m.allowMb)}.</p>
-    ${m.services.length ? `<table class="wide"><thead><tr><th>Service</th>${MEM_STATES.map(([, t]) => `<th class="r">${t}</th>`).join('')}</tr></thead><tbody>${m.services.map(x => `<tr><td>${esc(x.svc)}</td>${MEM_STATES.map(([k]) => cell(x.states[k])).join('')}</tr>`).join('')}</tbody></table>` : '<p class="ok-line">No browser ran.</p>'}`;
+  if (!m || !m.services.length) return '<p class="muted">Nothing measured yet</p>';
+  const cell = (f) => `<td class="r">${f ? f.typical : none}</td>`;
+  return `<table><thead><tr><th>Service</th><th class="r">In use</th><th class="r">Idle</th><th class="r">Peak</th></tr></thead><tbody>${m.services.map(x => { const s = x.states; return `<tr><td>${esc(svcName(x.svc))}</td>${cell(s.using)}${cell(s.idle || s.away)}<td class="r">${Math.max(...Object.values(s).filter(Boolean).map(f => f.max))}</td></tr>`; }).join('')}</tbody></table>`;
 }
-// What the vehicles' own media controls sent (lib/medialog.js), the newest first. Copied oldest first, with no names.
-const mediaDid = (x) => [x.was && `was ${x.was}`, x.did, x.touch != null && `touched ${x.touch} s before`].filter(Boolean).join(', ');
-function mediaPart(list) {
-  const head = '<div class="hrow"><h2>Vehicle media</h2><span class="sub">what each vehicle’s media controls sent, since the last restart</span></div>';
-  if (!list || !list.length) return `${head}<p class="ok-line">Nothing sent yet.</p>`;
-  return `${head}<table class="wide"><thead><tr><th>Time</th><th>Screen</th><th>Signal</th><th>TesFlix</th><th>Hold</th></tr></thead><tbody>${list.slice(-40).reverse().map(x =>
-    `<tr><td class="mono">${esc(clockMs(x.at))}</td><td>${esc(x.name)} <span class="faint">${esc(x.screen)}</span></td><td>${esc(x.what)}</td><td class="muted">${esc(mediaDid(x))}</td><td>${x.hold ? 'on' : 'off'}</td></tr>`).join('')}</tbody></table>
-    <div class="acts"><button class="btn" id="media-copy">Copy report</button><span class="muted" id="media-said"></span></div><pre class="bundle" id="media-text" hidden></pre>`;
-}
-const clockMs = (at) => { const d = new Date(at), p = (n, k = 2) => String(n).padStart(k, '0'); return `${sameDay(at, Date.now()) ? '' : `${date(at)} `}${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}.${p(d.getMilliseconds(), 3)}`; };
+const ENC = { libx264: 'CPU', h264_qsv: 'Intel QSV', h264_vaapi: 'Intel/AMD (VAAPI)', h264_nvenc: 'Nvidia' };
 async function server() {
   const el = $('server-in');
   let d;
   try { d = await api('/api/admin/server'); } catch (err) { return fail(el, err); }
   repo = d.repo || repo;
-  const bad = d.checks.filter(c => !c.ok), up = d.update || {};
-  const gb = (mb) => (mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${Math.round(mb)} MB`);
-  el.innerHTML = `<h1>Server</h1>
-    <h2>Now</h2><dl class="two wide">
-      <dt>Version</dt><dd>${versionLink(d.version)}, build ${buildLink(d.build)}${up.available ? ` <span class="tag x">update ready: ${buildLink(up.latest)}</span>` : ''}</dd>
-      <dt>Running for</dt><dd>${span(d.upSecs)}</dd><dt>Runs as user</dt><dd class="mono">${esc(d.runsAs || 'not known')}</dd>
-      <dt>Video encoder</dt><dd>${esc(d.encoder)}</dd><dt>Memory in use</dt><dd>${d.browsersMemMb ? `${gb(d.memoryMb + d.browsersMemMb)}: TesFlix ${d.memoryMb} MB, hidden browsers ${gb(d.browsersMemMb)}` : `${d.memoryMb} MB, hidden browsers not measured yet`}</dd>
-      <dt>Hidden browsers</dt><dd>${d.browsers} running for ${plural(d.browserPeople || 0, 'person', 'people')}, room for ${d.browsersMax}, ${d.browsersEach} a person at once; their profiles take ${gb(d.browserDiskMb)} on disk</dd><dt>Node</dt><dd>${esc(d.node)}</dd></dl>
-    ${browserMemPart(d.browserMemory)}
-    ${networkPart(d.network)}
-    ${mediaPart(d.media)}
-    <h2>Start-up checks</h2><p class="muted">${bad.length ? `${plural(bad.length, 'check')} failed.` : 'All passed.'} Last run ${esc(full(d.at))}.</p>
-    <table class="wide gap"><tbody>${d.checks.map(c => `<tr><td><span class="dot ${c.ok ? '' : 'bad'}"></span>${esc(c.name)}</td><td class="muted">${esc(c.ok ? c.detail : [c.detail, c.fix].filter(Boolean).join('. '))}</td></tr>`).join('')}</tbody></table>
-    <h2>What the container said as it started</h2>${d.startup.length ? `<pre class="bundle">${esc(d.startup.join('\n'))}</pre>` : '<p class="ok-line">Nothing kept yet: it is kept from the next restart.</p>'}
-    <div class="hrow"><h2>Builds this server has run</h2><span class="sub">each against the one before it, its first 3 days</span></div>${buildsTable(d.builds)}
-    <h2>Ways of converting video</h2><p class="muted read">A one-second test of each. Plex converts its own titles; this is for what TesFlix converts itself.</p><div id="sv-enc" class="gap"><p class="ok-line">Testing…</p></div>`;
-  if ($('net-copy')) $('net-copy').onclick = async () => { const t = `TesFlix ${d.version} (${d.build}). ${$('net-line').textContent}`; try { await navigator.clipboard.writeText(t); $('net-said').textContent = 'Copied.'; } catch { $('net-line').hidden = false; $('net-said').textContent = 'Couldn’t copy. Select the text below.'; } };
-  if ($('media-copy')) $('media-copy').onclick = async () => {
-    const t = [`TesFlix ${d.version} (${d.build}), vehicle media`, ...d.media.map(x => `${clockMs(x.at)}  ${x.screen}  ${x.build}  hold ${x.hold ? 'on' : 'off'}  ${x.what}: ${mediaDid(x)}`)].join('\n');
-    try { await navigator.clipboard.writeText(t); $('media-said').textContent = 'Copied. Names are left out.'; } catch { $('media-text').textContent = t; $('media-text').hidden = false; $('media-said').textContent = 'Couldn’t copy. Select the text below.'; }
-  };
-  const into = (id, html) => { if ($(id)) $(id).innerHTML = html; }, none = (t) => `<p class="ok-line">${t}</p>`;
-  const ENC = { libx264: 'CPU (libx264)', h264_qsv: 'Intel GPU, QSV route (h264_qsv)', h264_vaapi: 'Intel Quick Sync or AMD GPU (h264_vaapi)', h264_nvenc: 'Nvidia GPU (h264_nvenc)' };
-  api('/api/diag/encoders').then(t => into('sv-enc', `<table class="wide"><tbody>${t.list.map(x => `<tr><td><span class="dot ${x.ok ? '' : x.name === t.inUse ? 'bad' : 'off'}"></span>${esc(ENC[x.name] || x.name)}${x.name === t.inUse ? ' <span class="tag">in use</span>' : ''}</td><td class="muted">${esc(x.ok ? `works, ${(x.ms / 1000).toFixed(1)} s for the test` : x.name !== 'libx264' && x.name !== 'h264_nvenc' && !t.gpu ? 'not available: the GPU isn’t passed to the container (/dev/dri)' : `not available on this server${x.why ? `: ${x.why}` : ''}`)}</td></tr>`).join('')}</tbody></table>`)).catch(err => into('sv-enc', none(esc(err.message))));
+  const bad = d.checks.filter(c => !c.ok), up = d.update || {}, n = d.network, m = d.browserMemory, builds = buildRows(d.builds);
+  const checks = (a) => `<table><tbody>${a.map(c => `<tr><td><span class="dot ${c.ok ? '' : 'bad'}"></span>${esc(c.name)}</td><td class="muted">${esc(c.ok ? c.detail : [c.detail, c.fix].filter(Boolean).join('. '))}</td></tr>`).join('')}</tbody></table>`;
+  const kv = (title, rows) => `<div><h2>${title}</h2><dl class="kv">${rows.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl></div>`;
+  const home = n ? n.nets.filter(x => !/inner network/.test(x.from)) : [];
+  el.innerHTML = `<div class="top"><h1>Server</h1><span class="muted" title="${esc(full(d.at))}"><span class="dot ${bad.length ? 'bad' : ''}"></span>${bad.length ? `${plural(bad.length, 'check')} failed` : 'All checks passed'}</span></div>
+    ${bad.length ? checks(bad) : ''}
+    <div class="cols three">${kv('System', [['Version', `${versionLink(d.version)} ${buildLink(d.build)}`], ...(up.available ? [['Update', `<span class="am">Ready</span> ${buildLink(up.latest)}`]] : []), ['Up', span(d.upSecs)], ['Memory', `<span title="TesFlix ${d.memoryMb} MB, browsers ${d.browsersMemMb || 0} MB">${gbOf(d.memoryMb + (d.browsersMemMb || 0))}</span>`],
+      ['Browsers', `<span title="${d.browsersEach} a person">${d.browsers} of ${d.browsersMax}</span>`], ['Browser profiles', gbOf(d.browserDiskMb)], ['User', `<span class="mono">${esc(d.runsAs || '–')}</span>`], ['Node', esc(String(d.node).replace(/^v/, ''))]])}
+    <div><h2>Encoders</h2><dl class="kv" id="sv-enc"><div><dt>Testing…</dt><dd></dd></div></dl></div>
+    ${n ? kv('Network', [['Type', esc(NET_MODES[n.mode] || '–')], ['Address', `<span class="mono">${esc(n.own.join(', ') || '–')}</span>`], ['Home network', home.length ? home.map(x => `<span class="mono" title="From ${esc(x.from)}">${esc(x.net)}</span>`).join('<br>') : '<span title="Set PS_SCAN on the container">Not found</span>'], ['Report', '<button class="link" id="net-copy">Copy</button>']]) : ''}</div>
+    <div class="cols"><div><h2>Builds</h2><table><thead><tr><th>Build</th><th class="hide-s">Started</th><th class="r">Ran</th><th class="r">Failures/day</th><th class="r">Smooth</th><th class="r">First picture</th></tr></thead><tbody>${few(builds)}</tbody></table>${moreOf(builds)}</div>
+    <div><div class="hrow"><h2>Browser memory</h2><span class="sub"${m ? ` title="Limit ${gbOf(m.allowMb)}"` : ''}>MB, 7 days</span></div>${browserMemPart(m)}</div></div>
+    <div class="folds"><details><summary><b>Checks</b> ${d.checks.length}</summary>${checks(d.checks)}</details>${d.startup.length ? `<details><summary><b>Startup log</b></summary><pre class="bundle">${esc(d.startup.join('\n'))}</pre></details>` : ''}</div>`;
+  if ($('net-copy')) $('net-copy').onclick = async () => { try { await navigator.clipboard.writeText(`TesFlix ${d.version} (${d.build}). ${n.line}`); say('Copied'); } catch { say('Couldn’t copy'); } };
+  const into = (html) => { if ($('sv-enc')) $('sv-enc').innerHTML = html; };
+  api('/api/diag/encoders').then(t => into(t.list.map(x => ({ x, used: x.name === t.inUse })).sort((a, b) => b.used - a.used || b.x.ok - a.x.ok).map(({ x, used }) => `<div><dt>${esc(ENC[x.name] || x.name)}</dt><dd title="${esc(x.ok ? `${(x.ms / 1000).toFixed(1)} s test` : !t.gpu && /qsv|vaapi/.test(x.name) ? 'The GPU isn’t passed to the container (/dev/dri)' : x.why || '')}">${used ? `<span class="dot ${x.ok ? '' : 'bad'}"></span>${x.ok ? 'In use' : 'In use, failing'}` : x.ok ? 'Available' : '<span class="faint">Unavailable</span>'}</dd></div>`).join(''))).catch(err => into(`<div><dt>${esc(err.message)}</dt><dd></dd></div>`));
 }
 
 // ---- Sessions -----------------------------------------------------------------------------------------------------
@@ -593,7 +471,7 @@ async function server() {
 // shown: a row with no timeline has no strip, and a game's record doesn't say which vehicle.
 const sOpen = new Map(); // (the visits opened or closed by hand, by id: lib/visits.js)
 let sData = null, sKind = 'all', sRough = false, sWho = 'all';
-const mins = (s) => s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.round(s % 3600 / 60)} min` : s >= 60 ? `${Math.round(s / 60)} min` : `${s || 0} s`;
+const mins = (s) => { const m = Math.round(s / 60); return m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}` : s >= 60 ? `${m} min` : `${s || 0} s`; };
 const SEG = { wait: 'Starting', ok: 'Playing', low: 'Playing at a lower picture', stall: 'Stalled', pause: 'Paused', error: 'Stopped by an error', end: 'After its end', asleep: 'Page asleep', gap: 'Not recorded', lag: 'Slow to respond', slow: 'Pictures lost' };
 const SEG_ORDER = Object.keys(SEG);
 // The filters are the server's (lib/sessions.js view): the counts beside them and the line under them follow all three.
@@ -604,7 +482,7 @@ async function sessions() {
 }
 // A row's phrases ("Rough: 6.5% dropped; 1 stall, 10 s", the vehicle's parts) break only between them; the dot stays with the first.
 const phrases = (list, sep, dot) => list.filter(Boolean).map((p, i) => `<span class="nowrap">${!i && dot != null ? `<span class="dot ${dot}"></span>` : ''}${esc(p)}</span>`).join(sep);
-const wentHtml = (x) => phrases(String(x.went || '').split('; '), '; ', x.v === 'good' ? '' : x.v);
+const wentHtml = (x) => phrases(String(x.went || '').replace(/^Rough: /, '').split('; '), '; ', x.v === 'good' ? '' : x.v);
 // A session's bar (lib/sessions.js segments: [kind, seconds] in order): each stretch at its place in time, with ticks under
 // it, the key, and above it whose it was, on which screen, and how much of it played. Each stretch says what it was, from
 // when to when, on hover, tap or focus (the tip: tipAt).
@@ -626,31 +504,26 @@ const placeBars = (root) => {
   root.querySelectorAll('.tl-bar i').forEach(e => { const f = +e.dataset.from, n = +e.dataset.n, t = +e.dataset.total; e.style.left = `${(f / t * 100).toFixed(4)}%`; e.style.width = `max(3px, calc(${(n / t * 100).toFixed(4)}% - 2px))`; });
   root.querySelectorAll('.tl-bar b, .tl-ticks span').forEach(e => { e.style.left = `${e.dataset.x}%`; });
 };
-// The line above the bar: whose, on which screen, what; and how much of it played (playing, at any picture).
-const whose = (x) => `<p class="tl-who"><span>${x.name ? `<b>${esc(x.name)}</b>` : '<span class="faint">Person not recorded</span>'}${x.vehicle ? ` on ${esc(vehicleText(x.vehicle))}` : ''}${x.what ? `, ${esc(x.what)}` : ''}</span>${x.segs.length ? `<span>Played <b>${mins(x.secs)}</b>, open ${mins(x.open ?? x.secs)}</span>` : ''}</p>`;
+// The line above the bar: how much of it played (playing, at any picture). Whose it was and what is in the row above.
+const whose = (x) => x.segs.length ? `<p class="tl-who"><span>Played <b>${mins(x.secs)}</b>, open ${mins(x.open ?? x.secs)}</span></p>` : '';
 // A game's delay: how much, and where it comes from (lib/sessions.js gameDelay).
 const delayHtml = (d) => `<div class="gd"><div class="gd-h"><b>Delay ${d.usual} ms</b> usually<span class="muted">, ${d.worst} ms at worst${d.unmeasured ? `; ${esc(d.unmeasured)} not measured` : ''}</span></div>
           <div class="gd-bar" aria-hidden="true">${d.parts.map((p, i) => `<i class="p${i + 3 - d.parts.length}" data-w="${d.usual ? p[1] / d.usual * 100 : 0}"></i>`).join('')}</div>
           <div class="tl-key">${d.parts.map((p, i) => `<span><i class="p${i + 3 - d.parts.length}"></i>${esc(p[0])} <b>${p[1]} ms</b></span>`).join('')}</div></div>`;
 // What a session opens to: whose it was, its bar, its facts, and Copy report. `k` names it for Copy report: a row's number, or row.part.
 function sessionDetails(x, k) {
-  return `${whose(x)}${x.segs.length ? bar(x) : x.kind === 'video' ? '<p class="faint">This page’s build sent no record of what happened along the way.</p>' : ''}
+  return `${whose(x)}${x.segs.length ? bar(x) : x.kind === 'video' ? '<p class="faint">No record</p>' : ''}
         ${x.delay ? delayHtml(x.delay) : ''}<dl class="facts">${x.facts.map(([a, b]) => `<div><dt>${esc(a)}</dt><dd>${esc(b)}</dd></div>`).join('')}</dl>
         <div class="acts"><button class="btn" data-copys="${k}">Copy report</button>${x.file ? `<a class="btn" href="/api/games/telemetry/${encodeURIComponent(x.file)}" target="_blank" rel="noopener">Full record</a>` : ''}${x.ticket ? `<button class="btn" data-open="${x.ticket}">Open #${x.ticket}</button>` : ''}</div>`;
 }
-// The tip: what a stretch of a bar, or a point of a rate line, was. One for the page, by the pointer or the focused stretch.
+// The tip: what a stretch of a bar was. One for the page, by the pointer or the focused stretch.
 function tipAt(e) {
-  const tip = $('tip'), seg = e.target.closest && e.target.closest('.tl-bar i'), sp = !seg && e.target.closest && e.target.closest('svg.lv-spark');
-  if (!seg && !sp) { tip.hidden = true; return; }
-  if (seg) {
-    const b = seg.parentElement, at = Number(b.dataset.at), ck = b.dataset.short === '1' ? clockS : clock, f = +seg.dataset.from, n = +seg.dataset.n;
-    tip.innerHTML = `${esc(SEG[seg.classList[0]] || '')} <span>${esc(ck(at + f * 1000))} to ${esc(ck(at + (f + n) * 1000))}, ${esc(mins(n))}</span>`;
-  } else {
-    const a = String(sp.dataset.v || '').split(',').map(Number), r = sp.getBoundingClientRect(), i = Math.max(0, Math.min(a.length - 1, Math.round((e.clientX - r.left) / r.width * (a.length - 1)))), ago = (a.length - 1 - i) * 5;
-    tip.innerHTML = `${esc(rateText(a[i] || 0))} <span>${ago ? `${ago} s ago` : 'now'}</span>`;
-  }
+  const tip = $('tip'), seg = e.target.closest && e.target.closest('.tl-bar i');
+  if (!seg) { tip.hidden = true; return; }
+  const b = seg.parentElement, at = Number(b.dataset.at), ck = b.dataset.short === '1' ? clockS : clock, f = +seg.dataset.from, n = +seg.dataset.n;
+  tip.innerHTML = `${esc(SEG[seg.classList[0]] || '')} <span>${esc(ck(at + f * 1000))} to ${esc(ck(at + (f + n) * 1000))}, ${esc(mins(n))}</span>`;
   tip.hidden = false;
-  const r = (seg || sp).getBoundingClientRect(), x = e.type === 'focusin' || e.clientX == null ? r.left + r.width / 2 : e.clientX;
+  const r = seg.getBoundingClientRect(), x = e.type === 'focusin' || e.clientX == null ? r.left + r.width / 2 : e.clientX;
   tip.style.left = `${Math.min(innerWidth - tip.offsetWidth - 8, Math.max(8, x - tip.offsetWidth / 2))}px`; tip.style.top = `${r.top - 34}px`;
 }
 for (const ev of ['pointermove', 'pointerdown', 'focusin']) document.addEventListener(ev, tipAt);
@@ -658,66 +531,52 @@ document.addEventListener('scroll', () => { $('tip').hidden = true; }, true);
 function drawSessions() {
   const el = $('sessions-in'), d = sData, list = d.list, n = d.counts, who = d.people;
   const chip = (attr, v, label, on, c) => `<button data-${attr}="${esc(v)}" aria-pressed="${on}">${esc(label)}${c == null ? '' : `<i>${c}</i>`}</button>`;
-  // From when to when: "Today 7:01 to 7:46 pm"; one still going, "to now".
-  const til = (x, on) => { const a = clock(x.at), b = clock(x.end), half = / [ap]m$/; return `${dayOf(x.at).replace(/^(\w+day), /, '')} ${on ? `${a} to now` : a === b && sameDay(x.at, x.end) ? a : `${sameDay(x.at, x.end) && (a.match(half) || [1])[0] === (b.match(half) || [2])[0] ? a.replace(half, '') : a} to ${sameDay(x.at, x.end) ? '' : `${date(x.end)} `}${b}`}`; };
-  const screenHtml = (v) => phrases(v ? [v.kind, vehicleText({ ...v, kind: '' }).replace(/^, /, '') + (pixels(v) ? `, ${pixels(v)}` : '')] : [], ', ') || '<span class="faint">not recorded</span>';
+  // From when to when: "7:01 to 7:46 pm" (today); one still going, "to now".
+  const til = (x, on) => { const a = clock(x.at), b = clock(x.end), half = / [ap]m$/; return `${[dayOf(x.at).replace(/^(\w+day), /, '')].filter(Boolean).map(d => `${d} `).join('')}${on ? `${a} to now` : a === b && sameDay(x.at, x.end) ? a : `${sameDay(x.at, x.end) && (a.match(half) || [1])[0] === (b.match(half) || [2])[0] ? a.replace(half, '') : a} to ${sameDay(x.at, x.end) ? '' : `${date(x.end)} `}${b}`}`; };
   // The visits, each over what was played in it; what was played before visits were recorded is a row of its own.
   const visits = d.visits || [], held = new Set(visits.map(v => v.id)), isOpen = (v) => sOpen.get(v.id) ?? (sRough || sKind !== 'all');
   const KINDS = { video: 'video', music: 'sitting of music', game: 'game' };
   const visitRow = (v) => `
       <tr class="clk vis" data-visit="${esc(v.id)}"><td class="nowrap">${esc(til(v, v.here))}</td><td class="nowrap"><b>${esc(v.name)}</b></td>
-        <td class="what"><div class="wt">${v.n ? `<button class="vis-b" data-vis="${esc(v.id)}" aria-expanded="${isOpen(v)}">${esc(Object.keys(KINDS).filter(k => v.kinds[k]).map(k => plural(v.kinds[k], KINDS[k], k === 'music' ? 'sittings of music' : undefined)).join(', '))}</button><span class="muted">played ${mins(v.secs)}</span>` : '<span class="faint">Nothing played</span>'}</div></td><td class="muted veh">${screenHtml(v.vehicle)}</td>
-        <td class="r nowrap">${v.here ? `<span class="live">${mins(Math.round((v.end - v.at) / 1000))}, here now</span>` : mins(Math.round((v.end - v.at) / 1000))}</td><td class="r"><button class="link tl-b" data-tl="${esc(v.id)}" aria-expanded="${tlOpen === v.id}">Timeline</button></td><td class="went">${v.rough ? `<span class="nowrap"><span class="dot warn"></span>${v.rough} of ${v.n} rough</span>` : v.n ? 'None rough' : ''}</td></tr>
-      <tr class="exp" data-tlrow="${esc(v.id)}"${tlOpen === v.id ? '' : ' hidden'}><td colspan="7"><div class="tline"></div></td></tr>`;
+        <td class="what"><div class="wt">${v.n ? `<button class="vis-b" data-vis="${esc(v.id)}" aria-expanded="${isOpen(v)}">${esc(Object.keys(KINDS).filter(k => v.kinds[k]).map(k => plural(v.kinds[k], KINDS[k], k === 'music' ? 'sittings of music' : undefined)).join(', '))}</button><span class="muted">played ${mins(v.secs)}</span>` : '<span class="faint">Nothing played</span>'}</div></td><td class="muted nowrap">${screenOf(v.vehicle)}</td>
+        <td class="r nowrap">${v.here ? `<span class="live" title="Here now">${mins(Math.round((v.end - v.at) / 1000))}</span>` : mins(Math.round((v.end - v.at) / 1000))}</td><td></td><td class="went">${v.rough ? `<span class="nowrap"><span class="dot warn"></span>${v.rough} of ${v.n} rough</span>` : v.n > v.unk ? '<span class="nowrap"><span class="dot"></span>Smooth</span>' : ''}</td><td class="r"><button class="link tl-b" data-tl="${esc(v.id)}" aria-expanded="${tlOpen === v.id}">Timeline</button></td></tr>
+      <tr class="exp" data-tlrow="${esc(v.id)}"${tlOpen === v.id ? '' : ' hidden'}><td colspan="8"><div class="tline"></div></td></tr>`;
   const row = (x, i, v) => `
-      <tr class="clk${v ? ' in' : ''}" data-x="${i}"${v ? ` data-in="${esc(v.id)}"${isOpen(v) ? '' : ' hidden'}` : ''}><td class="muted nowrap">${esc(til(x, x.going))}</td><td class="nowrap">${v ? '' : esc(x.name) || '<span class="faint">not recorded</span>'}</td>
-        <td class="what"${v ? ' colspan="2"' : ''} title="${esc([x.what, x.svc].filter(Boolean).join(' · '))}"><div class="wt">${x.what ? `<b>${esc(x.what)}</b>` : ''}<span class="muted">${esc(x.svc)}</span></div></td>${v ? '' : `<td class="muted veh">${screenHtml(x.vehicle)}</td>`}
-        <td class="r nowrap">${x.going ? `<span class="live">${mins(x.secs)}, playing</span>` : mins(x.secs)}${x.starts ? ` <span class="faint">· ${x.starts} starts</span>` : ''}</td><td class="r nowrap">${x.wait == null ? '' : `${(x.wait / 1000).toFixed(1)} s`}</td>
-        <td class="went">${wentHtml(x)}${x.ticket ? ` <button class="link" data-open="${x.ticket}">#${x.ticket}</button>` : ''}</td></tr>
-      <tr class="exp" id="sx-${i}"${v ? ` data-in="${esc(v.id)}"` : ''} hidden><td colspan="7"><div class="sx">
+      <tr class="clk${v ? ' in' : ''}" data-x="${i}"${v ? ` data-in="${esc(v.id)}"${isOpen(v) ? '' : ' hidden'}` : ''}><td class="muted nowrap">${esc(til(x, x.going))}</td><td class="nowrap">${v ? '' : (x.name ? `<b>${esc(x.name)}</b>` : none)}</td>
+        <td class="what"${v ? ' colspan="2"' : ''} title="${esc([x.what, x.svc].filter(Boolean).join(' · '))}"><div class="wt">${x.what ? `<b>${esc(x.what)}</b>` : ''}<span class="muted">${esc(x.svc)}</span></div></td>${v ? '' : `<td class="muted nowrap">${screenOf(x.vehicle)}</td>`}
+        <td class="r nowrap">${x.going ? `<span class="live" title="Playing now">${mins(x.secs)}</span>` : mins(x.secs)}${x.starts ? ` <span class="faint">×${x.starts}</span>` : ''}</td><td class="r nowrap">${x.wait == null ? '' : `${(x.wait / 1000).toFixed(1)} s`}</td>
+        <td class="went">${wentHtml(x)}${x.ticket ? ` <button class="link" data-open="${x.ticket}">#${x.ticket}</button>` : ''}</td><td></td></tr>
+      <tr class="exp" id="sx-${i}"${v ? ` data-in="${esc(v.id)}"` : ''} hidden><td colspan="8"><div class="sx">
         ${x.parts ? `<div class="starts">${x.parts.map((p, j) => `<div class="start"><button class="srow" data-part="${i}.${j}" aria-expanded="false"><span class="nowrap">${esc(til(p, p.going))}</span><span class="nowrap">${mins(p.secs)}</span><span>${wentHtml(p)}</span></button>
           <div class="sdet" id="sp-${i}-${j}" hidden>${sessionDetails(p, `${i}.${j}`)}</div></div>`).join('')}</div>` : sessionDetails(x, i)}</div></td></tr>`;
-  el.innerHTML = `<div class="bar flat"><h1>Sessions</h1>
+  el.innerHTML = `<div class="top"><h1>Sessions</h1>
       <div class="chips" role="group" aria-label="Kind">${[['all', 'All'], ['video', 'Video'], ['music', 'Music'], ['game', 'Games']].map(([k, l]) => chip('sk', k, l, k === sKind, n[k])).join('')}</div>
-      <div class="chips">${chip('rough', '1', 'Rough only', sRough, n.rough)}</div>
+      <div class="chips">${chip('rough', '1', 'Rough', sRough, n.rough)}</div>
       ${who.length > 1 ? `<div class="chips" role="group" aria-label="Person">${chip('sw', 'all', 'Everyone', sWho === 'all')}${who.map(([w, nm]) => chip('sw', w, nm, w === sWho)).join('')}</div>` : ''}
       ${d.since && d.charts ? `<span class="grow"></span><div class="chips range" role="group" aria-label="Range">${[7, 30].map(n => chip('sr', n, `${n} days`, n === sRange)).join('')}</div>` : ''}
-    </div>
-    <p class="muted gap2">${!d.since ? 'Nothing has been watched, heard or played since sessions began to be kept.' : `Since ${esc(date(d.since))}: ${plural(list.length, 'session')}, ${mins(d.secs)}. ${d.smooth} went smoothly; ${d.rough === 1 ? '1 was' : `${d.rough} were`} rough${d.unknown ? `; ${d.unknown} not measured` : ''}.`}</p>
+    </div>${d.since || visits.length ? '' : '<p class="muted">Nothing played yet</p>'}
     ${d.since && d.charts ? sessionChartsHtml(d.charts) : ''}
-    ${d.since || visits.length ? `<h2>Each visit</h2><div class="over"><table class="sess"><thead><tr><th class="w-when">When</th><th>Who</th><th>What</th><th>Vehicle</th><th class="r">Length</th><th class="r">Wait to start</th><th>How it went</th></tr></thead><tbody>${[...visits.map(v => ({ at: v.at, html: () => visitRow(v) + list.map((x, i) => (x.visit === v.id ? row(x, i, v) : '')).reverse().join('') })), ...list.map((x, i) => (held.has(x.visit) ? null : { at: x.at, html: () => row(x, i) })).filter(Boolean)].sort((a, b) => b.at - a.at).map(r => r.html()).join('') || '<tr><td colspan="7" class="muted">No session fits.</td></tr>'}</tbody></table></div>
-    <p class="faint read gap2">Kept 30 days. A visit is from opening TesFlix on a screen until it has been gone five minutes; one under a minute with nothing played is left out. What was played before visits were recorded stands on its own. A session is one video, one game, or one sitting of music; a title started again on the same screen within five minutes is one session. “Rough” is more than 1% of pictures dropped that the screen could have drawn, a stall over two seconds, a reconnect, or an end by an error; for a game, a freeze over two seconds, more than five breaks in the sound, a usual delay over 100 ms, or more than 20% of its pictures lost on the way. A game’s delay leaves out the PC’s or service’s own encoding, which isn’t measured.</p>` : ''}`;
+    ${d.since || visits.length ? `<div class="over"><table class="sess"><thead><tr><th>When</th><th>Who</th><th>What</th><th>Screen</th><th class="r">Length</th><th class="r">Start</th><th title="Rough: over 1% of pictures dropped, a stall over 2 s, a reconnect or an error">Result</th><th></th></tr></thead><tbody>${[...visits.map(v => ({ at: v.at, html: () => visitRow(v) + list.map((x, i) => (x.visit === v.id ? row(x, i, v) : '')).reverse().join('') })), ...list.map((x, i) => (held.has(x.visit) ? null : { at: x.at, html: () => row(x, i) })).filter(Boolean)].sort((a, b) => b.at - a.at).map(r => r.html()).join('') || '<tr><td colspan="8" class="muted">No match</td></tr>'}</tbody></table></div>` : ''}`;
   placeBars(el); widths(el);
   el._list = list;
-  if (tlOpen) timeline().then(() => { if (!tlData && !el.querySelector(`tr[data-tlrow="${CSS.escape(tlOpen)}"]`)) say('A visit is listed once it is a minute long.'); });
+  if (tlOpen) timeline().then(() => { if (!tlData && !el.querySelector(`tr[data-tlrow="${CSS.escape(tlOpen)}"]`)) say('Listed after its first minute'); });
   if (d.since && d.charts) { redraw = () => sessionCharts(d.charts); redraw(); widths(el); }
 }
-// Watched a day by kind, the hours of the week, and how video went on each kind of vehicle: everyone together.
+// Watched a day by kind, the hours of the week, and how video went on each kind of screen: everyone together, over the picked days.
 let sRange = 30;
+const KINDS_W = [['video', 'Video'], ['music', 'Music'], ['game', 'Games']];
 function sessionChartsHtml(c) {
-  const v = c.vehicles[sRange] || [];
-  return `<div class="hrow"><h2>Watched a day</h2><span class="grow"></span>${numbersLink('ss-wn')}</div>
-    <div class="legend"><span><i class="sw-video"></i>Video</span><span><i class="sw-music"></i>Music</span><span><i class="sw-game"></i>Games</span></div><div id="ss-w"></div>
-    <div class="hrow"><h2>When people watch</h2><span class="sub">time watched in each hour of the week, ${sRange} days</span><span class="grow"></span>${numbersLink('ss-hn')}</div>
-    <div id="ss-h"></div><div class="legend gap2" id="ss-hl"></div>
-    <div class="hrow"><h2>How playback went, by vehicle</h2><span class="sub">video, ${sRange} days</span></div>
-    ${v.length ? `<table class="wide"><thead><tr><th>Vehicle</th><th class="r">Sessions</th><th>Went smoothly</th><th class="r">First picture, usually</th><th class="r">Pictures dropped, usually</th><th class="r">Sound gaps an hour</th></tr></thead><tbody>${v.map(x => `<tr><td>${esc(x.name)}</td><td class="r">${x.n}</td>
-      <td>${x.smooth == null ? '<span class="faint">not judged</span>' : `<span class="meter" role="img" aria-label="${pct(x.smooth)}"><i data-w="${(x.smooth * 100).toFixed(1)}"></i></span>${pct(x.smooth)}`}</td>
-      <td class="r">${x.first == null ? '<span class="faint">not timed</span>' : secs(x.first)}</td><td class="r">${x.dropped == null ? '<span class="faint">not measured</span>' : `${x.dropped.toFixed(1)}%`}</td><td class="r">${x.gaps == null ? '<span class="faint">not measured</span>' : x.gaps.toFixed(1)}</td></tr>`).join('')}</tbody></table>`
-      : '<p class="ok-line">No video was watched in these days.</p>'}`;
+  const v = c.vehicles[sRange] || [], sum = (a) => a.reduce((x, y) => x + (y || 0), 0), judged = sum(v.map(x => x.judged)), all = sum(KINDS_W.map(([k]) => sum(c.watched[k].slice(-sRange)))), kinds = KINDS_W.filter(([k]) => sum(c.watched[k].slice(-sRange)));
+  return `<div class="cols three"><div><div class="hrow"><h2>Watched</h2><span class="key">${kinds.length > 1 ? kinds.map(([k, l]) => `<i class="sw-${k}"></i>${l}`).join(' ') : ''}</span><span class="grow"></span><b>${hrs(all)}</b></div><div id="ss-w"></div></div>
+    <div><div class="hrow"><h2>By hour</h2><span class="grow"></span><span class="key">Less <i class="sw-none"></i>${RAMP.map((_, i) => `<i class="sw-r${i}"></i>`).join('')} More</span></div><div id="ss-h"></div></div>
+    <div><div class="hrow"><h2>Smooth</h2><span class="grow"></span><b>${judged ? pct(sum(v.map(x => x.good)) / judged) : '–'}</b></div>${v.length ? `<table><thead><tr><th>Screen</th><th class="r">Smooth</th><th class="r">Start</th><th class="r">Sound gaps/h</th></tr></thead><tbody>${v.map(x => `<tr><td title="${plural(x.n, 'session')}">${esc(x.name === 'Not recorded' ? 'Unknown' : x.name.replace(/, main screen$/, '').replace(', joined screen', ', joined').replace(/^(Tesla or Linux|iPhone or iPad)/, kindOf))}</td>
+      <td class="r ${x.smooth != null && x.smooth < 0.8 ? 'am' : ''}"${x.dropped == null ? '' : ` title="${x.dropped.toFixed(1)}% dropped"`}><b>${x.smooth == null ? '–' : pct(x.smooth)}</b></td><td class="r">${x.first == null ? none : secs(x.first)}</td><td class="r">${x.gaps == null ? none : x.gaps.toFixed(1)}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">No video</p>'}</div></div>`;
 }
 function sessionCharts(c) {
-  const n = sRange, keys = c.days.slice(-n), days = keys.map(dayDate), cut = (a) => a.slice(-n), K = [['video', 'Video'], ['music', 'Music'], ['game', 'Games']];
-  const series = K.map(([k, name]) => ({ name, color: COLORS[k], values: cut(c.watched[k]) }));
-  const before = c.games.kept >= 60 && c.games.since ? keyOf(c.games.since) : '';
-  columns($('ss-w'), { days, height: 120, label: `Time watched each day by kind, ${n} days`, series, fmt: (m, axis) => axis ? (m ? `${Math.round(m / 60)} h` : '0') : (m ? hm(m) : 'nothing'), total: 'in all', min: 120, scale: 60,
+  const n = sRange, keys = c.days.slice(-n), before = c.games.kept >= 60 && c.games.since ? keyOf(c.games.since) : '';
+  columns($('ss-w'), { days: keys.map(dayDate), height: 146, label: `Time watched each day by kind, ${n} days`, series: KINDS_W.map(([k, name]) => ({ name, color: COLORS[k], values: c.watched[k].slice(-n) })), fmt: (m, axis) => axis ? (m ? `${Math.round(m / 60)} h` : '0') : (m ? hm(m) : 'nothing'), total: 'in all', min: 120, scale: 60,
     note: (i) => before && keys[i] < before ? 'Games: only the newest 60 are kept' : '' });
-  tableView($('ss-wn'), $('ss-w'), ['Day', 'Video', 'Music', 'Games'], days.map((d, i) => [wmd(d), ...series.map(se => se.values[i] ? hm(se.values[i]) : '0')]).reverse());
-  const grid = c.hours[n], cuts = heatCuts(grid);
-  heat($('ss-h'), { grid, name: `watched over ${n} days`, label: `Time watched by weekday and hour, ${n} days`, cell: 18 });
-  $('ss-hl').innerHTML = `<span><i class="sw-none"></i>nothing</span>${RAMP.map((_, i) => `<span><i class="sw-r${i}"></i>${i === 0 ? `up to ${hm(cuts[0])}` : i === 4 ? `over ${hm(cuts[3])}` : `${hm(cuts[i - 1])} to ${hm(cuts[i])}`}</span>`).join('')}`;
-  const WD = ['Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays', 'Sundays'];
-  tableView($('ss-hn'), $('ss-hl'), ['Weekday', ...Array.from({ length: 8 }, (_, k) => `${hourName(k * 3)} to ${hourName(k * 3 + 3)}`)], WD.map((w, d) => [w, ...Array.from({ length: 8 }, (_, k) => { const m = grid[d].slice(k * 3, k * 3 + 3).reduce((a, b) => a + b, 0); return m ? hm(m) : '0'; })]));
+  heat($('ss-h'), { grid: c.hours[n], name: 'watched', label: `Time watched by weekday and hour, ${n} days`, cell: 18 });
 }
 // A visit's Timeline (lib/actions.js): what was done on that screen, the first first. While the person is here it goes on.
 let tlOpen = '', tlData = null, tlKind = 'all', tlTimer = 0;
@@ -737,7 +596,7 @@ function drawTimeline(row, fresh) {
   const d = tlData, box = row.querySelector('.tline'), old = box.querySelector('.tl-list'), foot = !old || old.scrollHeight - old.scrollTop - old.clientHeight < 30, top = old ? old.scrollTop : 0;
   const n = (k) => d.list.filter(TL_KINDS[k]).length, list = d.list.filter(TL_KINDS[tlKind]);
   const html = `<div class="tl-top"><div class="chips" role="group" aria-label="Show">${[['all', 'Everything'], ['play', 'Playback'], ['bad', 'Trouble']].map(([k, l]) => `<button data-tlk="${k}" aria-pressed="${k === tlKind}">${l}<i>${n(k)}</i></button>`).join('')}</div><span class="grow"></span><button class="btn" data-tlcopy>Copy timeline</button></div>
-    ${list.length ? `<div class="tl-list" tabindex="0" role="log" aria-label="Timeline">${list.map(x => `<div><time>${esc(clockS(x.at))}</time><span class="${x.tone === 'bad' || x.tone === 'warn' ? 'hit' : ''}">${x.tone === 'bad' || x.tone === 'warn' ? `<span class="dot ${x.tone}"></span>` : ''}${esc(x.text)}${x.title ? ` <span class="muted">${esc(x.title)}</span>` : ''}${x.ticket ? ` <button class="link" data-open="${x.ticket}">#${x.ticket}</button>` : ''}</span></div>`).join('')}</div>` : `<p class="muted">${d.list.length ? 'None in this visit.' : `Nothing recorded. Timelines are kept ${d.days} days.`}</p>`}`;
+    ${list.length ? `<div class="tl-list" tabindex="0" role="log" aria-label="Timeline">${list.map(x => `<div><time>${esc(clockS(x.at))}</time><span class="${x.tone === 'bad' || x.tone === 'warn' ? 'hit' : ''}">${x.tone === 'bad' || x.tone === 'warn' ? `<span class="dot ${x.tone}"></span>` : ''}${esc(x.text)}${x.title ? ` <span class="muted">${esc(x.title)}</span>` : ''}${x.ticket ? ` <button class="link" data-open="${x.ticket}">#${x.ticket}</button>` : ''}</span></div>`).join('')}</div>` : `<p class="muted">${d.list.length ? 'None' : `Nothing recorded. Kept ${d.days} days`}</p>`}`;
   if (box._html === html) return;
   box._html = html; box.innerHTML = html;
   const l = box.querySelector('.tl-list'); if (l) l.scrollTop = d.here && (fresh || foot) ? l.scrollHeight : top;
@@ -771,7 +630,7 @@ $('sessions-in').addEventListener('click', (e) => {
       `Began ${new Date(x.at).toISOString().replace('T', ' ').slice(0, 19)} UTC   Length ${mins(x.secs)}${x.wait == null ? '' : `   Wait to start ${(x.wait / 1000).toFixed(1)} s`}`, `How it went: ${x.went}`,
       ...(x.delay ? [`Delay: ${x.delay.usual} ms usually, ${x.delay.worst} ms at worst (${x.delay.parts.map(([a, n]) => `${a.toLowerCase()} ${n}`).join(', ')})`] : []), ...x.facts.map(([a, b]) => `${a}: ${b}`), ...(x.segs.length ? [`Along it: ${x.segs.map(([s, n]) => `${SEG[s].toLowerCase()} ${mins(n)}`).join(', ')}`] : [])].join('\n');
     if (navigator.clipboard) navigator.clipboard.writeText(text).catch(() => {});
-    return say('Copied.');
+    return say('Copied');
   }
   const tl = e.target.closest('[data-tl]'); if (tl) return openTimeline(tl.dataset.tl);
   const tk = e.target.closest('[data-tlk]'); if (tk && tlData) { tlKind = tk.dataset.tlk; return drawTimeline(tk.closest('tr'), true); }
@@ -779,7 +638,7 @@ $('sessions-in').addEventListener('click', (e) => {
     // What is passed on has no name and no title, as a session's report.
     const d = tlData, off = -new Date(d.at).getTimezoneOffset() / 60, text = [`TesFlix timeline: ${d.who === 'owner' ? 'the owner' : 'a friend'}${d.vehicle ? `, ${vehicleText(d.vehicle)} ${d.vehicle.screen || ''} ${d.vehicle.browser || ''}`.trimEnd() : ''}, server build ${d.build}`, `${new Date(d.at).toISOString().replace('T', ' ').slice(0, 19)} UTC, ${mins(Math.round((d.end - d.at) / 1000))}${d.here ? ', still here' : ''}. Times below are UTC${off < 0 ? '-' : '+'}${Math.abs(off)}.`, tlText(d.list.filter(TL_KINDS[tlKind]))].join('\n');
     if (navigator.clipboard) navigator.clipboard.writeText(text).catch(() => {});
-    return say('Copied, without names or titles.');
+    return say('Copied, without names or titles');
   }
   const vb = e.target.closest('[data-vis]'); if (vb) return openVisit(vb.closest('tr'));
   if (e.target.closest('a, button')) return;
@@ -840,6 +699,6 @@ document.addEventListener('pointerout', (e) => {
 
 // ---- start --------------------------------------------------------------------------------------------------------
 // The page opens on Live (no address after #); a link to any other view (#people/owner, #problems/12) opens that one.
-{ const [id, arg] = location.hash.slice(1).split('/'); go(id || 'live', arg ? decodeURIComponent(arg) : ''); if (view !== 'today' && view !== 'live') api('/api/admin/today').then(d => { last = d; status(d.status); $('n-people').textContent = d.people.length; }).catch(() => {}); }
+{ const [id, arg] = location.hash.slice(1).split('/'); go(id || 'live', arg ? decodeURIComponent(arg) : ''); if (view !== 'today' && view !== 'live') api('/api/admin/today').then(d => { last = d; status(d.status); }).catch(() => {}); }
 // The line at the top kept current each minute; while Live is open, Live's own answers keep it current instead.
 setInterval(() => { if (document.hidden || view === 'live') return; if (view === 'today') today(); else api('/api/admin/today').then(d => { last = d; status(d.status); }).catch(() => {}); }, 60000);

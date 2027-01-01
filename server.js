@@ -1193,7 +1193,7 @@ app.post('/api/client-error', (req, res) => {
   log.problem({ svc: 'page', op: 'script error', error: str(b.msg, 300), where: str(b.at, 120), page: str(b.page, 60), build: str(b.build, 12), car: String(req.get('x-tc-car') || '').slice(0, 12) });
   res.status(204).end();
 });
-// What a vehicle's own media controls sent its page (lib/medialog.js), for the owner to read at /admin → Server.
+// What a vehicle's own media controls sent its page (lib/medialog.js), for the owner (GET /api/admin/server).
 app.post('/api/media-log', (req, res) => { medialog.note(req.who.role === 'friend' ? `friend:${req.who.uid}` : 'owner', req.get('x-tc-car'), req.body); res.status(204).end(); });
 // What was done on a screen, for the Timeline of its visit at /admin → Sessions (lib/actions.js).
 app.post('/api/actions', (req, res) => { actions.note(req.who.role === 'friend' ? `friend:${req.who.uid}` : 'owner', req.get('x-tc-car'), req.body); res.status(204).end(); });

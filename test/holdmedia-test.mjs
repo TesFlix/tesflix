@@ -86,9 +86,14 @@ else {
       await s.ev('document.querySelector("[data-pref=holdMedia]").scrollIntoView({block:"center"})'); await wait(300); await shot(s, `setting-${d.id}`);
     }
     const a = await tab(DESK);
-    await a.go('admin#server'); await a.until('!!document.getElementById("media-copy")', 15000);
-    ok(await a.ev('document.querySelectorAll("#server-in table tbody tr td.mono").length >= 10 && document.getElementById("server-in").textContent.includes("Vehicle media")'), 'the admin page lists them');
-    await a.ev('document.getElementById("media-copy").closest(".acts").previousElementSibling.scrollIntoView({block:"start"})'); await wait(300); await shot(a, 'admin');
+    await a.go('admin#sessions'); await a.until('!!document.querySelector("#sessions-in [data-tl]")', 15000);
+    let told = ''; // (the phone had a visit too: the one with the presses is the vehicle's)
+    for (const id of await a.ev('[...document.querySelectorAll("#sessions-in [data-tl]")].map(b=>b.dataset.tl)')) {
+      await a.ev(`document.querySelector('[data-tl="${id}"]').click()`); await a.until(`!!document.querySelector('tr[data-tlrow="${id}"] .tl-list')`, 8000); await wait(200);
+      told = await a.ev(`document.querySelector('tr[data-tlrow="${id}"]').innerText`); if (/media controls: /.test(told)) break;
+    }
+    ok((told.match(/Vehicle’s media controls: /g) || []).length >= 5 && /last touched \d+ s before/.test(told), `the visit’s Timeline on the admin page lists them (${(told.match(/Vehicle’s media controls: [^\n]*/) || [''])[0]})`);
+    await wait(300); await shot(a, 'admin');
     ok(!a.errors.length, `no errors on the admin page${a.errors.length ? ` (${a.errors.join('; ')})` : ''}`);
   } finally { await br.cleanup(); }
 }
