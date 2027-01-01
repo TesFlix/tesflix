@@ -62,13 +62,39 @@ else {
     await press('stop'); await taken(); await wait(700); await t.ev('localStorage.setItem("tesflix.holdMedia","true")'); await wait(1600);
     ok(await paused() && !(await silent()), 'turned on again while paused: held again, still paused');
 
+    // Another source started during a pause, as the vehicle sent it on 2027-01-01: its window shorter, then one `pause`.
+    {
+      const [W, H] = await t.ev('[innerWidth,innerHeight]'), size = async (h) => { await t.s('Emulation.setDeviceMetricsOverride', { width: W, height: h, deviceScaleFactor: 1, mobile: false }); await wait(300); };
+      const says = () => t.ev('document.getElementById("toast").hidden?"":document.getElementById("toast").textContent'), onScreen = () => t.ev('document.getElementById("p-play").click()');
+      await onScreen(); await playing(); await press('pause'); await wait(500); await press('pause');
+      ok(await playing() && !(await says()), 'held: nothing else used since the pause, one press resumes');
+      await press('pause'); await wait(500); await size(H - 33); await press('pause'); await wait(1200);
+      const asks = await says(); await shot(t, 'press-again');
+      ok(await paused() && asks === 'Press again to resume' && !(await silent()), `another source started: the video stays paused, and a second press is asked for (${asks})`);
+      await press('pause'); ok(await playing() && !(await says()) && !(await silent()), '…the second press resumes, and the words go');
+      await press('pause'); await wait(500); await press('pause');
+      ok(await playing(), 'paused again with the window still short: one press resumes');
+      await press('pause'); await wait(300); await size(H); await size(H - 33); await press('pause'); await wait(50); await press('pause'); await wait(600);
+      ok(await paused(), 'two signals at once count as one');
+      await onScreen(); await playing(); await wait(150); const off = await silent(); await wait(1200);
+      ok(off && !(await silent()) && await playing() && !(await says()), 'Play on the screen meanwhile begins the silence anew, for the wheel to come back');
+      await press('pause'); await wait(300); await size(H); await size(H - 33); await press('pause'); await wait(9000); const before = await silent(); await wait(2500);
+      ok(!before && await paused() && await silent(), 'no second press in ten seconds: the silence is let go, and stays so');
+      await onScreen(); await playing(); await wait(500); ok(await playing() && !(await silent()), '…until Play on the screen');
+      await press('pause'); await wait(300); await size(H); await size(H - 33); await size(H); await press('pause'); await wait(500);
+      ok(await playing(), 'back on TesFlix in full before the press: one is enough');
+      await press('pause'); await wait(300); await t.ev('dispatchEvent(new Event("blur"))'); await t.ev('dispatchEvent(new Event("focus"))'); await press('pause'); await wait(300);
+      ok(await playing(), '…and so with the focus gone and back');
+      await press('pause'); await wait(300); ok(await paused(), '(paused for what follows)');
+    }
+
     // What may tell another source chosen from a press: the page's focus and size around it, and when it was last touched.
     const [W, H] = await t.ev('[innerWidth,innerHeight]'), size = (h) => t.s('Emulation.setDeviceMetricsOverride', { width: W, height: h, deviceScaleFactor: 1, mobile: false });
     await t.ev('dispatchEvent(new PointerEvent("pointerdown"));dispatchEvent(new Event("blur"))'); await size(H - 200); await wait(1100);
     await press('pause'); await taken(); await wait(900); await t.ev('dispatchEvent(new Event("focus"))'); await size(H);
 
     await wait(1800);
-    const all = medialog.recent().filter(x => x.build !== 'b1').slice(-14), whats = all.map(x => x.what), at = whats.indexOf('focus lost');
+    const all = medialog.recent().filter(x => x.build !== 'b1').slice(-14), whats = all.map(x => x.what), at = whats.lastIndexOf('focus lost');
     ok(at >= 0 && whats[at + 1] === `size ${W}x${H - 200}` && whats.indexOf('pause', at) > at + 1 && whats.indexOf('silence paused', at) > at && whats.indexOf('focus back', at) > at && whats.includes(`size ${W}x${H}`), `the page’s focus, its size and the silence are in the record around a press (${whats.slice(at).join(', ')})`);
     const touch = all.slice(at).find(x => x.what === 'pause').touch;
     ok(touch >= 1 && touch <= 3, `…and how long since the page was touched (${touch} s)`);

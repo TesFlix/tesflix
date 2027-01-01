@@ -166,6 +166,35 @@ function noteMedia(what, did = '', was = stateNow()) {
   clearTimeout(seenTimer);
   seenTimer = setTimeout(() => { const list = seen, t = Date.now(); seen = []; mediaLog.send(list.map(({ at, ...x }) => ({ ...x, ago: t - at }))); }, 1200);
 }
+// Another source started (the vehicle's Spotify, tapped or asked for by voice) sends the same one `pause` as the wheel, and a
+// paused TesFlix played over it. What the page can tell is that something else was used since the pause: the vehicle makes its
+// window shorter, or takes its focus (the map does both, Spotify tapped only the first; 2027-01-01). Then the first signal does
+// nothing but ask for another: one source starting sends one, so a second within AGAIN is a person's. With none, the
+// silence is let go, and the source that started has the wheel until TesFlix plays again. Nothing else used: one press resumes.
+const AGAIN = 10e3, DOUBLE = 400; // ms (two signals closer than DOUBLE count as one)
+export const pressAgain = { say: null }; // say(words, ms) shows them, say('') takes them away: set by the vehicle's page (app.js)
+let away = false, height = 0, askedAt = 0, lastSent = 0, askTimer = 0, anewTimer = 0, resting = false;
+const typing = () => /^(INPUT|TEXTAREA)$/.test((document.activeElement || {}).tagName); // (the on-screen keyboard takes height too)
+const usedElse = () => { if (resting && isTesla) away = true; };
+function resized() { const h = innerHeight; if (h > height) away = false; else if (h < height && !typing()) usedElse(); height = h; }
+/** TesFlix plays or pauses anew: nothing was used since, and no second press is waited for. */
+function begun(on) {
+  resting = !on; away = false; clearTimeout(askTimer); clearTimeout(anewTimer);
+  if (askedAt && pressAgain.say) pressAgain.say('');
+  askedAt = 0;
+}
+/** A signal while paused and held: whether to play on it. */
+function plays(h) {
+  const now = Date.now(), twice = now - lastSent < DOUBLE;
+  lastSent = now;
+  if (askedAt) return !twice;
+  if (!away) return true;
+  askedAt = now;
+  if (pressAgain.say) pressAgain.say(h.own ? 'Press again for the game’s sound' : 'Press again to resume', AGAIN);
+  clearTimeout(askTimer);
+  askTimer = setTimeout(() => { askedAt = 0; if (holding() && keep && keep.rest && buttons === h && !h.own && stateNow() === 'paused') keep.rest(true); }, AGAIN);
+  return false;
+}
 const keepers = new Set();
 let restTimer = 0;
 let keep = null, buttons = null, lastAction = 0, silence = '';
@@ -266,20 +295,29 @@ export function continueOrder(homes) {
 /** TesFlix is playing (true) or paused (false), for the browser's own state. */
 export function keepPlaying(on) {
   if (keepers.size && on !== wasOn) { wasOn = on; noteMedia(on ? 'playing' : 'paused', '', ''); }
-  if (on && keep && keep.again && stateNow() === 'playing') keep.again();
+  const really = on && stateNow() === 'playing';
+  let anew = false;
+  if (on ? really && resting : !resting) {
+    // Played on the screen while a second press was waited for: another source may have the wheel, so the silence begins anew.
+    anew = on && askedAt && keep && keep.rest && buttons && !buttons.own;
+    begun(on);
+    if (anew) { keep.rest(true); anewTimer = setTimeout(() => { if (keep && keep.again && stateNow() === 'playing') keep.again(); }, 600); }
+  }
+  if (really && !anew && keep && keep.again) keep.again();
   clearTimeout(restTimer); // (not held: a moment on, so what only passes through a pause keeps it)
   if (!on && !holding()) restTimer = setTimeout(() => { if (!holding() && keep && keep.rest && buttons && !buttons.own && stateNow() === 'paused') keep.rest(); }, 1000);
   try { if (keepers.size) navigator.mediaSession.playbackState = on ? 'playing' : 'paused'; } catch {}
 }
 function startKeep() {
   if (typeof Audio === 'undefined' || typeof Blob === 'undefined') return { stop() {} };
-  let el = null, retry = null, stopping = false, resting = false, letGo = 0, look = null; // (letGo: when the silence was left stopped, 0 while it isn't)
-  const seenHidden = () => noteMedia(document.hidden ? 'hidden' : 'shown');
-  const watched = [[document, 'visibilitychange', seenHidden], [window, 'blur', (e) => { if (e.target === window) noteMedia('focus lost'); }], [window, 'focus', (e) => { if (e.target === window) noteMedia('focus back'); }],
-    [window, 'resize', () => noteMedia(`size ${innerWidth}x${innerHeight}`)], [window, 'pointerdown', () => { touched = Date.now(); }, { capture: true, passive: true }]];
-  const leave = () => {
+  let el = null, retry = null, stopping = false, ours = false, letGo = 0, look = null; // (letGo: when the silence was left stopped, 0 while it isn't)
+  height = innerHeight;
+  const seenHidden = () => { noteMedia(document.hidden ? 'hidden' : 'shown'); if (document.hidden) usedElse(); else away = false; };
+  const watched = [[document, 'visibilitychange', seenHidden], [window, 'blur', (e) => { if (e.target === window) { noteMedia('focus lost'); if (!document.hasFocus()) usedElse(); } }], [window, 'focus', (e) => { if (e.target === window) { noteMedia('focus back'); away = false; } }],
+    [window, 'resize', () => { noteMedia(`size ${innerWidth}x${innerHeight}`); resized(); }], [window, 'pointerdown', () => { touched = Date.now(); away = false; }, { capture: true, passive: true }]];
+  const leave = (given) => { // (given: to another source, though it is held)
     letGo = Date.now(); clearInterval(look);
-    look = setInterval(() => { if (holding() || (Date.now() - letGo > 3000 && stateNow() === 'playing')) go(); }, 1000);
+    look = setInterval(() => { if ((holding() && !given) || (Date.now() - letGo > 3000 && stateNow() === 'playing')) go(); }, 1000);
   };
   const go = () => {
     if (!el || stopping) return;
@@ -299,7 +337,7 @@ function startKeep() {
     // (a call). Without a press just before, TesFlix pauses too. It starts again either way.
     // (Looked at a moment later: Chrome may pause it just before the stop itself arrives.)
     el.addEventListener('pause', () => {
-      if (resting) { resting = false; return; } // (TesFlix's own: rest, below)
+      if (ours) { ours = false; return; } // (TesFlix's own: rest, below)
       if (stopping) return;
       noteMedia('silence paused'); // (at once: before the press, after it, or with none)
       const at = Date.now();
@@ -317,9 +355,9 @@ function startKeep() {
     for (const w of watched) w[0].addEventListener(...w.slice(1));
     go();
   } catch {}
-  return { again() { if (letGo) go(); }, rest() {
+  return { again() { if (letGo) go(); }, rest(given) {
     if (!el || stopping || letGo || el.paused) return;
-    resting = true; leave(); el.pause(); noteMedia('silence stopped with the pause');
+    ours = true; leave(given); el.pause(); noteMedia(given ? 'silence let go' : 'silence stopped with the pause');
   }, stop() {
     stopping = true;
     clearInterval(look); for (const w of watched) w[0].removeEventListener(...w.slice(1));
@@ -336,7 +374,7 @@ export function mediaButtons(h) {
   let skipped = 0;
   const on = (name, fn) => { try { navigator.mediaSession.setActionHandler(name, fn ? (d) => { lastAction = Date.now(); by('wheel'); const was = stateNow(); noteMedia(name, fn(d || {}) || 'done', was); } : null); } catch {} };
   // (Not held, Settings → Playback → Hold vehicle media: paused stays paused.)
-  const toggle = () => { if (!h.isPaused()) { h.pause(); return 'paused'; } if (!holding()) return 'nothing'; h.play(); return 'played'; };
+  const toggle = () => { if (!h.isPaused()) { h.pause(); return 'paused'; } if (!holding()) return 'nothing'; if (!plays(h)) return 'waiting for a second press'; begun(true); h.play(); return 'played'; };
   on('play', () => { h.play(); return 'played'; });
   on('pause', () => (Date.now() - skipped < 1000 ? 'nothing' : toggle()));
   // The vehicle's Now Playing card has a stop button for a web page, not a pause: a toggle, as pause is.

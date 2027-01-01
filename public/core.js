@@ -135,7 +135,7 @@ addEventListener('error', (e) => tellError(e.message, e.filename ? `${e.filename
 addEventListener('unhandledrejection', (e) => { const r = e.reason; if (r && /signed out|not paired/.test(String(r.message || ''))) return; tellError(r && (r.message || String(r)), r && r.stack ? String(r.stack).split('\n')[1] : ''); });
 let toastTimer = null;
 // A short message at the bottom; with `action` ({label, run}) it carries a button (e.g. Undo).
-export function toast(text, action) { // (text: words, or an element made for it)
+export function toast(text, action, ms) { // (text: words, or an element made for it)
   const t = $('toast');
   t.replaceChildren(text ?? '');
   t.classList.toggle('has-act', !!action);
@@ -149,8 +149,9 @@ export function toast(text, action) { // (text: words, or an element made for it
   }
   t.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { t.hidden = true; }, action ? 8000 : 4000); // longer when there's something to press
+  toastTimer = setTimeout(() => { t.hidden = true; }, ms || (action ? 8000 : 4000)); // longer when there's something to press
 }
+toast.end = () => { $('toast').hidden = true; };
 
 /** "Starting …" with a small turning ring, up for as long as `work` takes (a service opening a title can need a minute). */
 export async function toastWhile(text, work) {

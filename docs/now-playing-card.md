@@ -63,8 +63,10 @@ Nothing in this sequence pauses or restarts the hidden silence (R2).
 
 Settings → Playback, each screen's own, on unless turned off. It is there while it is found out what a vehicle sends when another source is chosen during a pause: `stop` as a toggle would start TesFlix again over it.
 
-- **On:** everything above.
+- **On:** everything above. Once something else on the screen was used since the pause (the page's window got shorter, or lost its focus), the first signal only asks for another ("Press again to resume"), and a second within ten seconds resumes: another source starting sends one `pause`, the same as the wheel's. With no second, the silence is let go, and the other source has the wheel until TesFlix plays again.
 - **Off:** `pause` and `stop` only ever pause. The silence stops a second after the pause and begins anew when TesFlix plays again (R1 and R2 don't hold), so the wheel may go to another source after a pause, and comes back when Play is tapped on the screen.
+
+What a vehicle sent when another source was started during a pause (2027-01-01): its Spotify tapped, or asked for by voice, one `pause` each. Before it the window went from 856 to 823 high; voice also took the page's focus, a tap in Spotify didn't. Dragging the map did both, so neither tells a source from the wheel. A window already short when TesFlix was paused doesn't change, and isn't caught.
 
 What a vehicle sent (2026-12-31): `pause` for every press of the wheel, playing or paused, and never `play` or `stop`. While the silence runs, the vehicle takes the page for one that plays. With the silence left running through a pause, Play on the screen was no change to it, and the wheel stayed with the source used in between.
 
