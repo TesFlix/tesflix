@@ -1,5 +1,6 @@
 // Phones as remotes: pairing, what the car tells them, their commands, and Up Next.
 import { $, esc, enc, LEVEL_NAME, LEVEL_SAY, PHONE_SAY, levelChip, levelSaid, levelSays, levelSeg, rowSay, showSay, CHOOSE } from './util.js';
+import { act, by } from './actions.js';
 import { pickNow } from './guest.js';
 import { goTo, routeNow } from './util.js';
 import { audioUnlocked, soundHeard } from './player.js';
@@ -67,7 +68,7 @@ function newCarId() {
 
 let saidVehicle = false;
 // Another screen of this vehicle plays a game: the controller is its own, not this page's (app.js initNav).
-let gaming = false;
+let gaming = false, lostIt = false; // (lostIt: the connection to the server is gone, and the Timeline has been told)
 export const gameNear = () => gaming;
 export function connectCar() {
   if (carEvents) return;
@@ -112,11 +113,12 @@ export function connectCar() {
   carEvents.addEventListener('settings', () => settingsChangedElsewhere());
   watchersHeard = false; // (the first list after connecting is what was already so: no line for it)
   carEvents.addEventListener('watchers', (e) => { setWatchers(JSON.parse(e.data) || []); devicesChanged(); });
-  carEvents.addEventListener('open', () => { followConn(true); resendAll(); publishState(true); });
+  carEvents.addEventListener('open', () => { if (lostIt) { lostIt = false; act('back', {}, true); } followConn(true); resendAll(); publishState(true); });
   carEvents.addEventListener('resend', () => { resendAll(); publishState(true); }); // (the server hasn't the queue a report named: lib/remote.js setState)
   // The browser retries by itself after a dropped connection, but gives up for good when a
   // reconnect is refused (a 502 while the server updates). Start again, so phones keep working.
   carEvents.onerror = () => {
+    if (!lostIt) { lostIt = true; act('lost', {}, true); }
     followConn(false); // (a following screen says "Reconnecting" meanwhile: public/follow.js)
     if (!carEvents || carEvents.readyState !== EventSource.CLOSED) return;
     carEvents = null;
@@ -241,6 +243,7 @@ async function playFromList(c) {
   openHanded(v ? v.id : String(c.id));
 }
 function handleCmd(c) {
+  by('phone'); if (!/^kb/.test(c.type)) act('command', { v: c.type }); // (never what its keyboard types)
   const p = player;
   if (['play', 'music', 'mlist', 'game', 'stop', 'next', 'chan', 'nav'].includes(c.type)) choice++;
   // A multi-view: play, pause and skips are the tile heard's; `hear` another tile (public/multiview.js).

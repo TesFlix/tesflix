@@ -1,6 +1,7 @@
 // Games: the Games page and a game's page, adding a PlayStation or a PC, and playing a
 // PS5 or PC game full screen (the stream itself is game.js).
 import { gfnSocket } from './gfn-stream.js';
+import { act } from './actions.js';
 import { askWhere } from './follow.js';
 import { $, autoGameLevel, enc, esc, GAME_STEPS } from './util.js';
 import { nameCard, endCard, onQuiet, quietNow, setQuiet, soundBtn } from './gamesound.js';
@@ -655,6 +656,7 @@ export async function openGame(kind, id, name, where, here = false) {
   // The rear screen, allowed to choose: for everyone (the front plays it, this screen's controller too), or just here.
   if (!here && askWhere('game', { kind, id, name, where }, () => openGame(kind, id, name, where, true))) return;
   closeGame();
+  act('game', { s: kind });
   const pc = kind === 'pc';
   pref.set('lastGame', kind === 'xbox' ? 'xbox:cloud' : kind === 'gfn' ? 'gfn:cloud' : `${kind}:${pc ? id.split(':')[0] : id}`); // the Games page puts this device first next time
   gameInfo = { kind, name: name || '', where: where || '' };
@@ -934,7 +936,7 @@ function gamePip(on) {
 onQuiet((q) => { if (game) game.setQuiet(q); });
 export function closeGame() {
   if ($('game')) endCard();
-  if (game) { try { game.stop(); } catch {} game = null; }
+  if (game) { act('gameover'); try { game.stop(); } catch {} game = null; }
   // Auto quality: a game that ran 5 minutes at its level lets the next one try a step better.
   if (gameAutoSince) { const was = pref.get('gameAuto', null); if (was && Date.now() - gameAutoSince > 5 * 60e3) pref.set('gameAuto', { ...was, dropped: false, good: true }); gameAutoSince = 0; }
   gameInfo = null;

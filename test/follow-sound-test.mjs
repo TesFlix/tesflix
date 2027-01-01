@@ -181,7 +181,7 @@ ok(followSongKey(null) === '' && followSongKey({ view: 'browse' }) === '', 'noth
   { const why = (o) => dryWhy({ held: 16, quiet: 100, videoDry: true, audioDry: true, ...o }).join();
     ok(why({ held: 2000 }) === 'page,2' && why({ quiet: 3000 }) === 'quiet,3' && why({ audioDry: false }) === 'picture,0' && why({ videoDry: false, left: 2 }) === 'sound,0' && why({}) === 'slow,0', 'why it ran dry is told apart');
     ok(why({ videoDry: false, quiet: 650, left: 0.15 }) === 'quiet,0.65' && why({ videoDry: false, quiet: 170, left: 0.15 }) === 'slow,0', '…and a short gap in the connection is not the sound missing');
-    const lost = (reason, drawn = 100) => { const q = Object.assign(Object.create(Player.prototype), { stats: { drawn, troubles: [], since: Date.now() }, retries: 99, realtime: true, hasVideo: true, _teardown() {}, _set() {} }); Object.defineProperty(q, 'currentTime', { value: 9 }); q._fail(Object.assign(new Error('x'), { fatal: false, why: reason })); return !!q.shaky; };
+    const lost = (reason, drawn = 100) => { const q = Object.assign(Object.create(Player.prototype), { stats: { drawn, troubles: [], since: Date.now() }, retries: 99, realtime: true, hasVideo: true, _teardown() {}, _set() {}, _emit() {} }); Object.defineProperty(q, 'currentTime', { value: 9 }); q._fail(Object.assign(new Error('x'), { fatal: false, why: reason })); return !!q.shaky; };
     ok(['net', 'quiet', 'start', 'silent'].every(r => lost(r)) && !lost('changed') && !lost('decode') && !lost('net', 0), 'a video that was playing and lost its connection keeps 4 s in hand from then on; another fault, or one that never played, does not'); }
   ok(!pictureDry({ realtime: true, behind: 0.5 }) && pictureDry({ realtime: true, behind: 1.2 }) && pictureDry({ realtime: false, behind: 0 }), 'a still scene of a recording (two pictures a second) is not a picture run dry');
   ok(startNeed({ realtime: true, shaky: true, rt: 0.8 }) === 0.8 && startNeed({ afterStall: true }) === 4 && startNeed({}) === 1.2, 'a song and a file are as they were');
@@ -193,7 +193,7 @@ ok(followSongKey(null) === '' && followSongKey({ view: 'browse' }) === '', 'noth
   ok(filmShift({ sync: { t: 120, shift: 1247.08 } }) === 1247.08 && filmShift({ sync: { t: 1 } }) === 0 && filmShift(null) === 0 && filmShift({ sync: { shift: 'x' } }) === 0,
     'watch along: the film’s time is the stream’s plus the main screen’s shift once its film was moved on the server (none: as it is)');
   // A follower whose stream ended (the main screen opened a new stream of the film) asks again where the main screen is, not at its own place.
-  const p = Object.create(Player.prototype), asked = [];
+  const p = Object.assign(Object.create(Player.prototype), { _emit() {} }), asked = [];
   Object.assign(p, { retries: 0, destroyed: false, stats: { reconnects: 0 }, clock: { started: true, now: () => 156.8, latency: 0, rate: 1 }, followFn: () => ({ t: 1406.1, playing: true }),
     _resume: () => false, _open: (t) => asked.push(t), _teardown() {}, _set() {} });
   const warn = console.warn; console.warn = () => {};
@@ -205,7 +205,7 @@ ok(followSongKey(null) === '' && followSongKey({ view: 'browse' }) === '', 'noth
 
 // ---- A better quality, changed to with no stop: the stream asked for again from the end of what is held ----
 {
-  const at = (o) => { const p = Object.create(Player.prototype), did = [];
+  const at = (o) => { const p = Object.assign(Object.create(Player.prototype), { _emit() {} }), did = [];
     Object.assign(p, { state: 'playing', eof: false, join: null, epoch: 1, live: false, realtime: false, aNext: null, rate: 1, clock: {}, hasVideo: true, hasAudio: false, vdec: { state: 'configured' }, vq: [{ key: true, time: 40 }, { time: 40.1 }],
       dryTries: 0, resumeTries: 0, stats: { reconnects: 0 }, abort: { abort: () => did.push('left') }, _ahead: () => 30, _rejoin: () => did.push(`from ${p.join.at}`), ...o });
     return { p, did, took: p.carryOn() }; };
@@ -221,7 +221,7 @@ ok(followSongKey(null) === '' && followSongKey({ view: 'browse' }) === '', 'noth
 {
   const D = 1024 / 48000;
   const at = (o = {}, secs = 180, kbps = 4000) => {
-    const p = Object.create(Player.prototype), vq = [], aq = [];
+    const p = Object.assign(Object.create(Player.prototype), { _emit() {} }), vq = [], aq = [];
     for (let t = 0; t < secs; t += 0.5) vq.push({ key: t % 5 === 0, time: t, duration: 0.5, data: { byteLength: kbps * 1000 / 8 / 2 } });
     for (let t = 0; t < secs; t += D) aq.push({ time: t, duration: D, data: { byteLength: 400 } });
     return Object.assign(p, { state: 'playing', roomy: true, hasVideo: true, hasAudio: true, rate: 1, c0: 0, target: 0, weighedAt: -Infinity, vq, aq, aqi: 0, vback: [], pendingAudio: [], aback: [], lastV: secs, lastA: secs, aSkip: -Infinity, aCut: null, aWait: null,

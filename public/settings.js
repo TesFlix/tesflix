@@ -1,5 +1,6 @@
 // Settings: every section's page.
 import { $, esc, enc } from './util.js';
+import { act as noted } from './actions.js'; // (`act` is a row's button here)
 import { openNews, openTour, releasesFor, tourFor } from './news.js';
 import { LEVEL_SAY, followerRows, goTo, levelChip, levelSaid, levelSeg, ringedInitial, routeNow, rowLevel, rowSay } from './util.js';
 import { runDiagnostics, checkSpeed, checkLocation, setup as diagSetup } from './diagnostics.js';
@@ -99,7 +100,7 @@ export const skipRows = (s) => { const on = skipsOf(s.id); return toggle(`skipIn
 /** Every switch of this page that is this browser's own choice (toggle) keeps itself. */
 export function wirePrefs() {
   view.querySelectorAll('input.switch[data-pref]').forEach(i => {
-    i.onchange = () => { pref.set(i.dataset.pref, i.checked); if (i.dataset.pref === 'flat') document.body.classList.toggle('flat', i.checked); };
+    i.onchange = () => { pref.set(i.dataset.pref, i.checked); noted('setting', { k: i.dataset.pref, v: i.checked ? 'on' : 'off' }); if (i.dataset.pref === 'flat') document.body.classList.toggle('flat', i.checked); };
   });
 }
 
@@ -762,6 +763,7 @@ function wireSettings() {
     const b = e.target.closest('button'); if (!b) return;
     const v = JSON.parse(b.dataset.v);
     pref.set(g.dataset.pref, v);
+    noted('setting', { k: g.dataset.pref, v: String(v) });
     g.querySelectorAll('button').forEach(x => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-checked', String(on)); });
     if (g.dataset.pref === 'capSize') view.querySelector('.cap-preview').className = `cap-preview cap-${v}`;
   }));

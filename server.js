@@ -57,6 +57,7 @@ import * as guestgames from './lib/guestgames.js';
 import * as telemetry from './lib/games/telemetry.js';
 import * as sessions from './lib/sessions.js';
 import * as visits from './lib/visits.js';
+import * as actions from './lib/actions.js';
 import * as pace from './lib/pace.js';
 import * as who from './lib/who.js';
 import * as friends from './lib/friends.js';
@@ -1194,6 +1195,9 @@ app.post('/api/client-error', (req, res) => {
 });
 // What a vehicle's own media controls sent its page (lib/medialog.js), for the owner to read at /admin → Server.
 app.post('/api/media-log', (req, res) => { medialog.note(req.who.role === 'friend' ? `friend:${req.who.uid}` : 'owner', req.get('x-tc-car'), req.body); res.status(204).end(); });
+// What was done on a screen, for the Timeline of its visit at /admin → Sessions (lib/actions.js).
+app.post('/api/actions', (req, res) => { actions.note(req.who.role === 'friend' ? `friend:${req.who.uid}` : 'owner', req.get('x-tc-car'), req.body); res.status(204).end(); });
+actions.add('', '', { what: 'server', build: BUILD });
 app.post('/api/phone-keep', (req, res) => { remote.setPhoneKeep(req.who, str((req.body || {}).keep, 10)); res.json({ keep: remote.phoneKeep(req.who) }); });
 // A following screen's command to its main screen (play, pause, seek, stop; at "choose" also what plays): its level there.
 app.post('/api/car/front', express.json({ limit: '256kb' }), (req, res) => {
@@ -1203,6 +1207,13 @@ app.post('/api/car/front', express.json({ limit: '256kb' }), (req, res) => {
   res.status(204).end();
 });
 app.post('/api/car/followers/stop', (req, res) => { remote.stopFollowers(myScreen(req, { main: true }), str((req.body || {}).id, 64) || ''); res.status(204).end(); });
+// A screen that stopped reporting (the vehicle asleep, its signal lost): its visit ended then, and nothing of it still plays.
+remote.setGoneHooks({ silent: ({ id, who: w, state, heard }) => {
+  if (!w) return;
+  visits.left(w, id, heard);
+  actions.add(w.role === 'friend' ? `friend:${w.uid}` : 'owner', id, { what: 'silent' }, heard + 1);
+  who.run(who.make(w.role, w.uid, w.profile), () => sources.gone(state)).catch(() => {});
+} });
 remote.setSubsHooks({ inPicture: (sk) => sources.subsInPicture(sk) }); // (a report's title from a server a Plex friend shares: its subtitles are in the picture)
 remote.setMultiHooks({ hasTile: (car, slot) => { const v = viewPlayed(car); return !!v && !!v.tiles[slot]; } }); // (a command to hear a tile: one the view on that screen has)
 // (Its own limit: music reports its queue, up to 250 songs (public/phones.js carState), which passed 16 kB and was refused,
@@ -2477,6 +2488,7 @@ function stopRest(code, step) {
   step(() => tickets.flush());
   step(() => sessions.flush());
   step(() => visits.flush());
+  step(() => actions.flush());
   step(() => warm.flush());
   step(() => config.save());
   setTimeout(() => process.exit(code), 800); // time for Plex to hear "stop" and game helpers to end

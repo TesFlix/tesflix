@@ -67,6 +67,7 @@ const VIEWS = ['live', 'today', 'problems', 'speed', 'people', 'sessions', 'serv
 let view = 'live';
 function go(id, arg) {
   if (!VIEWS.includes(id)) id = 'live';
+  if (id !== 'sessions') tlOpen = ''; // (a Timeline is put away again once its page is left)
   view = id; redraw = null; hideTip();
   document.querySelectorAll('main > section').forEach(s => { s.hidden = s.id !== id; });
   document.querySelectorAll('.rail button').forEach(b => b.dataset.go === id ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
@@ -81,6 +82,10 @@ function go(id, arg) {
   if (id === 'server') server();
 }
 document.addEventListener('click', (e) => {
+  const l = e.target.closest('[data-totl]'); if (l) { // (from Live: that visit's Timeline, whatever Sessions was narrowed to)
+    sWho = 'all'; sKind = 'all'; sRough = false; tlOpen = l.dataset.totl; tlData = null; tlKind = 'all';
+    go('sessions'); return;
+  }
   const g = e.target.closest('[data-go]'); if (g) { go(g.dataset.go); return; }
   const o = e.target.closest('[data-open]'); if (o) { filter = 'all'; q = ''; $('find').value = ''; go('problems', o.dataset.open); return; }
   const p = e.target.closest('[data-who]'); if (p) { go('people', p.dataset.who); return; }
@@ -135,6 +140,8 @@ function howCells(h) {
 const srvText = (x) => !x ? '<span class="faint">none</span>' : two(x.cpu != null ? `CPU ${x.cpu}%` : x.mb ? `${x.mb} MB` : '', x.cpu != null && x.mb > 100 ? `<span class="muted">${x.mb} MB</span>` : '');
 const posText = (r) => r.live ? 'Live' : !r.dur ? (r.state === 'paused' ? 'Paused' : '') : `${r.state === 'paused' ? 'Paused at ' : r.state === 'buffering' ? 'Loading at ' : ''}${hms(r.t)} of ${hms(r.dur)}`;
 const posCell = (r) => `<div class="lv-pos ${r.state === 'paused' ? 'paused' : ''} ${r.live || !r.dur ? 'flat' : ''}"><div class="lv-meter"><i data-w="${r.dur ? (Math.min(r.t, r.dur) / r.dur * 100).toFixed(2) : 0}"></i></div><span>${esc(posText(r))}</span></div>`;
+// (Its page reports every few seconds while it is open: asleep, or without a signal. What it shows is the last it said.)
+const silentText = (x) => `<span class="lv-silent"><span class="dot warn"></span>Not heard from since ${clock(x.silent)}</span>`;
 // One screen's row, and the rows under it: the screens following it, the devices watching along from it, its phone remotes.
 function screenRows(x, rows, depth = 0, last = true) {
   const role = x.following ? 'joined' : x.role === 'following' ? 'on its own' : 'main screen', at = x.following && x.level ? `at ${LEVEL[x.level] || x.level}` : '';
@@ -144,7 +151,7 @@ function screenRows(x, rows, depth = 0, last = true) {
   const [h1, h2] = howCells(x.how);
   rows.push({ k: `s${x.key}`, cls: `lv-s ${depth ? 'lv-kid' : ''} ${depth && !last ? 'lv-mid' : ''}`, model: shows || x.following ? x : null, cells: [
     two(`<b>${esc(x.name)}</b>, ${esc(role)}`, `<span class="faint">${esc([at, x.key, depth || x.many ? visitText(x.visit) : '', x.since ? `${x.view === 'player' ? 'this video since' : 'playing since'} ${clock(x.since)}` : ''].filter(Boolean).join(', '))}</span>`),
-    what, shows || x.following ? posCell(x) : '', x.how ? two(h1, h2) : shows ? '<span class="faint">nothing sent now</span>' : '',
+    what, shows || x.following ? posCell(x) : '', x.silent ? silentText(x) : x.how ? two(h1, h2) : shows ? '<span class="faint">nothing sent now</span>' : '',
     x.following ? '<span class="faint">none</span>' : x.how && x.how.kind !== 'game' ? (x.srv ? srvText(x.srv) : '<span class="faint">not known</span>') : '',
     `<div class="lv-out">${spark(x.series)}<b>${rateText(x.rate)}</b></div>`, `<span class="lv-pb ${x.lately ? 'hit' : ''}">${lately}</span>`] });
   const kids = [...(x.followers || []).map(f => ['screen', f]), ...(x.devices || []).map(d => ['device', d]), ...(x.phones || []).map(p => ['phone', p])];
@@ -166,7 +173,7 @@ function liveRowsOf(d) {
     // (One screen: its visit beside the name. More: since the first of them came, and each says its own.)
     const came = all.filter(s => s.visit).sort((a, b) => a.visit.start - b.visit.start)[0];
     for (const s of all) s.many = all.length > 1;
-    rows.push({ k: `h${p.who}`, cls: 'lv-who', head: true, cells: [`<b>${esc(p.name)}</b><span class="muted lv-sum">${esc([sum, came ? visitText(came.visit, all.length === 1) : ''].filter(Boolean).join(', '))}</span>`, `<b class="nowrap">${rateText(p.rate)}</b>`, ''] });
+    rows.push({ k: `h${p.who}`, cls: 'lv-who', head: true, cells: [`<b>${esc(p.name)}</b><span class="muted lv-sum">${esc([sum, came ? visitText(came.visit, all.length === 1) : ''].filter(Boolean).join(', '))}</span>${came ? ` <button class="link lv-tl" data-totl="${esc(came.visit.id)}">Timeline</button>` : ''}`, `<b class="nowrap">${rateText(p.rate)}</b>`, ''] });
     p.screens.forEach(s => screenRows(s, rows));
     for (const b of p.browsers) rows.push({ k: `b${p.who}${b.svc}`, cls: 'lv-s lv-box', cells: [two(`<b>${esc(b.svc)}</b>, hidden browser ${b.slot} of ${b.of}`, `<span class="faint">${b.starting ? 'starting' : `open, unused ${esc(b.unused < 60e3 ? 'under a minute' : span(b.unused / 1000))}`}</span>`), '', '', '', srvText(b.srv), '', ''] });
   }
@@ -186,7 +193,7 @@ function drawLive() {
     ['Sending now', `<span class="lv-sp"><b>${rateText(sv.sending)}</b>${spark(sv.series, 96, Math.max(10, ...sv.series) * 1.15)}</span>`],
   ];
   const rows = liveRowsOf(d), idleHtml = d.idle.length ? `<h2>Here, not playing</h2><table class="lv-idle"><tbody>${d.idle.map(p => `<tr data-k="i${esc(p.who)}"><td><b>${esc(p.name)}</b></td><td>${p.screens.map(s => two(esc(`${s.name}, ${s.role === 'following' ? 'joined screen' : 'main screen'} ${s.key}`), `<span class="faint">${esc(visitText(s.visit))}</span>`)).join('')}</td><td>${p.browsers.length ? esc(p.browsers.map(b => `${b.svc}’s hidden browser ${b.slot} of ${b.of}, open`).join('; ')) : ''}</td><td class="r">${esc(p.browsers.map(b => b.srv && b.srv.mb ? `${b.srv.mb} MB` : '').filter(Boolean).join(', '))}</td></tr>`).join('')}</tbody></table>` : '';
-  const sig = [n, rows.map(r => `${r.k}|${r.cls}`).join(','), d.idle.map(p => p.who).join(',')].join('#');
+  const sig = [n, sv.playing, rows.map(r => `${r.k}|${r.cls}`).join(','), d.idle.map(p => p.who).join(',')].join('#');
   liveRows = new Map(rows.filter(r => r.model).map(r => [r.k, r.model]));
   if (sig === liveSig && $('lv-rows')) {
     // The same rows: only what is in them changes.
@@ -225,7 +232,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && vi
 setInterval(() => {
   if (view !== 'live' || document.hidden || !liveD) return;
   for (const [k, r] of liveRows) {
-    if (r.state !== 'playing' || !r.dur || r.live) continue;
+    if (r.state !== 'playing' || r.silent || !r.dur || r.live) continue;
     r.t = Math.min(r.dur, r.t + 1);
     const tr = document.querySelector(`#lv-rows tr[data-k="${CSS.escape(k)}"]`); if (!tr) continue;
     const s = tr.querySelector('.lv-pos span'), m = tr.querySelector('.lv-meter i');
@@ -660,7 +667,8 @@ function drawSessions() {
   const visitRow = (v) => `
       <tr class="clk vis" data-visit="${esc(v.id)}"><td class="nowrap">${esc(til(v, v.here))}</td><td class="nowrap"><b>${esc(v.name)}</b></td>
         <td class="what"><div class="wt">${v.n ? `<button class="vis-b" data-vis="${esc(v.id)}" aria-expanded="${isOpen(v)}">${esc(Object.keys(KINDS).filter(k => v.kinds[k]).map(k => plural(v.kinds[k], KINDS[k], k === 'music' ? 'sittings of music' : undefined)).join(', '))}</button><span class="muted">played ${mins(v.secs)}</span>` : '<span class="faint">Nothing played</span>'}</div></td><td class="muted veh">${screenHtml(v.vehicle)}</td>
-        <td class="r nowrap">${v.here ? `<span class="live">${mins(Math.round((v.end - v.at) / 1000))}, here now</span>` : mins(Math.round((v.end - v.at) / 1000))}</td><td></td><td class="went">${v.rough ? `<span class="nowrap"><span class="dot warn"></span>${v.rough} of ${v.n} rough</span>` : v.n ? 'None rough' : ''}</td></tr>`;
+        <td class="r nowrap">${v.here ? `<span class="live">${mins(Math.round((v.end - v.at) / 1000))}, here now</span>` : mins(Math.round((v.end - v.at) / 1000))}</td><td class="r"><button class="link tl-b" data-tl="${esc(v.id)}" aria-expanded="${tlOpen === v.id}">Timeline</button></td><td class="went">${v.rough ? `<span class="nowrap"><span class="dot warn"></span>${v.rough} of ${v.n} rough</span>` : v.n ? 'None rough' : ''}</td></tr>
+      <tr class="exp" data-tlrow="${esc(v.id)}"${tlOpen === v.id ? '' : ' hidden'}><td colspan="7"><div class="tline"></div></td></tr>`;
   const row = (x, i, v) => `
       <tr class="clk${v ? ' in' : ''}" data-x="${i}"${v ? ` data-in="${esc(v.id)}"${isOpen(v) ? '' : ' hidden'}` : ''}><td class="muted nowrap">${esc(til(x, x.going))}</td><td class="nowrap">${v ? '' : esc(x.name) || '<span class="faint">not recorded</span>'}</td>
         <td class="what"${v ? ' colspan="2"' : ''} title="${esc([x.what, x.svc].filter(Boolean).join(' · '))}"><div class="wt">${x.what ? `<b>${esc(x.what)}</b>` : ''}<span class="muted">${esc(x.svc)}</span></div></td>${v ? '' : `<td class="muted veh">${screenHtml(x.vehicle)}</td>`}
@@ -681,6 +689,7 @@ function drawSessions() {
     <p class="faint read gap2">Kept 30 days. A visit is from opening TesFlix on a screen until it has been gone five minutes; one under a minute with nothing played is left out. What was played before visits were recorded stands on its own. A session is one video, one game, or one sitting of music; a title started again on the same screen within five minutes is one session. “Rough” is more than 1% of pictures dropped that the screen could have drawn, a stall over two seconds, a reconnect, or an end by an error; for a game, a freeze over two seconds, more than five breaks in the sound, a usual delay over 100 ms, or more than 20% of its pictures lost on the way. A game’s delay leaves out the PC’s or service’s own encoding, which isn’t measured.</p>` : ''}`;
   placeBars(el); widths(el);
   el._list = list;
+  if (tlOpen) timeline().then(() => { if (!tlData && !el.querySelector(`tr[data-tlrow="${CSS.escape(tlOpen)}"]`)) say('A visit is listed once it is a minute long.'); });
   if (d.since && d.charts) { redraw = () => sessionCharts(d.charts); redraw(); widths(el); }
 }
 // Watched a day by kind, the hours of the week, and how video went on each kind of vehicle: everyone together.
@@ -710,6 +719,36 @@ function sessionCharts(c) {
   const WD = ['Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays', 'Sundays'];
   tableView($('ss-hn'), $('ss-hl'), ['Weekday', ...Array.from({ length: 8 }, (_, k) => `${hourName(k * 3)} to ${hourName(k * 3 + 3)}`)], WD.map((w, d) => [w, ...Array.from({ length: 8 }, (_, k) => { const m = grid[d].slice(k * 3, k * 3 + 3).reduce((a, b) => a + b, 0); return m ? hm(m) : '0'; })]));
 }
+// A visit's Timeline (lib/actions.js): what was done on that screen, the first first. While the person is here it goes on.
+let tlOpen = '', tlData = null, tlKind = 'all', tlTimer = 0;
+const TL_KINDS = { all: () => true, play: (x) => x.tone, bad: (x) => x.tone === 'bad' || x.tone === 'warn' };
+const tlText = (list, names) => list.map(x => `${clockS(x.at)}  ${x.text}${names && x.title ? ` (${x.title})` : ''}`).join('\n');
+async function timeline(id = tlOpen) {
+  clearTimeout(tlTimer);
+  const row = id && $('sessions-in').querySelector(`tr[data-tlrow="${CSS.escape(id)}"]`); if (!row) return;
+  let d;
+  try { d = await api(`/api/admin/visit?id=${encodeURIComponent(id)}`); } catch (err) { row.querySelector('.tline').innerHTML = `<p class="muted">${esc(err.message)}</p>`; return; }
+  if (tlOpen !== id || !row.isConnected) return;
+  const was = tlData; tlData = d; drawTimeline(row, !was || was.id !== id);
+  if (!was) row.scrollIntoView({ block: 'nearest' });
+  if (d.here && view === 'sessions') tlTimer = setTimeout(() => (document.hidden ? (tlTimer = setTimeout(timeline, 5000)) : timeline()), 5000);
+}
+function drawTimeline(row, fresh) {
+  const d = tlData, box = row.querySelector('.tline'), old = box.querySelector('.tl-list'), foot = !old || old.scrollHeight - old.scrollTop - old.clientHeight < 30, top = old ? old.scrollTop : 0;
+  const n = (k) => d.list.filter(TL_KINDS[k]).length, list = d.list.filter(TL_KINDS[tlKind]);
+  const html = `<div class="tl-top"><div class="chips" role="group" aria-label="Show">${[['all', 'Everything'], ['play', 'Playback'], ['bad', 'Trouble']].map(([k, l]) => `<button data-tlk="${k}" aria-pressed="${k === tlKind}">${l}<i>${n(k)}</i></button>`).join('')}</div><span class="grow"></span><button class="btn" data-tlcopy>Copy timeline</button></div>
+    ${list.length ? `<div class="tl-list" tabindex="0" role="log" aria-label="Timeline">${list.map(x => `<div><time>${esc(clockS(x.at))}</time><span class="${x.tone === 'bad' || x.tone === 'warn' ? 'hit' : ''}">${x.tone === 'bad' || x.tone === 'warn' ? `<span class="dot ${x.tone}"></span>` : ''}${esc(x.text)}${x.title ? ` <span class="muted">${esc(x.title)}</span>` : ''}${x.ticket ? ` <button class="link" data-open="${x.ticket}">#${x.ticket}</button>` : ''}</span></div>`).join('')}</div>` : `<p class="muted">${d.list.length ? 'None in this visit.' : `Nothing recorded. Timelines are kept ${d.days} days.`}</p>`}`;
+  if (box._html === html) return;
+  box._html = html; box.innerHTML = html;
+  const l = box.querySelector('.tl-list'); if (l) l.scrollTop = d.here && (fresh || foot) ? l.scrollHeight : top;
+}
+function openTimeline(id) {
+  const root = $('sessions-in'), shut = tlOpen === id;
+  tlOpen = shut ? '' : id; tlData = null; tlKind = 'all'; clearTimeout(tlTimer);
+  for (const r of root.querySelectorAll('tr[data-tlrow]')) r.hidden = r.dataset.tlrow !== tlOpen;
+  for (const b of root.querySelectorAll('[data-tl]')) b.setAttribute('aria-expanded', String(b.dataset.tl === tlOpen));
+  timeline();
+}
 // A visit's own sessions shown or put away (each keeps to its own row: what it opens to is put away with it).
 function openVisit(tr) {
   const b = tr.querySelector('.vis-b'); if (!b) return;
@@ -733,6 +772,14 @@ $('sessions-in').addEventListener('click', (e) => {
       ...(x.delay ? [`Delay: ${x.delay.usual} ms usually, ${x.delay.worst} ms at worst (${x.delay.parts.map(([a, n]) => `${a.toLowerCase()} ${n}`).join(', ')})`] : []), ...x.facts.map(([a, b]) => `${a}: ${b}`), ...(x.segs.length ? [`Along it: ${x.segs.map(([s, n]) => `${SEG[s].toLowerCase()} ${mins(n)}`).join(', ')}`] : [])].join('\n');
     if (navigator.clipboard) navigator.clipboard.writeText(text).catch(() => {});
     return say('Copied.');
+  }
+  const tl = e.target.closest('[data-tl]'); if (tl) return openTimeline(tl.dataset.tl);
+  const tk = e.target.closest('[data-tlk]'); if (tk && tlData) { tlKind = tk.dataset.tlk; return drawTimeline(tk.closest('tr'), true); }
+  if (e.target.closest('[data-tlcopy]') && tlData) {
+    // What is passed on has no name and no title, as a session's report.
+    const d = tlData, off = -new Date(d.at).getTimezoneOffset() / 60, text = [`TesFlix timeline: ${d.who === 'owner' ? 'the owner' : 'a friend'}${d.vehicle ? `, ${vehicleText(d.vehicle)} ${d.vehicle.screen || ''} ${d.vehicle.browser || ''}`.trimEnd() : ''}, server build ${d.build}`, `${new Date(d.at).toISOString().replace('T', ' ').slice(0, 19)} UTC, ${mins(Math.round((d.end - d.at) / 1000))}${d.here ? ', still here' : ''}. Times below are UTC${off < 0 ? '-' : '+'}${Math.abs(off)}.`, tlText(d.list.filter(TL_KINDS[tlKind]))].join('\n');
+    if (navigator.clipboard) navigator.clipboard.writeText(text).catch(() => {});
+    return say('Copied, without names or titles.');
   }
   const vb = e.target.closest('[data-vis]'); if (vb) return openVisit(vb.closest('tr'));
   if (e.target.closest('a, button')) return;

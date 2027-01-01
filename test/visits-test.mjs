@@ -2,16 +2,24 @@
 // shows them, in Live and over the sessions played in them (a real Chrome, skipped without one).
 // Usage: node test/visits-test.mjs   (part of npm test)     SHOTS=<folder>: pictures of both views.
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { DESK, VEHICLE, findChrome, openTab, startChrome, wait } from './headless-chrome.mjs';
 
+const plexSaid = [], plexStand = http.createServer((req, res) => {
+  const u = new URL(req.url, 'http://x');
+  if (u.pathname === '/:/timeline') plexSaid.push(u.searchParams.get('ratingKey'), u.searchParams.get('state'), u.searchParams.get('time'));
+  res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ MediaContainer: { machineIdentifier: 'stand-in', Directory: [] } }));
+});
+await new Promise(r => plexStand.listen(0, '127.0.0.1', r)); const plexPort = plexStand.address().port;
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tesflix-visits-')), PORT = 18198, BASE = `http://127.0.0.1:${PORT}`;
-Object.assign(process.env, { CONFIG_DIR: dir, PORT: String(PORT), ACCESS_CODE: 'DEV', UPDATE_CHECK: '0', YTDLP_AUTOUPDATE: '0', PUBLIC_URL: '', TEST_SOURCE: '1', ALLOWED_USERS: 'boss@example.com', SPOTIFY: '0', NETFLIX: '0', PRIMEVIDEO: '0', APPLETV: '0', PLEX_URL: 'http://127.0.0.1:9' });
+Object.assign(process.env, { CONFIG_DIR: dir, PORT: String(PORT), ACCESS_CODE: 'DEV', UPDATE_CHECK: '0', YTDLP_AUTOUPDATE: '0', PUBLIC_URL: '', TEST_SOURCE: '1', ALLOWED_USERS: 'boss@example.com', SPOTIFY: '0', NETFLIX: '0', PRIMEVIDEO: '0', APPLETV: '0', PLEX_URL: `http://127.0.0.1:${plexPort}` });
 let failed = 0;
 const ok = (cond, what) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${what}`); if (!cond) failed++; };
 const MIN = 60e3, now = Date.now(), CAR = 'screen-aaaa-0001', car = CAR.slice(0, 12);
 // Kept from before this server started: a visit it stopped during (two minutes ago), and one from yesterday.
+fs.writeFileSync(path.join(dir, 'tesflix.json'), JSON.stringify({ plex: { token: 'tok', user: 'boss' } }));
 fs.writeFileSync(path.join(dir, 'visits.json'), JSON.stringify({ list: [{ id: 'yester', who: 'owner', car, start: now - 1500 * MIN, end: now - 1425 * MIN }, { id: 'before', who: 'owner', car, start: now - 45 * MIN, end: now - 2 * MIN }] }));
 const video = (sid, title, start, mins, more = {}) => ({ sid, who: 'owner', car, kind: 'video', svc: 'youtube', title, sub: 'A channel', start, end: start + mins * MIN, secs: mins * 60, done: true, drawn: 1000, dropped: 0, over: 0, stalls: 0, reconnects: 0, songs: 0, errors: 0, tl: [[0, 'p']], waitLooked: true, ...more });
 fs.writeFileSync(path.join(dir, 'sessions.json'), JSON.stringify({ list: [video('s0', 'Long before visits', now - 4000 * MIN, 30), video('s1', 'Harbor Lights', now - 1499 * MIN, 20), video('s2', 'Paper Boats', now - 1470 * MIN, 30, { reconnects: 2 }), video('s3', 'The Long Road', now - 40 * MIN, 25)] }));
@@ -31,6 +39,8 @@ ok(visits.of({ who: 'owner', car, start: now - 1470 * MIN }).id === 'yester' && 
 visits.flush();
 const disk = JSON.parse(fs.readFileSync(path.join(dir, 'visits.json'), 'utf8')).list;
 ok(disk.length === 5 && Object.keys(disk[0]).sort().join() === 'car,end,id,start,who', 'they are written out, with no name or title');
+visits.look([{ ...scr('screen-quiet-1', friend), heard: now + 11 * MIN }], now + 11 * MIN); visits.look([{ ...scr('screen-quiet-1', friend), heard: now + 11 * MIN }], now + 15 * MIN);
+ok(visits.current('friend:42', 'screen-quiet-1', now + 12 * MIN).end === now + 11 * MIN, 'a screen not heard from isn’t here, its connection open or not');
 // (the made-up ones go again: the page below is read with the kept ones only)
 for (const v of visits.list()) if (!['yester', 'before'].includes(v.id)) { v.start = v.end = now - 50 * 864e5; }
 
@@ -59,6 +69,23 @@ else {
     const head = await a.ev('document.querySelector("#lv-rows .lv-who").innerText.replace(/\\s+/g," ")+" | "+document.querySelector("#lv-rows .lv-s").innerText.replace(/\\s+/g," ")');
     ok(/1 screen, here since .*, 45 min, played 25 min/.test(head) && /this video since/.test(head), `Live: …and while it plays, with the video’s own beside it (${head.slice(0, 170)})`);
     await shot(a, 'live-playing');
+
+    // The vehicle falls asleep mid-film: its page says nothing more, its connection still looks open.
+    const remote = await import('../lib/remote.js');
+    await t.ev('window.realFetch=window.fetch;window.fetch=(u,o)=>/car\\/state|progress/.test(String(u))?new Promise(()=>{}):realFetch(u,o);1'); await wait(400);
+    const real = Date.now, heard = remote.online()[0].heard; Date.now = () => real() + 40e3;
+    await a.until('/Not heard from since/.test(document.querySelector("#live-in").innerText)', 9000); const silent = await a.ev('document.querySelector("#live-in").innerText.replace(/\\s+/g," ")'); Date.now = real;
+    ok(/Not heard from since \d/.test(silent) && /nothing playing/.test(silent), `Live: a screen that stopped reporting isn’t called playing (${silent.slice(0, 60)})`);
+    // (as its film were Plex's: a stand-in server hears what it is told)
+    Object.assign(remote.stateOf(CAR), { sk: 'plex', id: '77', time: 57, duration: 1326 });
+    remote.dropSilent(real() + 80e3); await wait(100);
+    ok(remote.online().length === 1, '…a minute and a bit: still held, as a hidden page reports once a minute');
+    remote.dropSilent(real() + 100e3); await wait(400);
+    ok(remote.stateOf(CAR).view === 'offline' || !remote.online().length, '…longer: let go, as if its page had closed');
+    ok(plexSaid.join() === '77,stopped,57000', `…and Plex is told it stopped, where it last was (${plexSaid.join()})`);
+    ok(visits.current('owner', CAR, real()).end === heard, '…its visit ended when it was last heard');
+    await t.ev('window.fetch=realFetch;1'); await t.until('1', 10); for (let i = 0; i < 60 && !/player/.test((remote.stateOf(CAR) || {}).view); i++) await wait(250);
+    ok(remote.stateOf(CAR).view === 'player' && remote.online().length === 1, 'awake again: back by itself, playing on');
 
     await a.ev('[...document.querySelectorAll(".rail button")].find(b=>/^Sessions/.test(b.textContent)).click()'); await a.until('document.querySelector("#sessions-in tr.vis")', 15000); await wait(300);
     const rows = () => a.ev('[...document.querySelectorAll("#sessions-in .sess tbody tr.clk")].filter(r=>r.offsetParent).map(r=>r.innerText.replace(/\\s+/g," ").trim())');

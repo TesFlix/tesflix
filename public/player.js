@@ -696,6 +696,7 @@ export class Player extends EventTarget {
     if (this.live) { if (this.dvr) this.seekBehind(this.behind - (t - this.currentTime)); return; }
     const max = this.duration ? Math.max(0, this.duration - 0.5) : Infinity;
     t = Math.max(0, Math.min(t, max));
+    this._emit('sought', { from: this.currentTime, to: t });
     if (this.realtime && this.liveSeek && this.clock && (this.vdec || this.adec) && !this.rebasing) return this._rebase(t);
     if (!this._jump(t)) this._open(t);
   }
@@ -1041,6 +1042,7 @@ export class Player extends EventTarget {
   _trouble(what, why, n = 0) {
     const s = this.stats;
     if (s.troubles && s.troubles.length < 40) s.troubles.push([Math.round((Date.now() - s.since) / 1000), what, why, Math.round(n * 10) / 10]);
+    this._emit('trouble', { k: what, why, n });
   }
   // Was the page asleep until now (the vehicle asleep, the browser put aside)? Nothing on it ran meanwhile, so that time is
   // neither watched nor a stall (lib/sessions.js). By the clock on the wall: the page's own can stand still in a sleep. Asked

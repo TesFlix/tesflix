@@ -114,6 +114,7 @@ function glideBy(x, y, dt) {
 
 const typing = (el) => el && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && !['range', 'checkbox', 'radio', 'button'].includes(el.type)));
 
+import { by } from './actions.js';
 export function initNav({ mode, back, menuBack, player, page, pad }) {
   let from = null; // (the card whose menu X opened: the ring goes back to it)
   const act = (what) => {
@@ -230,6 +231,7 @@ export function initNav({ mode, back, menuBack, player, page, pad }) {
       if (pressed && !page.gaming()) pad.pressed(mode());
       return;
     }
+    if (pressed) by('controller');
     if (dir) document.body.classList.add('pad-on');
     if (dir !== held) { held = dir; heldAt = now; repeatAt = now + 380; if (dir) act(dir); }
     else if (dir && now >= repeatAt) { repeatAt = now + 140; act(dir); }

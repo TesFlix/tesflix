@@ -1,5 +1,6 @@
 // Small helpers every page uses (the car app, the phone remote, sign-in, add-a-source).
 import { samePage } from './wayback.js';
+import { by } from './actions.js';
 
 export const $ = (id) => document.getElementById(id);
 // Text into HTML, safely.
@@ -333,7 +334,7 @@ export function mediaButtons(h) {
   buttons = h; // (also for the steering wheel's pause: startKeep above)
   if (!('mediaSession' in navigator)) return h;
   let skipped = 0;
-  const on = (name, fn) => { try { navigator.mediaSession.setActionHandler(name, fn ? (d) => { lastAction = Date.now(); const was = stateNow(); noteMedia(name, fn(d || {}) || 'done', was); } : null); } catch {} };
+  const on = (name, fn) => { try { navigator.mediaSession.setActionHandler(name, fn ? (d) => { lastAction = Date.now(); by('wheel'); const was = stateNow(); noteMedia(name, fn(d || {}) || 'done', was); } : null); } catch {} };
   // (Not held, Settings → Playback → Hold vehicle media: paused stays paused.)
   const toggle = () => { if (!h.isPaused()) { h.pause(); return 'paused'; } if (!holding()) return 'nothing'; h.play(); return 'played'; };
   on('play', () => { h.play(); return 'played'; });

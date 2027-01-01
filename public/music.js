@@ -1,5 +1,6 @@
 // Music from Plex or Jellyfin: the library pages, the queue, and the Now Playing screen.
 import { $, esc, enc, queueRows, queueTo, CHOOSE } from './util.js';
+import { act } from './actions.js';
 import { guestMusic } from './guest.js';
 import { askWhere, serverNow } from './follow.js';
 import { cardMeta, keepMedia, keepPlaying, keepPosition, mediaButtons, skipTally } from './util.js';
@@ -241,6 +242,8 @@ function playerFor(t, standby, after) {
   me.addEventListener('state', (e) => {
     if (music.player !== me) return;
     sitting(me, t, e.detail.state);
+    if (e.detail.state === 'paused') act('pause'); else if (e.detail.state === 'playing' && me._toldAct === 'paused') act('resume');
+    if (['paused', 'playing'].includes(e.detail.state)) me._toldAct = e.detail.state;
     keepPlaying(e.detail.state === 'playing' || e.detail.state === 'buffering'); // (util.js)
     if (e.detail.state === 'error') { songLost(me, t, e.detail.error); }
     if (e.detail.state === 'paused') reportMusic('paused');
@@ -296,6 +299,7 @@ export function startTrack() {
   if (music.player) { reportMusic('stopped'); music.player.destroy(); music.cutAt = serverNow(); } // (cutAt: when the song before stopped being heard, phones.js `sync`)
   const t = curTrack();
   if (!t) { dropDeck(); return stopMusic(); }
+  act('song', { s: (sources().find(x => x.id === t.sk) || {}).kind || t.sk });
   warmAfter();
   // Already made ready (it was up next): it plays at once.
   const d = music.deck;
@@ -395,7 +399,7 @@ export function stopMusic() {
   const spotify = music.queue.some(t => t.sk === 'spotify');
   tellSitting(true);
   dropDeck();
-  if (music.player) { reportMusic('stopped'); music.player.destroy(); }
+  if (music.player) { act('songsoff'); reportMusic('stopped'); music.player.destroy(); }
   // Spotify's player on the server lets go of the account at once, so their own Spotify is theirs again.
   if (spotify) api('/api/spotify/release', { body: {} }).catch(() => {});
   music.player = null; music.queue = []; music.i = -1;

@@ -1,6 +1,7 @@
 // TesFlix car UI: sign-in and first-run setup, sources (Plex, Jellyfin, IPTV),
 // library, search, Live TV, the player, settings, and phones as remotes.
 import { initNav } from './nav.js';
+import { act, actions, pageWord, watchScreen } from './actions.js';
 import { CHOOSE, goTo, routeNow, startRoutes } from './util.js';
 import { chooseEnded, guestMay, guestService, showGuestGames, showGuestService, startGuest } from './guest.js';
 import { SERVICES, isLibraryKind, isWeb, serviceOf, signInAt } from './services.js';
@@ -425,7 +426,7 @@ export async function route() {
   let backTo = null;
   if (!playing && here === trailNow && cameFromPlayer && trail.length) backTo = trail[trail.length - 1].y;
   const arrived = !playing && here !== trailNow; // (a page opened or come back to: not a redraw, nor the player closing over it)
-  if (arrived) { phoneTipAway(); gearTipAway(); infoTipAway(); }
+  if (arrived) { act('page', { v: pageWord(here) }); phoneTipAway(); gearTipAway(); infoTipAway(); }
   if (arrived && parts[0] === 'settings') followStepAside(); // (a following screen: Settings is seen, not left under the picture it follows)
   cameFromPlayer = playing;
   if (!playing && here !== trailNow) {
@@ -939,6 +940,16 @@ wirePlayer();
 window.addEventListener('hashchange', () => { if ($('player').hidden && trail.length && trail[trail.length - 1].hash === trailNow) { trail[trail.length - 1].y = scrollY; trail[trail.length - 1].name = pageName(trailNow); } }, true);
 window.addEventListener('hashchange', () => { if (!CHOOSE) placeNews(); if (session.authed) route().then(() => publishState()); });
 startRoutes();
+// What is done here, for the owner's Timeline of the visit (actions.js): sent once signed in; a guest's pages send nothing.
+if (!CHOOSE) {
+  actions.send = async (list, leaving) => {
+    if (!session.authed) return false;
+    const r = await fetch('/api/actions', { method: 'POST', credentials: 'same-origin', keepalive: leaving, headers: { 'Content-Type': 'application/json', 'X-TC-Car': carId }, body: JSON.stringify({ list }) });
+    return r.ok || r.status === 403 || r.status === 413;
+  };
+  watchScreen();
+  act('open', { v: `${innerWidth}x${innerHeight}`, build: myBuild() }, true);
+}
 boot();
 
 // Arrow keys and a controller move between cards and buttons (public/nav.js). During a

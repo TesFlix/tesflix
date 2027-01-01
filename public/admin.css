@@ -145,8 +145,12 @@ pre.bundle { margin: 8px 0 0; padding: 10px 12px; border: 1px solid var(--line);
 .hover-tip span { color: var(--fg-2); }
 /* one line a row: the title gives way (cut, whole in its title), its service, the vehicle and the numbers don't; how it
    went breaks only between its phrases */
+.tline { padding: 4px 0 12px; } .tl-top { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.tl-top .grow { flex: 1; }
+.tl-b { white-space: nowrap; }
+.tl-list { max-height: 320px; overflow-y: auto; font-size: 13px; } .tl-list > div { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 10px; padding: 3px 0; } .tl-list time { color: var(--fg-3); } .tl-list > div > span { overflow-wrap: anywhere; } .lv-tl { margin-left: 10px; font-size: 13px; }
 /* A visit, and under it (opened) what was played in it. */
-.vis-b { padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; white-space: nowrap; } .vis-b::before { content: ""; display: inline-block; width: 6px; height: 6px; margin: 0 8px 2px 1px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; rotate: -45deg; transition: rotate .15s; } .vis-b[aria-expanded="true"]::before { rotate: 45deg; }
+.vis-b { padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; white-space: nowrap; } .vis-b::before, .tl-b::before { content: ""; display: inline-block; width: 6px; height: 6px; margin: 0 8px 2px 1px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; rotate: -45deg; transition: rotate .15s; } .vis-b[aria-expanded="true"]::before, .tl-b[aria-expanded="true"]::before { rotate: 45deg; }
 .sess tr.in td:first-child { padding-left: 24px; }
 .sess td.what { width: 100%; max-width: 0; } .wt { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
 .wt b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .wt span { flex: none; white-space: nowrap; }
