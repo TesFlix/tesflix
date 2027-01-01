@@ -1,5 +1,6 @@
 // Visits (lib/visits.js): who was here, from when to when, kept over a restart and short absences; and as the admin page
-// shows them, in Live and over the sessions played in them (a real Chrome, skipped without one).
+// shows them, in Live and over the sessions played in them (a real Chrome, skipped without one). And what the admin page
+// lists for a week's or a day's failures (its Problems view).
 // Usage: node test/visits-test.mjs   (part of npm test)     SHOTS=<folder>: pictures of both views.
 import fs from 'node:fs';
 import http from 'node:http';
@@ -116,6 +117,33 @@ else {
     await a.ev('document.querySelector("#sessions-in [data-rough]").click()'); await wait(700);
     const rough = await rows();
     ok(rough.length === 2 && /Paper Boats/.test(rough[1]), `Rough: the visits it happened in, open (${rough.length})`);
+    // What failed this week: the same words on two requests are one line, fixed or not; a day of the chart lists that day.
+    const log = await import('../lib/log.js'), tickets = await import('../lib/tickets.js'), before = tickets.raw().reduce((n, x) => n + x.count, 0);
+    const fell = (op, n, error = 'The server at home didn’t answer') => { let x; for (let i = 0; i < n; i++) x = log.problem({ ref: log.ref(), svc: 'plex', op, who: 'owner', error }); return x.ticket; };
+    const one = fell('GET /library', 3), two = fell('GET /home', 2); fell('playback', 1, 'The picture stopped'); tickets.set(one, { state: 'fixed' }); await wait(1500);
+    await a.go('admin?fails#today'); await a.until('!!document.querySelector("#tw-v3 span")', 15000);
+    const tile = Number(await a.ev('document.querySelector("#tw-v3 span").textContent'));
+    await a.ev('document.querySelectorAll("#tw .tile")[3].click()'); await a.until('document.querySelectorAll("#rows .t").length>1', 15000); await wait(400);
+    const week = JSON.parse(await a.ev('JSON.stringify({rows:[...document.querySelectorAll("#rows .t")].map(r=>r.innerText.replace(/\\s+/g," ")),chip:document.querySelector("[data-f=span]").innerText.replace(/\\s+/g," "),on:document.querySelector("[data-f=span]").getAttribute("aria-pressed"),hash:location.hash,also:document.querySelector("#detail [data-pick]").textContent,head:document.querySelector("#detail h1").textContent})'));
+    ok(tile === before + 6 && week.on === 'true' && week.hash === '#problems/week' && new RegExp(`^This week ?${tile}$`).test(week.chip) && /didn’t answer.*×5/.test(week.rows[0]) && week.also === `#${two}` && week.head.includes(`#${one}`), `Today’s failures open what failed this week, the most often first (${JSON.stringify(week)})`);
+    await a.ev('document.querySelector("#detail [data-pick]").click()'); await wait(500);
+    ok(await a.ev('document.querySelector("#detail h1").textContent').then(h => h.includes(`#${two}`)) && await a.ev('document.querySelector("#rows .t").getAttribute("aria-selected")') === 'true', '…each request of it a press away, the same line still picked');
+    await shot(a, 'failures-week');
+    await a.ev('(s=>{const r=s.getBoundingClientRect();s.dispatchEvent(new MouseEvent("click",{bubbles:true,clientX:r.right-8,clientY:r.top+20}))})(document.querySelector("#fails-c svg"))'); await wait(400);
+    const day = JSON.parse(await a.ev('JSON.stringify([location.hash,document.querySelector("[data-f=span]").innerText,document.querySelectorAll("#rows .t").length])'));
+    ok(/^#problems\/\d{4}-\d\d-\d\d$/.test(day[0]) && !/This week/.test(day[1]) && day[2] > 1, `a day of the chart lists that day (${day.join(', ')})`);
+    await a.ev('document.querySelector("[data-f=open]").click()'); await wait(300);
+    ok(await a.ev('document.querySelector("[data-f=open]").getAttribute("aria-pressed")+" "+document.querySelector("#rows").innerText.includes("didn’t answer")+" "+location.hash') .then(x => /^true true #problems\/\d+$/.test(x)), '…and Open is the open ones again');
+    // Clear fixed: asked first; then they are gone from the list and the counts.
+    const count = () => a.ev('Number(document.getElementById("c-span").textContent)'), dlg = (js) => a.ev(`(d=>${js})(document.getElementById("ask"))`);
+    const had = await count(), hidden = await a.ev('document.getElementById("clear-row").hidden');
+    await a.ev('document.querySelector("[data-f=fixed]").click()'); await wait(300);
+    await a.ev('document.getElementById("clear").click()'); await wait(200);
+    const asks = await dlg('d.open+" "+d.querySelector("h1").textContent+" "+document.activeElement.textContent'); await shot(a, 'clear-ask');
+    await dlg('d.querySelector("button").click()'); await wait(500);
+    ok(hidden && asks === 'true Clear 1 fixed problem? Cancel' && await dlg('!d.open') && !!tickets.get(one) && await count() === had, `Clear fixed asks first, and Cancel leaves everything (${asks})`);
+    await a.ev('document.getElementById("clear").click()'); await wait(200); await dlg('d.querySelector("[value=clear]").click()'); await wait(1500);
+    ok(!tickets.get(one) && !!tickets.get(two) && await count() === had - 3 && await a.ev('document.getElementById("c-fixed").textContent') === '0' && await a.ev('document.getElementById("clear-row").hidden'), `…cleared, they leave the list and the counts (${had}, then ${await count()})`);
     await a.ev('document.getElementById("fold").click()'); await wait(400);
     const menu = () => a.ev('JSON.stringify([document.querySelector(".rail").offsetWidth,document.getElementById("fold").getAttribute("aria-expanded"),document.querySelector(".rail [data-go=speed]").textContent.trim()])');
     const folded = await menu(); await a.go('admin?again#today'); await a.until('!!document.querySelector("#tw .tile")', 15000); await wait(200);

@@ -54,6 +54,27 @@ ok(JSON.parse(fs.readFileSync(path.join(dir, 'tickets.json'), 'utf8')).list.leng
   const gone = identity.retireSaved([{ id: 's1', user: 'pat', ident: pat }, { id: 's2', user: 'boss', ident: boss }, { id: 's3', user: 'boss' }, { id: 's4', user: 'pat' }, { id: 's5', user: 'Access code' }, { id: 's6', role: 'friend', user: 'pat' }]);
   ok(gone.join() === 's1,s4' && (config.get().allowedUsers || []).length === 0 && identity.retireSaved([{ id: 's1', user: 'pat', ident: pat }]).length === 0, '…the list is emptied once, and only the screens that were there by it are signed out');
 }
+// Cleared: the fixed ones named go, and their failures leave the days' counts; one that happens again is a new one.
+{
+  const rollup = await import('../lib/rollup.js'), key = rollup.dayKey('UTC');
+  const sum = async () => { const d = await rollup.daily(2, { tz: 'UTC' }); return tickets.uncleared(d, key).reduce((n, x) => n + Object.values(x).reduce((a, b) => a + b, 0), 0); };
+  const fall = (op) => log.problem({ ref: log.ref(), svc: 'twitch', op, who: 'owner', error: 'The channel went away' }).ticket;
+  const one = fall('a'); fall('a'); fall('a'); const two = fall('b'), three = fall('c'), four = fall('d');
+  tickets.set(one, { state: 'fixed' }); tickets.set(two, { state: 'ignored' }); tickets.set(four, { state: 'fixed' });
+  const was = await sum();
+  ok(await tickets.clear([one, two, three, 9999]) === 1 && !tickets.get(one) && tickets.get(two) && tickets.get(three) && tickets.get(four), 'clearing takes only the fixed ones it was given: not an open one, an ignored one, or a fixed one not named');
+  ok(await sum() === was - 3, `…and their failures leave the count (${was}, then ${await sum()})`);
+  await new Promise(r => setTimeout(r, 5));
+  const again = fall('a');
+  ok(again > four && !tickets.get(again).back && await sum() === was - 2, 'the same failure later is a new problem, counted from there');
+  tickets.set(four, { state: 'fixed' }); await tickets.clear([four]);
+  ok(await sum() === was - 3, '…still so after another clearing: what was cleared before stays so');
+  ok(await tickets.clear([]) === 0 && await tickets.clear() === 0, 'nothing named, nothing cleared');
+  tickets.set(again, { state: 'fixed' });
+  const real = Date.now; Date.now = () => real() + 29 * 864e5; const kept = tickets.raw().some(x => x.n === again);
+  Date.now = () => real() + 31 * 864e5; const later = tickets.raw(); Date.now = real;
+  ok(kept && !later.some(x => x.n === again) && later.some(x => x.n === two) && later.some(x => x.n === three), 'a fixed one goes by itself after 30 days; an open or ignored one doesn’t');
+}
 try { fs.rmSync(dir, { recursive: true, force: true }); } catch {}
 console.log(failed ? `${failed} failed` : 'tickets: all good');
 process.exit(failed ? 1 : 0);

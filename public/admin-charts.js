@@ -48,7 +48,7 @@ export const hideTip = () => { if (tip) tip.hidden = true; };
 addEventListener('scroll', hideTip, true);
 
 // Pointer and arrow keys pick the nearest position: the same readout either way.
-function track(svg, n, xAt, show, clear) {
+function track(svg, n, xAt, show, clear, press) {
   svg.setAttribute('tabindex', '0');
   let cur = -1;
   const pick = (clientX) => { const x = clientX - svg.getBoundingClientRect().left; let b = 0, bd = Infinity; for (let i = 0; i < n; i++) { const d = Math.abs(xAt(i) - x); if (d < bd) { bd = d; b = i; } } return b; };
@@ -57,7 +57,9 @@ function track(svg, n, xAt, show, clear) {
   svg.addEventListener('pointermove', (e) => at(pick(e.clientX), e.clientX, e.clientY));
   svg.addEventListener('pointerleave', off);
   svg.addEventListener('blur', off);
+  if (press) { svg.classList.add('press'); svg.addEventListener('click', (e) => press(pick(e.clientX))); }
   svg.addEventListener('keydown', (e) => {
+    if (press && cur >= 0 && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); press(cur); return; }
     if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
     e.preventDefault();
     const i = cur < 0 ? n - 1 : Math.max(0, Math.min(n - 1, cur + (e.key === 'ArrowRight' ? 1 : -1)));
@@ -66,7 +68,7 @@ function track(svg, n, xAt, show, clear) {
 }
 
 // ---- columns over days, stacked when there are several series ------------------------------------------------------
-// o: {days: Date[], series: [{name, color, values}], height, fmt(v, axis), builds: [{at: index, label}] (named in that day's tip), label, total, min, scale, note(i)}
+// o: {days: Date[], series: [{name, color, values}], height, fmt(v, axis), builds: [{at: index, label}] (named in that day's tip), label, total, min, scale, note(i), pick(i) (a day is pressed), picked(i), pickedColor}
 export function columns(host, o) {
   fresh(host);
   const W = widthOf(host, 240), Ht = o.height || 120, padL = 40, padR = 6, padT = 6, padB = 20;
@@ -82,9 +84,9 @@ export function columns(host, o) {
     let base = 0; const g = S('g', {}, svg); marks.push(g);
     o.series.forEach((se, k) => {
       const v = se.values[i] || 0; if (!v) return;
-      const yb = y(base) - (base ? 2 : 0), yt = y(base + v), top = o.series.slice(k + 1).every(s2 => !s2.values[i]);
-      if (yb - yt >= 1) S('path', { d: col(xOf(i) + (band - bw) / 2, yt, yb, bw, top ? 4 : 0), fill: se.color }, g);
-      else S('rect', { x: xOf(i) + (band - bw) / 2, y: yb - 1, width: bw, height: 1, fill: se.color }, g); // (a small count still shows)
+      const fill = o.picked && o.picked(i) ? o.pickedColor : se.color, yb = y(base) - (base ? 2 : 0), yt = y(base + v), top = o.series.slice(k + 1).every(s2 => !s2.values[i]);
+      if (yb - yt >= 1) S('path', { d: col(xOf(i) + (band - bw) / 2, yt, yb, bw, top ? 4 : 0), fill }, g);
+      else S('rect', { x: xOf(i) + (band - bw) / 2, y: yb - 1, width: bw, height: 1, fill }, g); // (a small count still shows)
       base += v;
     });
   });
@@ -96,7 +98,7 @@ export function columns(host, o) {
       : [{ color: o.series[0].color, value: o.fmt(tot(i)), label: o.series[0].name }];
     const b = bAt.get(i);
     showTip(cx, cy, wmd(o.days[i]), rows, [o.note ? o.note(i) : '', b ? `Build ${b.join(', ')} began this day` : ''].filter(Boolean).join('. '));
-  }, () => { hov.classList.remove('on'); marks.forEach(m => m.classList.remove('lift')); });
+  }, () => { hov.classList.remove('on'); marks.forEach(m => m.classList.remove('lift')); }, o.pick);
   return svg;
 }
 

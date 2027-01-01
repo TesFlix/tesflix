@@ -81,7 +81,7 @@ function go(id, arg) {
   if (location.hash !== hash) history.replaceState(null, '', hash);
   if (id === 'live') liveView();
   if (id === 'today') today();
-  if (id === 'problems') { if (arg) sel = Number(arg) || sel; problems(); }
+  if (id === 'problems') { if (/^week$|-/.test(arg || '')) { filter = 'span'; period = arg; sel = 0; } else if (arg) sel = Number(arg) || sel; else if (filter === 'span') filter = 'open'; problems(); }
   if (id === 'speed') speed();
   if (id === 'people') people(arg);
   if (id === 'sessions') sessions();
@@ -92,7 +92,7 @@ document.addEventListener('click', (e) => {
     sWho = 'all'; sKind = 'all'; sRough = false; tlOpen = l.dataset.totl; tlData = null; tlKind = 'all';
     go('sessions'); return;
   }
-  const g = e.target.closest('[data-go]'); if (g) { go(g.dataset.go); return; }
+  const g = e.target.closest('[data-go]'); if (g) { go(g.dataset.go, g.dataset.arg); return; }
   const o = e.target.closest('[data-open]'); if (o) { filter = ''; q = ''; $('find').value = ''; go('problems', o.dataset.open); return; }
   const p = e.target.closest('[data-who]'); if (p) { go('people', p.dataset.who); return; }
   const m = e.target.closest('[data-more]'); if (m) { m.previousElementSibling.querySelectorAll('tr[hidden]').forEach(r => { r.hidden = false; }); m.remove(); }
@@ -244,7 +244,7 @@ async function today() {
     : `<td>Server started</td><td class="muted mono">${esc(x.build)}</td><td class="r">${x.ok ? good('Checks passed') : trouble('Check failed')}</td>`}</tr>`);
   el.innerHTML = `<div class="top"><h1>Today</h1><span class="grow"></span><button class="btn" id="day-copy">Copy report</button></div>
     <h2>To do</h2>${todo.length ? `<table><tbody>${todo.join('')}</tbody></table>${d.more ? `<button class="link more" data-go="problems">${d.more} more</button>` : ''}` : `<p class="muted">${good('Nothing to do')}</p>`}
-    ${d.week ? `<h2>This week</h2><div class="tiles" id="tw">${['sessions', 'sessions', 'speed', 'problems'].map((g, k) => `<button class="tile" data-go="${g}"><div class="l">${['Watched', 'Smooth', 'First picture', 'Failures'][k]}</div><div class="v" id="tw-v${k}"></div><div id="tw-s${k}"></div></button>`).join('')}</div>` : ''}
+    ${d.week ? `<h2>This week</h2><div class="tiles" id="tw">${['sessions', 'sessions', 'speed', 'problems'].map((g, k) => `<button class="tile" data-go="${g}"${k === 3 ? ' data-arg="week"' : ''}><div class="l">${['Watched', 'Smooth', 'First picture', 'Failures'][k]}</div><div class="v" id="tw-v${k}"></div><div id="tw-s${k}"></div></button>`).join('')}</div>` : ''}
     ${dealt.length ? `<h2>Activity</h2><table><tbody>${dealt.join('')}</tbody></table>` : ''}
     ${d.refusals.length ? `<h2>Refused, 30 days</h2><table><thead><tr><th>Who</th><th>Request</th><th class="r">Count</th><th class="r">Last</th></tr></thead><tbody>${d.refusals.map(r => `<tr><td>${esc(r.name)}</td><td>${asked(r.op)}</td><td class="r ${r.often ? 'am' : ''}">${r.n}</td><td class="r muted">${esc(when(r.last))}</td></tr>`).join('')}</tbody></table>` : ''}`;
   $('day-copy').addEventListener('click', async () => {
@@ -273,9 +273,29 @@ function weekTiles(w) {
 }
 
 // ---- Problems -----------------------------------------------------------------------------------------------------
-let list = [], filter = 'open', sel = 0, q = '', shownTicket = 0;
+let list = [], filter = 'open', sel = 0, q = '', shownTicket = 0, period = 'week'; // (`period`: this week, or one day, 'YYYY-MM-DD': what failed then, whatever became of it)
 const plain = (s) => String(s).toLowerCase().replace(/[^a-z0-9 ]/g, '');
-const shown = () => list.filter(p => p.state === filter && (!q || plain([p.n, p.title, p.svc, p.op, p.code, ...p.people].join(' ')).includes(q)));
+const found = (p) => !q || plain([p.n, p.title, p.svc, p.op, p.code, ...p.people].join(' ')).includes(q);
+const shown = () => (filter === 'span' ? inSpan() : list.filter(p => p.state === filter)).filter(found);
+const spanDays = () => { const n = fails ? fails.days.length : 0, i = fails ? fails.days.indexOf(period) : -1; return i >= 0 ? [i, i] : [Math.max(0, n - 7), n - 1]; };
+const failsOn = (i) => Object.values((fails && fails.bySvc[i]) || {}).reduce((a, b) => a + b, 0);
+// What failed in that span, the most often first: one line for a service and what was said, whichever requests it was
+// (each its own problem: `all`, the most often first), with the times in the span only.
+function inSpan() {
+  const [a, b] = spanDays(), by = new Map();
+  for (const p of list) {
+    let c = 0, at = 0;
+    for (const [i, [n, t]] of Object.entries(p.days || {})) if (i >= a && i <= b) { c += n; at = Math.max(at, t); }
+    if (!c) continue;
+    const k = `${p.svc}|${p.title}`, g = by.get(k) || { all: [] };
+    g.all.push({ ...p, count: c, last: at }); by.set(k, g);
+  }
+  return [...by.values()].map(({ all }) => {
+    all.sort((x, y) => y.count - x.count || y.last - x.last);
+    return { ...all[0], all, count: all.reduce((n, p) => n + p.count, 0), last: Math.max(...all.map(p => p.last)), people: [...new Set(all.flatMap(p => p.people))], back: all.some(p => p.back), state: ['open', 'fixed', 'ignored'].find(s => all.some(p => p.state === s)) };
+  }).sort((x, y) => y.count - x.count || y.last - x.last);
+}
+const holds = (p, n) => p.n === n || (p.all || []).some(x => x.n === n);
 let fails = null, ranBuilds = [];
 async function problems() {
   try { const d = await api(`/api/admin/tickets?tz=${TZ}`); list = d.list; fails = d.fails; ranBuilds = d.builds || []; for (const k of ['open', 'fixed', 'ignored']) $(`c-${k}`).textContent = d.counts[k] || 0; $('n-open').textContent = d.counts.open || ''; $('n-open').hidden = !d.counts.open; }
@@ -287,22 +307,36 @@ async function problems() {
 // Failures a day for 30 days; a day's own builds are in its tip.
 function failsChart() {
   const el = $('fails'); if (!fails) { el.innerHTML = ''; return; }
+  const focused = el.contains(document.activeElement);
   el.innerHTML = '<h2>Failures, 30 days</h2><div id="fails-c"></div>';
-  columns($('fails-c'), { days: fails.days.map(dayDate), height: 96, label: 'Failures a day, 30 days', series: [{ name: 'failures', color: COLORS.past, values: fails.bySvc.map(x => Object.values(x).reduce((a, b) => a + b, 0)) }],
+  const [a, b] = spanDays(), svg = columns($('fails-c'), { days: fails.days.map(dayDate), height: 96, label: 'Failures a day, 30 days. Enter lists a day', pick: (i) => { if (failsOn(i)) { filter = 'span'; period = fails.days[i]; sel = 0; draw(); } }, picked: (i) => filter === 'span' && i >= a && i <= b, pickedColor: COLORS.bad, series: [{ name: 'failures', color: COLORS.past, values: fails.days.map((_, i) => failsOn(i)) }],
     fmt: (v) => String(Math.round(v)), builds: buildMarks(fails.days, ranBuilds), min: 4, note: fullNote(fails.full) });
+  if (focused) svg.focus();
 }
 function draw() {
   const rows = shown();
-  if (!rows.some(p => p.n === sel)) sel = rows.length ? rows[0].n : 0;
+  if (!rows.some(p => holds(p, sel))) sel = rows.length ? rows[0].n : 0;
+  const [a, b] = spanDays(); let total = 0; for (let i = a; i <= b; i++) total += failsOn(i);
+  $('c-when').textContent = a === b && fails ? date(dayDate(period)) : 'This week'; $('c-span').textContent = total;
+  const more = filter === 'span' && !q ? total - rows.reduce((n, p) => n + p.count, 0) : 0; // (a problem keeps its last 50 times, and 500 problems are kept)
   document.querySelectorAll('.chips [data-f]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.f === filter)));
   $('split').classList.toggle('one', !sel);
-  $('rows').innerHTML = rows.length ? rows.map(p => `<div class="t ${p.state !== 'open' ? 'done' : ''}" role="option" aria-selected="${p.n === sel}" data-n="${p.n}">
-      <span class="dot ${p.state === 'open' ? 'bad' : p.state === 'fixed' ? '' : 'off'}"></span><span class="ttl" title="${esc(p.title)}">${esc(p.title)}</span>${p.back ? '<span class="tag x">came back</span>' : '<span></span>'}<span class="sub">${esc(svcName(p.svc))}</span><span class="sub">${esc(names(p.people))}</span><span class="when">${p.count > 1 ? `×${p.count}` : ''}</span><span class="when">${esc(when(p.last))}</span></div>`).join('')
-    : `<div class="empty">${q ? 'No match' : filter === 'open' ? 'No open problems' : 'None'}</div>`;
-  if (sel) history.replaceState(null, '', `#problems/${sel}`);
+  $('rows').innerHTML = rows.length ? rows.map(p => `<div class="t ${p.state !== 'open' ? 'done' : ''}" role="option" aria-selected="${holds(p, sel)}" data-n="${p.n}">
+      <span class="dot ${p.state === 'open' ? 'bad' : p.state === 'fixed' ? '' : 'off'}"></span><span class="ttl" title="${esc(p.title)}">${esc(p.title)}</span>${p.back ? '<span class="tag x">came back</span>' : '<span></span>'}<span class="sub">${esc(svcName(p.svc))}</span><span class="sub">${esc(names(p.people))}</span><span class="when">${p.count > 1 ? `×${p.count}` : ''}</span><span class="when">${esc(when(p.last))}</span></div>`).join('') + (more > 0 ? `<p class="empty">${more} more, details not kept</p>` : '')
+    : `<div class="empty">${q ? 'No match' : filter === 'open' ? 'No open problems' : filter === 'span' ? 'Nothing failed' : 'None'}</div>`;
+  if (sel || filter === 'span') history.replaceState(null, '', `#problems/${filter === 'span' ? period : sel}`);
+  $('clear-row').hidden = filter !== 'fixed' || !!q || !rows.length;
   failsChart();
   detail();
 }
+// The fixed ones cleared: asked first, and only those that were listed then.
+$('clear').addEventListener('click', () => { const ns = list.filter(p => p.state === 'fixed').map(p => p.n); if (!ns.length) return; $('ask')._ns = ns; $('ask-t').textContent = `Clear ${plural(ns.length, 'fixed problem')}?`; $('ask').showModal(); });
+$('ask').addEventListener('close', async () => {
+  const yes = $('ask').returnValue === 'clear'; $('ask').returnValue = '';
+  if (!yes) return;
+  try { say(`${plural((await api('/api/admin/tickets/clear', { ns: $('ask')._ns })).cleared, 'problem')} cleared`); } catch (err) { say(err.message); }
+  problems();
+});
 async function detail() {
   const el = $('detail');
   if (!sel) { shownTicket = 0; el.innerHTML = ''; return; }
@@ -311,10 +345,11 @@ async function detail() {
   try { p = await api(`/api/admin/tickets/${want}`); } catch (err) { return fail(el, err); }
   if (want !== sel) return; // (another was picked meanwhile)
   shownTicket = want;
-  const fact = (k, v) => v ? `<div><dt>${k}</dt><dd>${v}</dd></div>` : '', times = p.times.map(t => `<tr><td class="nowrap">${esc(full(t.at))}</td><td>${esc(t.name)}</td><td class="muted">${screenOf(t.vehicle)}</td><td class="mono muted hide-s">${esc((t.vehicle && t.vehicle.build) || '')}</td><td class="r mono muted hide-s">${esc(t.ref || '')}</td></tr>`);
+  const fact = (k, v) => v ? `<div><dt>${k}</dt><dd>${v}</dd></div>` : '', also = (((filter === 'span' && shown().find(x => holds(x, sel))) || {}).all || []).filter(x => x.n !== sel), times = p.times.map(t => `<tr><td class="nowrap">${esc(full(t.at))}</td><td>${esc(t.name)}</td><td class="muted">${screenOf(t.vehicle)}</td><td class="mono muted hide-s">${esc((t.vehicle && t.vehicle.build) || '')}</td><td class="r mono muted hide-s">${esc(t.ref || '')}</td></tr>`);
   el.innerHTML = `<div class="head"><h1>${esc(p.title)} <span class="num">#${p.n}</span>${p.back ? ' <span class="tag x">came back</span>' : ''}</h1></div>
     <div class="act">${p.state === 'open' ? '<button class="btn go" data-set="fixed" title="F">Mark fixed</button><button class="btn" data-set="ignored" title="I">Ignore</button>' : '<button class="btn" data-set="open">Reopen</button>'}<button class="btn" id="copy">Copy report</button></div>
     <dl class="facts">${fact('Service', esc(svcName(p.svc)))}${fact('Count', p.count)}${fact('First', esc(full(p.first)))}${fact('Last', esc(full(p.last)))}${fact('Since build', p.firstBuild ? buildLink(p.firstBuild) : '')}${fact('Request', p.op ? `<span class="mono">${esc(p.op)}</span>` : '')}${fact('Code', p.code ? `<span class="mono">${esc(p.code)}</span>` : '')}</dl>
+    ${also.length ? `<h2>Same failure</h2><table><tbody>${also.map(x => `<tr><td class="mono">${esc(x.op)}</td><td class="muted">${cap(x.state)}</td><td class="r muted">×${x.count}</td><td class="r"><button class="link" data-pick="${x.n}">#${x.n}</button></td></tr>`).join('')}</tbody></table>` : ''}
     ${p.around.length ? `<h2>Around then</h2><ol class="steps">${p.around.map(r => `<li class="${r.kind === 'problem' ? 'fail' : ''}"><span class="faint">${esc(clock(r.at))}</span><span>${esc([cap(r.svc), r.op].filter(Boolean).join(': '))}${r.error ? `: ${esc(r.error)}` : ''}${r.text ? `: ${esc(r.text)}` : ''}${r.steps ? ` <span class="faint">[${esc(r.steps.join(', '))}]</span>` : ''}</span><span class="ms">${r.ms != null ? secs(r.ms) : ''}</span></li>`).join('')}</ol>` : ''}
     <h2>Occurrences${p.count > p.times.length ? ` <span class="num">latest ${p.times.length}</span>` : ''}</h2>
     <table><thead><tr><th>When</th><th>Who</th><th>Screen</th><th class="hide-s">Page build</th><th class="r hide-s">Ref</th></tr></thead><tbody>${few(times)}</tbody></table>${moreOf(times)}
@@ -329,14 +364,14 @@ async function setState(st) {
   say(`#${sel} ${st === 'open' ? 'reopened' : st}`);
   problems();
 }
-function move(d) { const l = shown(), i = l.findIndex(p => p.n === sel), n = l[Math.max(0, Math.min(l.length - 1, i + d))]; if (n && n.n !== sel) { sel = n.n; draw(); const el = document.querySelector('.t[aria-selected="true"]'); if (el) el.scrollIntoView({ block: 'nearest' }); } }
+function move(d) { const l = shown(), i = l.findIndex(p => holds(p, sel)), n = l[Math.max(0, Math.min(l.length - 1, i + d))]; if (n && n.n !== sel) { sel = n.n; draw(); const el = document.querySelector('.t[aria-selected="true"]'); if (el) el.scrollIntoView({ block: 'nearest' }); } }
 $('rows').addEventListener('click', (e) => { const t = e.target.closest('.t'); if (t) { sel = Number(t.dataset.n); draw(); } });
-$('detail').addEventListener('click', (e) => { const b = e.target.closest('[data-set]'); if (b) setState(b.dataset.set); });
-document.querySelector('.chips').addEventListener('click', (e) => { const b = e.target.closest('[data-f]'); if (b) { filter = b.dataset.f; draw(); } });
+$('detail').addEventListener('click', (e) => { const b = e.target.closest('[data-set]'); if (b) setState(b.dataset.set); const k = e.target.closest('[data-pick]'); if (k) { sel = Number(k.dataset.pick); draw(); } });
+document.querySelector('.chips').addEventListener('click', (e) => { const b = e.target.closest('[data-f]'); if (b) { if (b.dataset.f === 'span' && filter === 'span') period = 'week'; filter = b.dataset.f; sel = 0; draw(); } });
 $('find').addEventListener('input', (e) => { q = plain(e.target.value.trim()); draw(); });
 // Keys: J and K (or the arrows) move, F fixed, I ignore, / find.
 document.addEventListener('keydown', (e) => {
-  if (view !== 'problems' || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (view !== 'problems' || $('ask').open || e.ctrlKey || e.metaKey || e.altKey) return;
   const typing = /^(INPUT|TEXTAREA)$/.test(e.target.tagName);
   if (e.key === 'Escape' && typing) { e.target.blur(); return; }
   if (typing) return;
