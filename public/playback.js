@@ -2,7 +2,7 @@
 // quality, audio and subtitles.
 import { $, CHOOSE, esc, enc, anyPhone, onAnyPhoneChange, onPhone, onPhoneChange } from './util.js';
 import { markOf, markSays } from './mark.js';
-import { cardMeta, clearCard, keepMedia, keepPlaying, keepPosition, mediaButtons, skipTally } from './util.js';
+import { cardMeta, clearCard, keepMedia, keepPlaying, keepPosition, mediaButtons, mediaOver, skipTally } from './util.js';
 import { LEVEL_SAY, followerRows, goTo, levelSaid, levelSeg, ringedInitial, routeNow, rowLevel, rowSay, topStep } from './util.js';
 import { Player, setBoost, setCut, setMasterVolume, unlockAudio, supported, engineName, soundLines, pageSpeed, hevcDepth } from './player.js';
 import { LIFT_TOP, keepLift, liftAt, liftFor, liftHeard, liftLevel, liftOf, liftSource } from './lift.js';
@@ -634,7 +634,8 @@ export async function openPlayer(sk, id, here = false, opened = false) {
     if (player !== me || !current || current.live) return;
     if (await playNext(true) || player !== me) return;
     if (inBrowser(sk)) { leavePlayer(); return; } // (a service's title is over, and its page has nothing more of it to show)
-    if (wantNextEp()) countNext(); // (the next episode, after a count of ten: countNext)
+    if (!wantNextEp()) { mediaOver(); return; }
+    countNext(); // (the next episode, after a count of ten: countNext)
   });
   player.addEventListener('stall', () => { if (player === me) mark('s'); });
   player.addEventListener('asleep', (e) => { if (player === me) slept(e.detail); });

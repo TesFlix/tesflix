@@ -88,6 +88,22 @@ else {
       await press('pause'); await wait(300); ok(await paused(), '(paused for what follows)');
     }
 
+    // Ended with nothing to follow: let go, as closing it does. With a next episode counted to, held.
+    {
+      const end = async () => { await t.ev('pb.player.seek(pb.player.duration-2)'); await t.until('pb.player&&pb.player.state==="ended"', 20000); await wait(700); };
+      await t.ev('document.getElementById("p-play").click()'); await playing(); await end();
+      const gone = await silent(); await press('pause'); await wait(1500);
+      ok(gone && await silent() && await t.ev('pb.player.state') === 'ended', 'a video over with nothing to follow: the silence is let go, and a press starts nothing');
+      await t.ev('document.getElementById("p-play").click()'); await playing(); await wait(400); ok(!(await silent()), '…Play on the screen plays it again, and holds');
+      await t.ev('localStorage.setItem("tesflix.autoNext","true");pb.current.nextEp={id:"x",title:"Next one"}'); await end();
+      const held = !(await silent()); await t.ev('pb.current.nextDismissed=true;document.getElementById("un-cancel")&&document.getElementById("un-cancel").click();pb.current.nextEp=null');
+      ok(held, 'a video over with the next episode counted to: still held');
+      await t.ev('document.getElementById("p-play").click()'); await playing(); await t.ev('pb.player.pause()'); await wait(500); const was = await silent();
+      await t.ev('(async()=>{const u=performance.getEntriesByType("resource").map(x=>x.name).find(x=>/\\/music\\.js$/.test(x));(await import(u)).nextTrack(true);})()'); await wait(1300);
+      ok(!was && await silent(), 'the last song over with nothing to follow: let go too');
+      await t.ev('document.getElementById("p-play").click()'); await playing(); await t.ev('pb.player.pause()'); await wait(300);
+    }
+
     // What may tell another source chosen from a press: the page's focus and size around it, and when it was last touched.
     const [W, H] = await t.ev('[innerWidth,innerHeight]'), size = (h) => t.s('Emulation.setDeviceMetricsOverride', { width: W, height: h, deviceScaleFactor: 1, mobile: false });
     await t.ev('dispatchEvent(new PointerEvent("pointerdown"));dispatchEvent(new Event("blur"))'); await size(H - 200); await wait(1100);

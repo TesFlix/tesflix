@@ -177,9 +177,16 @@ let away = false, height = 0, askedAt = 0, lastSent = 0, askTimer = 0, anewTimer
 const typing = () => /^(INPUT|TEXTAREA)$/.test((document.activeElement || {}).tagName); // (the on-screen keyboard takes height too)
 const usedElse = () => { if (resting && isTesla) away = true; };
 function resized() { const h = innerHeight; if (h > height) away = false; else if (h < height && !typing()) usedElse(); height = h; }
+let over = false;
+/** What played has ended with nothing to follow: as if it were closed, the vehicle's media is let go until TesFlix plays again. */
+export function mediaOver() {
+  if (!keep || !keep.rest || !buttons || buttons.own || stateNow() !== 'paused') return;
+  begun(false); over = true;
+  keep.rest(true);
+}
 /** TesFlix plays or pauses anew: nothing was used since, and no second press is waited for. */
 function begun(on) {
-  resting = !on; away = false; clearTimeout(askTimer); clearTimeout(anewTimer);
+  resting = !on; away = false; over = false; clearTimeout(askTimer); clearTimeout(anewTimer);
   if (askedAt && pressAgain.say) pressAgain.say('');
   askedAt = 0;
 }
@@ -374,7 +381,7 @@ export function mediaButtons(h) {
   let skipped = 0;
   const on = (name, fn) => { try { navigator.mediaSession.setActionHandler(name, fn ? (d) => { lastAction = Date.now(); by('wheel'); const was = stateNow(); noteMedia(name, fn(d || {}) || 'done', was); } : null); } catch {} };
   // (Not held, Settings → Playback → Hold vehicle media: paused stays paused.)
-  const toggle = () => { if (!h.isPaused()) { h.pause(); return 'paused'; } if (!holding()) return 'nothing'; if (!plays(h)) return 'waiting for a second press'; begun(true); h.play(); return 'played'; };
+  const toggle = () => { if (!h.isPaused()) { h.pause(); return 'paused'; } if (!holding() || over) return 'nothing'; if (!plays(h)) return 'waiting for a second press'; begun(true); h.play(); return 'played'; };
   on('play', () => { h.play(); return 'played'; });
   on('pause', () => (Date.now() - skipped < 1000 ? 'nothing' : toggle()));
   // The vehicle's Now Playing card has a stop button for a web page, not a pause: a toggle, as pause is.

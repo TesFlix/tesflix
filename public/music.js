@@ -3,7 +3,7 @@ import { $, esc, enc, queueRows, queueTo, CHOOSE } from './util.js';
 import { act } from './actions.js';
 import { guestMusic } from './guest.js';
 import { askWhere, serverNow } from './follow.js';
-import { cardMeta, keepMedia, keepPlaying, keepPosition, mediaButtons, skipTally } from './util.js';
+import { cardMeta, keepMedia, keepPlaying, keepPosition, mediaButtons, mediaOver, skipTally } from './util.js';
 import { goTo, routeNow } from './util.js';
 import { Player, unlockAudio, audioContext, pageSpeed, soundHeard } from './player.js';
 import { HELD, backdrop, chrome, route } from './app.js';
@@ -353,7 +353,8 @@ export function nextTrack(auto) {
   else {
     // The last song: Up Next carries on (public/phones.js), from Next as much as at the song's end.
     if (auto) renderMusic();
-    if (!(music.afterLast && music.afterLast()) && !auto) toast('That was the last song');
+    if (music.afterLast && music.afterLast()) return;
+    if (auto) mediaOver(); else toast('That was the last song');
   }
 }
 export function prevTrack() {
