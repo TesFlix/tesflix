@@ -109,7 +109,7 @@ tr.clk { cursor: pointer; } tr.clk:hover td { background: var(--hover); }
 .ok-line { color: var(--fg-2); }
 pre.bundle { margin: 8px 0 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font: 12px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace; white-space: pre-wrap; color: #c9c9cf; max-height: 300px; overflow: auto; }
 /* sessions: one row each; a row opens to what happened along it */
-.bar.flat { padding: 0 0 10px; } .gap2 { margin: 10px 0 4px; } .over { overflow-x: auto; } .sess { min-width: 860px; } .w-when { width: 150px; }
+.bar.flat { padding: 0 0 10px; } .gap2 { margin: 10px 0 4px; } .over { overflow-x: auto; } .sess { min-width: 860px; } .w-when { width: 210px; }
 /* A session's bar: each stretch at its place in time, 2 px apart, never under 3 px. Colours checked on the dark pane
    (dataviz validator: starting, playing and stalled tell apart for colour-blind eyes too); the lower picture is the
    playing blue darker AND crossed by thin lines; paused a slanted hatch; stalled taller; an error an outline after an ×. */
@@ -145,13 +145,16 @@ pre.bundle { margin: 8px 0 0; padding: 10px 12px; border: 1px solid var(--line);
 .hover-tip span { color: var(--fg-2); }
 /* one line a row: the title gives way (cut, whole in its title), its service, the vehicle and the numbers don't; how it
    went breaks only between its phrases */
+/* A visit, and under it (opened) what was played in it. */
+.vis-b { padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; white-space: nowrap; } .vis-b::before { content: ""; display: inline-block; width: 6px; height: 6px; margin: 0 8px 2px 1px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; rotate: -45deg; transition: rotate .15s; } .vis-b[aria-expanded="true"]::before { rotate: 45deg; }
+.sess tr.in td:first-child { padding-left: 24px; }
 .sess td.what { width: 100%; max-width: 0; } .wt { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
 .wt b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .wt span { flex: none; white-space: nowrap; }
 .sess td.veh, .sess td.went { white-space: nowrap; } .dot.unk { background: var(--fg-3); }
 @media (max-width: 1500px) { .sess td.veh, .sess td.went { white-space: normal; } } /* (narrower: these two wrap between their phrases, so the title keeps some room) */
 /* a session of several starts opens to them, each opening to its own details */
 .starts { display: grid; gap: 1px; max-width: 900px; margin-bottom: 6px; } .sdet { padding: 2px 8px 10px; }
-.srow { display: grid; grid-template-columns: 130px 80px minmax(0, 1fr); gap: 10px; width: 100%; padding: 5px 8px; border: 0; border-radius: 6px; background: none; text-align: left; }
+.srow { display: grid; grid-template-columns: 200px 80px minmax(0, 1fr); gap: 10px; width: 100%; padding: 5px 8px; border: 0; border-radius: 6px; background: none; text-align: left; }
 .srow:hover, .srow[aria-expanded="true"] { background: var(--hover); }
 .sx { padding: 6px 0 12px; } .sx p { margin: 0; max-width: 80ch; } .sx .facts { margin-top: 12px; } .sx .acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .live { color: var(--good); font-weight: 600; } a.btn { display: inline-flex; align-items: center; color: inherit; text-decoration: none; }

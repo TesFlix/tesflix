@@ -56,6 +56,7 @@ import * as ytchannel from './lib/ytchannel.js';
 import * as guestgames from './lib/guestgames.js';
 import * as telemetry from './lib/games/telemetry.js';
 import * as sessions from './lib/sessions.js';
+import * as visits from './lib/visits.js';
 import * as pace from './lib/pace.js';
 import * as who from './lib/who.js';
 import * as friends from './lib/friends.js';
@@ -2475,6 +2476,7 @@ function stopRest(code, step) {
   step(() => log.flush());
   step(() => tickets.flush());
   step(() => sessions.flush());
+  step(() => visits.flush());
   step(() => warm.flush());
   step(() => config.save());
   setTimeout(() => process.exit(code), 800); // time for Plex to hear "stop" and game helpers to end

@@ -1,0 +1,83 @@
+// Visits (lib/visits.js): who was here, from when to when, kept over a restart and short absences; and as the admin page
+// shows them, in Live and over the sessions played in them (a real Chrome, skipped without one).
+// Usage: node test/visits-test.mjs   (part of npm test)     SHOTS=<folder>: pictures of both views.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { DESK, VEHICLE, findChrome, openTab, startChrome, wait } from './headless-chrome.mjs';
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tesflix-visits-')), PORT = 18198, BASE = `http://127.0.0.1:${PORT}`;
+Object.assign(process.env, { CONFIG_DIR: dir, PORT: String(PORT), ACCESS_CODE: 'DEV', UPDATE_CHECK: '0', YTDLP_AUTOUPDATE: '0', PUBLIC_URL: '', TEST_SOURCE: '1', ALLOWED_USERS: 'boss@example.com', SPOTIFY: '0', NETFLIX: '0', PRIMEVIDEO: '0', APPLETV: '0', PLEX_URL: 'http://127.0.0.1:9' });
+let failed = 0;
+const ok = (cond, what) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${what}`); if (!cond) failed++; };
+const MIN = 60e3, now = Date.now(), CAR = 'screen-aaaa-0001', car = CAR.slice(0, 12);
+// Kept from before this server started: a visit it stopped during (two minutes ago), and one from yesterday.
+fs.writeFileSync(path.join(dir, 'visits.json'), JSON.stringify({ list: [{ id: 'yester', who: 'owner', car, start: now - 1500 * MIN, end: now - 1425 * MIN }, { id: 'before', who: 'owner', car, start: now - 45 * MIN, end: now - 2 * MIN }] }));
+const video = (sid, title, start, mins, more = {}) => ({ sid, who: 'owner', car, kind: 'video', svc: 'youtube', title, sub: 'A channel', start, end: start + mins * MIN, secs: mins * 60, done: true, drawn: 1000, dropped: 0, over: 0, stalls: 0, reconnects: 0, songs: 0, errors: 0, tl: [[0, 'p']], waitLooked: true, ...more });
+fs.writeFileSync(path.join(dir, 'sessions.json'), JSON.stringify({ list: [video('s0', 'Long before visits', now - 4000 * MIN, 30), video('s1', 'Harbor Lights', now - 1499 * MIN, 20), video('s2', 'Paper Boats', now - 1470 * MIN, 30, { reconnects: 2 }), video('s3', 'The Long Road', now - 40 * MIN, 25)] }));
+const visits = await import('../lib/visits.js');
+
+const scr = (id, who = { role: 'owner' }) => ({ id, who, state: {} }), friend = { role: 'friend', uid: 42 };
+visits.look([scr('other-screen-1', friend), scr('nobody', null)], now);
+visits.look([scr('other-screen-1', friend)], now + 20e3);
+ok(visits.list().length === 3 && visits.list()[0].who === 'friend:42' && visits.list()[0].end - visits.list()[0].start === 20e3, 'a screen that opens begins a visit, which goes on while it is there; one nobody is signed in on has none');
+visits.look([scr('other-screen-1', friend)], now + 5 * MIN);
+ok(visits.list().length === 3, 'gone less than five minutes: the same visit');
+visits.look([scr('other-screen-1', friend)], now + 11 * MIN);
+ok(visits.list().length === 4 && visits.current('friend:42', 'other-screen-1', now + 12 * MIN).start === now + 11 * MIN && visits.current('friend:42', 'other-screen-1', now + 20 * MIN) === null, 'gone longer: the next is a new one, and then it is over');
+visits.look([scr('other-screen-1')], now + 11 * MIN + 1e3);
+ok(visits.list().length === 5, 'another person on the same screen is another visit');
+ok(visits.of({ who: 'owner', car, start: now - 1470 * MIN }).id === 'yester' && visits.of({ who: 'owner', car: '', start: now - 1470 * MIN }).id === 'yester' && !visits.of({ who: 'owner', car, start: now - 4000 * MIN }) && !visits.of({ who: 'friend:42', car, start: now - 1470 * MIN }), 'a session belongs to the visit it began in, of the same person and screen');
+visits.flush();
+const disk = JSON.parse(fs.readFileSync(path.join(dir, 'visits.json'), 'utf8')).list;
+ok(disk.length === 5 && Object.keys(disk[0]).sort().join() === 'car,end,id,start,who', 'they are written out, with no name or title');
+// (the made-up ones go again: the page below is read with the kept ones only)
+for (const v of visits.list()) if (!['yester', 'before'].includes(v.id)) { v.start = v.end = now - 50 * 864e5; }
+
+await import('../server.js');
+const { startSession } = await import('../lib/auth.js');
+for (let i = 0; i < 60; i++) { try { if ((await fetch(`${BASE}/healthz`)).status) break; } catch {} await wait(100); }
+const chrome = findChrome();
+if (!chrome) console.log('(no Chrome here: the pages were not looked at)');
+else {
+  let cookie = '';
+  startSession({ get: () => '' }, { cookie: (n, v) => { cookie = `${n}=${v}`; } }, 'boss@example.com', { ident: { provider: 'plex', id: 'uuid-boss', email: 'boss@example.com', username: 'boss' } });
+  const shots = process.env.SHOTS, br = await startChrome(chrome, ['--autoplay-policy=no-user-gesture-required']);
+  const tab = async (d) => { const t = await openTab(br, d, { base: BASE }); await t.s('Network.setCookie', { name: cookie.split('=')[0], value: cookie.slice(cookie.indexOf('=') + 1), url: BASE }); return t; };
+  const shot = async (t, name) => { if (shots) fs.writeFileSync(path.join(shots, `${name}.png`), Buffer.from((await t.s('Page.captureScreenshot', { format: 'png' })).data, 'base64')); };
+  try {
+    const t = await tab(VEHICLE), a = await tab(DESK);
+    await t.s('Page.addScriptToEvaluateOnNewDocument', { source: `try{for(const k of ['tesflix.carId'])localStorage.setItem(k,JSON.stringify(${JSON.stringify(CAR)}))}catch{}` });
+    await t.go(''); await t.until('!!document.querySelector("#dock a")', 10000); await wait(800);
+    const online = (await import('../lib/remote.js')).online();
+    console.log('     screens:', JSON.stringify(online.map(c => c.id)));
+    await a.go('admin#live'); await a.until('document.querySelector("#live-in h2")', 15000); await wait(300);
+    const idle = await a.ev('document.querySelector(".lv-idle").innerText');
+    ok(/here since .*, 45 min, played 25 min/.test(idle), `Live: here and not playing says since when, over the restart (${idle.replace(/\s+/g, ' ').slice(0, 120)})`);
+    await shot(a, 'live-idle');
+    await t.ev('location.hash="#/play/test/test"'); await a.until('document.querySelector("#lv-rows .lv-who")', 20000); await wait(500);
+    const head = await a.ev('document.querySelector("#lv-rows .lv-who").innerText.replace(/\\s+/g," ")+" | "+document.querySelector("#lv-rows .lv-s").innerText.replace(/\\s+/g," ")');
+    ok(/1 screen, here since .*, 45 min, played 25 min/.test(head) && /this video since/.test(head), `Live: …and while it plays, with the video’s own beside it (${head.slice(0, 170)})`);
+    await shot(a, 'live-playing');
+
+    await a.ev('[...document.querySelectorAll(".rail button")].find(b=>/^Sessions/.test(b.textContent)).click()'); await a.until('document.querySelector("#sessions-in tr.vis")', 15000); await wait(300);
+    const rows = () => a.ev('[...document.querySelectorAll("#sessions-in .sess tbody tr.clk")].filter(r=>r.offsetParent).map(r=>r.innerText.replace(/\\s+/g," ").trim())');
+    const shut = await rows();
+    ok(shut.length === 3 && /to now .*1 video.* here now/.test(shut[0]) && /Yesterday|\d/.test(shut[1]) && /2 videos.*played 50 min.*1 h 15 min.*1 of 2 rough/.test(shut[1]) && /Long before visits/.test(shut[2]), `Sessions: a row a visit, and what came before visits on its own (${shut.join(' | ')})`);
+    await shot(a, 'sessions-shut');
+    await a.ev('document.querySelectorAll("#sessions-in .vis-b")[1].click()'); await wait(200);
+    const open = await rows();
+    ok(open.length === 5 && /Harbor Lights/.test(open[2]) && /Paper Boats/.test(open[3]) && / to .*[ap]m/.test(open[2]), `a visit opens to what was played in it, in order, each from when to when (${open[2]})`);
+    await a.ev('document.querySelectorAll("#sessions-in tr.in:not(.exp)")[1].click()'); await wait(200);
+    ok(await a.ev('[...document.querySelectorAll("#sessions-in tr.exp")].filter(r=>!r.hidden).length') === 1, '…and a session to its own record, as before');
+    await shot(a, 'sessions-open');
+    await a.ev('document.querySelectorAll("#sessions-in .vis-b")[1].click()'); await wait(200);
+    ok((await rows()).length === 3 && await a.ev('[...document.querySelectorAll("#sessions-in tr.exp")].every(r=>r.hidden)'), 'put away again, with what was open in it');
+    await a.ev('document.querySelector("#sessions-in [data-rough]").click()'); await wait(700);
+    const rough = await rows();
+    ok(rough.length === 2 && /Paper Boats/.test(rough[1]), `Rough only: the visits it happened in, open (${rough.length})`);
+    ok(!a.errors.length && !t.errors.length, `no errors on the pages${a.errors.length ? ` (${a.errors.join('; ')})` : ''}`);
+  } finally { await br.cleanup(); }
+}
+console.log(failed ? `\n${failed} failed` : '\nall passed');
+process.exit(failed ? 1 : 0);

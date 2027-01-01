@@ -117,6 +117,8 @@ function spark(a, w = 72, max = liveMax) {
   const line = a.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join(' ');
   return `<svg class="lv-spark" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" data-v="${a.join(',')}" role="img" aria-label="The last two minutes, ${esc(rateText(a[a.length - 1]))} now"><path class="a" d="${line} L${w} ${h} L0 ${h} Z"></path><path class="l" d="${line}"></path><circle cx="${w}" cy="${y(a[a.length - 1]).toFixed(1)}" r="2.5"></circle></svg>`;
 }
+// A visit (lib/visits.js): since when, how long, and how much of it was watched, heard or played.
+const visitText = (v, watched = true) => !v ? '' : `here since ${sameDay(v.start, Date.now()) ? '' : `${date(v.start)}, `}${clock(v.start)}, ${mins(Math.max(0, Math.round((Date.now() - v.start) / 1000)))}${watched && v.watched >= 60 ? `, played ${mins(v.watched)}` : ''}`;
 const two = (a, b) => `<div class="lv-2"><span>${a}</span><span>${b || ''}</span></div>`;
 function howCells(h) {
   if (!h) return ['<span class="faint">not known</span>', ''];
@@ -141,7 +143,7 @@ function screenRows(x, rows, depth = 0, last = true) {
   const lately = x.lately ? `<div class="lv-2"><span><span class="dot warn"></span>${x.lately.stalls ? `Stalled ${times(x.lately.stalls)}` : plural(x.lately.problems, 'problem')}</span><span class="faint">${esc(span(Math.max(1, (Date.now() - x.lately.last) / 1000)).replace('under two minutes', 'just now'))}${x.lately.stalls && x.lately.problems ? `, ${plural(x.lately.problems, 'problem')}` : ''}${x.lately.ticket ? `, <button class="link" data-open="${x.lately.ticket}">#${x.lately.ticket}</button>` : ''}</span></div>` : 'none';
   const [h1, h2] = howCells(x.how);
   rows.push({ k: `s${x.key}`, cls: `lv-s ${depth ? 'lv-kid' : ''} ${depth && !last ? 'lv-mid' : ''}`, model: shows || x.following ? x : null, cells: [
-    two(`<b>${esc(x.name)}</b>, ${esc(role)}`, `<span class="faint">${esc([at, x.key, x.since ? `since ${clock(x.since)}` : ''].filter(Boolean).join(', '))}</span>`),
+    two(`<b>${esc(x.name)}</b>, ${esc(role)}`, `<span class="faint">${esc([at, x.key, depth || x.many ? visitText(x.visit) : '', x.since ? `${x.view === 'player' ? 'this video since' : 'playing since'} ${clock(x.since)}` : ''].filter(Boolean).join(', '))}</span>`),
     what, shows || x.following ? posCell(x) : '', x.how ? two(h1, h2) : shows ? '<span class="faint">nothing sent now</span>' : '',
     x.following ? '<span class="faint">none</span>' : x.how && x.how.kind !== 'game' ? (x.srv ? srvText(x.srv) : '<span class="faint">not known</span>') : '',
     `<div class="lv-out">${spark(x.series)}<b>${rateText(x.rate)}</b></div>`, `<span class="lv-pb ${x.lately ? 'hit' : ''}">${lately}</span>`] });
@@ -161,7 +163,10 @@ function liveRowsOf(d) {
   for (const p of d.people) {
     const all = p.screens.flatMap(s => [s, ...(s.followers || [])]), devs = all.flatMap(s => s.devices || []), phones = all.flatMap(s => s.phones || []);
     const sum = [plural(all.length, 'screen'), ...devs.map(x => x.name), ...(phones.length ? [phones.length === 1 ? 'a phone remote' : `${phones.length} phone remotes`] : [])].join(', ').replace(/, ([^,]*)$/, ' and $1');
-    rows.push({ k: `h${p.who}`, cls: 'lv-who', head: true, cells: [`<b>${esc(p.name)}</b><span class="muted lv-sum">${esc(sum)}</span>`, `<b class="nowrap">${rateText(p.rate)}</b>`, ''] });
+    // (One screen: its visit beside the name. More: since the first of them came, and each says its own.)
+    const came = all.filter(s => s.visit).sort((a, b) => a.visit.start - b.visit.start)[0];
+    for (const s of all) s.many = all.length > 1;
+    rows.push({ k: `h${p.who}`, cls: 'lv-who', head: true, cells: [`<b>${esc(p.name)}</b><span class="muted lv-sum">${esc([sum, came ? visitText(came.visit, all.length === 1) : ''].filter(Boolean).join(', '))}</span>`, `<b class="nowrap">${rateText(p.rate)}</b>`, ''] });
     p.screens.forEach(s => screenRows(s, rows));
     for (const b of p.browsers) rows.push({ k: `b${p.who}${b.svc}`, cls: 'lv-s lv-box', cells: [two(`<b>${esc(b.svc)}</b>, hidden browser ${b.slot} of ${b.of}`, `<span class="faint">${b.starting ? 'starting' : `open, unused ${esc(b.unused < 60e3 ? 'under a minute' : span(b.unused / 1000))}`}</span>`), '', '', '', srvText(b.srv), '', ''] });
   }
@@ -180,7 +185,7 @@ function drawLive() {
     ['Memory in use', mem ? `<b>${(mem.usedMb / 1024).toFixed(1)} GB</b> <span class="muted">of ${(mem.limitMb / 1024).toFixed(0)} GB${mem.of === 'machine' ? ' on this machine' : ''}${sv.browsersMb ? `, hidden browsers ${(sv.browsersMb / 1024).toFixed(1)} GB` : ''}</span>` : '<span class="faint">not known yet</span>'],
     ['Sending now', `<span class="lv-sp"><b>${rateText(sv.sending)}</b>${spark(sv.series, 96, Math.max(10, ...sv.series) * 1.15)}</span>`],
   ];
-  const rows = liveRowsOf(d), idleHtml = d.idle.length ? `<h2>Here, not playing</h2><table class="lv-idle"><tbody>${d.idle.map(p => `<tr data-k="i${esc(p.who)}"><td><b>${esc(p.name)}</b></td><td>${esc(p.screens.map(s => `${s.name}, ${s.role === 'following' ? 'joined screen' : 'main screen'} ${s.key}`).join('; '))}</td><td>${p.browsers.length ? esc(p.browsers.map(b => `${b.svc}’s hidden browser ${b.slot} of ${b.of}, open`).join('; ')) : ''}</td><td class="r">${esc(p.browsers.map(b => b.srv && b.srv.mb ? `${b.srv.mb} MB` : '').filter(Boolean).join(', '))}</td></tr>`).join('')}</tbody></table>` : '';
+  const rows = liveRowsOf(d), idleHtml = d.idle.length ? `<h2>Here, not playing</h2><table class="lv-idle"><tbody>${d.idle.map(p => `<tr data-k="i${esc(p.who)}"><td><b>${esc(p.name)}</b></td><td>${p.screens.map(s => two(esc(`${s.name}, ${s.role === 'following' ? 'joined screen' : 'main screen'} ${s.key}`), `<span class="faint">${esc(visitText(s.visit))}</span>`)).join('')}</td><td>${p.browsers.length ? esc(p.browsers.map(b => `${b.svc}’s hidden browser ${b.slot} of ${b.of}, open`).join('; ')) : ''}</td><td class="r">${esc(p.browsers.map(b => b.srv && b.srv.mb ? `${b.srv.mb} MB` : '').filter(Boolean).join(', '))}</td></tr>`).join('')}</tbody></table>` : '';
   const sig = [n, rows.map(r => `${r.k}|${r.cls}`).join(','), d.idle.map(p => p.who).join(',')].join('#');
   liveRows = new Map(rows.filter(r => r.model).map(r => [r.k, r.model]));
   if (sig === liveSig && $('lv-rows')) {
@@ -579,6 +584,7 @@ async function server() {
 // ---- Sessions -----------------------------------------------------------------------------------------------------
 // Each video, sitting of music and game: one row that opens to what happened along it. Only what was recorded is
 // shown: a row with no timeline has no strip, and a game's record doesn't say which vehicle.
+const sOpen = new Map(); // (the visits opened or closed by hand, by id: lib/visits.js)
 let sData = null, sKind = 'all', sRough = false, sWho = 'all';
 const mins = (s) => s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.round(s % 3600 / 60)} min` : s >= 60 ? `${Math.round(s / 60)} min` : `${s || 0} s`;
 const SEG = { wait: 'Starting', ok: 'Playing', low: 'Playing at a lower picture', stall: 'Stalled', pause: 'Paused', error: 'Stopped by an error', end: 'After its end', asleep: 'Page asleep', gap: 'Not recorded', lag: 'Slow to respond', slow: 'Pictures lost' };
@@ -645,7 +651,24 @@ document.addEventListener('scroll', () => { $('tip').hidden = true; }, true);
 function drawSessions() {
   const el = $('sessions-in'), d = sData, list = d.list, n = d.counts, who = d.people;
   const chip = (attr, v, label, on, c) => `<button data-${attr}="${esc(v)}" aria-pressed="${on}">${esc(label)}${c == null ? '' : `<i>${c}</i>`}</button>`;
-  const at = (x) => `${dayOf(x.at).replace(/^(\w+day), /, '')} ${clock(x.at)}`;
+  // From when to when: "Today 7:01 to 7:46 pm"; one still going, "to now".
+  const til = (x, on) => { const a = clock(x.at), b = clock(x.end), half = / [ap]m$/; return `${dayOf(x.at).replace(/^(\w+day), /, '')} ${on ? `${a} to now` : a === b && sameDay(x.at, x.end) ? a : `${sameDay(x.at, x.end) && (a.match(half) || [1])[0] === (b.match(half) || [2])[0] ? a.replace(half, '') : a} to ${sameDay(x.at, x.end) ? '' : `${date(x.end)} `}${b}`}`; };
+  const screenHtml = (v) => phrases(v ? [v.kind, vehicleText({ ...v, kind: '' }).replace(/^, /, '') + (pixels(v) ? `, ${pixels(v)}` : '')] : [], ', ') || '<span class="faint">not recorded</span>';
+  // The visits, each over what was played in it; what was played before visits were recorded is a row of its own.
+  const visits = d.visits || [], held = new Set(visits.map(v => v.id)), isOpen = (v) => sOpen.get(v.id) ?? (sRough || sKind !== 'all');
+  const KINDS = { video: 'video', music: 'sitting of music', game: 'game' };
+  const visitRow = (v) => `
+      <tr class="clk vis" data-visit="${esc(v.id)}"><td class="nowrap">${esc(til(v, v.here))}</td><td class="nowrap"><b>${esc(v.name)}</b></td>
+        <td class="what"><div class="wt">${v.n ? `<button class="vis-b" data-vis="${esc(v.id)}" aria-expanded="${isOpen(v)}">${esc(Object.keys(KINDS).filter(k => v.kinds[k]).map(k => plural(v.kinds[k], KINDS[k], k === 'music' ? 'sittings of music' : undefined)).join(', '))}</button><span class="muted">played ${mins(v.secs)}</span>` : '<span class="faint">Nothing played</span>'}</div></td><td class="muted veh">${screenHtml(v.vehicle)}</td>
+        <td class="r nowrap">${v.here ? `<span class="live">${mins(Math.round((v.end - v.at) / 1000))}, here now</span>` : mins(Math.round((v.end - v.at) / 1000))}</td><td></td><td class="went">${v.rough ? `<span class="nowrap"><span class="dot warn"></span>${v.rough} of ${v.n} rough</span>` : v.n ? 'None rough' : ''}</td></tr>`;
+  const row = (x, i, v) => `
+      <tr class="clk${v ? ' in' : ''}" data-x="${i}"${v ? ` data-in="${esc(v.id)}"${isOpen(v) ? '' : ' hidden'}` : ''}><td class="muted nowrap">${esc(til(x, x.going))}</td><td class="nowrap">${v ? '' : esc(x.name) || '<span class="faint">not recorded</span>'}</td>
+        <td class="what"${v ? ' colspan="2"' : ''} title="${esc([x.what, x.svc].filter(Boolean).join(' · '))}"><div class="wt">${x.what ? `<b>${esc(x.what)}</b>` : ''}<span class="muted">${esc(x.svc)}</span></div></td>${v ? '' : `<td class="muted veh">${screenHtml(x.vehicle)}</td>`}
+        <td class="r nowrap">${x.going ? `<span class="live">${mins(x.secs)}, playing</span>` : mins(x.secs)}${x.starts ? ` <span class="faint">· ${x.starts} starts</span>` : ''}</td><td class="r nowrap">${x.wait == null ? '' : `${(x.wait / 1000).toFixed(1)} s`}</td>
+        <td class="went">${wentHtml(x)}${x.ticket ? ` <button class="link" data-open="${x.ticket}">#${x.ticket}</button>` : ''}</td></tr>
+      <tr class="exp" id="sx-${i}"${v ? ` data-in="${esc(v.id)}"` : ''} hidden><td colspan="7"><div class="sx">
+        ${x.parts ? `<div class="starts">${x.parts.map((p, j) => `<div class="start"><button class="srow" data-part="${i}.${j}" aria-expanded="false"><span class="nowrap">${esc(til(p, p.going))}</span><span class="nowrap">${mins(p.secs)}</span><span>${wentHtml(p)}</span></button>
+          <div class="sdet" id="sp-${i}-${j}" hidden>${sessionDetails(p, `${i}.${j}`)}</div></div>`).join('')}</div>` : sessionDetails(x, i)}</div></td></tr>`;
   el.innerHTML = `<div class="bar flat"><h1>Sessions</h1>
       <div class="chips" role="group" aria-label="Kind">${[['all', 'All'], ['video', 'Video'], ['music', 'Music'], ['game', 'Games']].map(([k, l]) => chip('sk', k, l, k === sKind, n[k])).join('')}</div>
       <div class="chips">${chip('rough', '1', 'Rough only', sRough, n.rough)}</div>
@@ -654,15 +677,8 @@ function drawSessions() {
     </div>
     <p class="muted gap2">${!d.since ? 'Nothing has been watched, heard or played since sessions began to be kept.' : `Since ${esc(date(d.since))}: ${plural(list.length, 'session')}, ${mins(d.secs)}. ${d.smooth} went smoothly; ${d.rough === 1 ? '1 was' : `${d.rough} were`} rough${d.unknown ? `; ${d.unknown} not measured` : ''}.`}</p>
     ${d.since && d.charts ? sessionChartsHtml(d.charts) : ''}
-    ${d.since ? `<h2>Each session</h2><div class="over"><table class="sess"><thead><tr><th class="w-when">When</th><th>Who</th><th>What</th><th>Vehicle</th><th class="r">Length</th><th class="r">Wait to start</th><th>How it went</th></tr></thead><tbody>${list.map((x, i) => `
-      <tr class="clk" data-x="${i}"><td class="muted nowrap">${esc(at(x))}</td><td class="nowrap">${esc(x.name) || '<span class="faint">not recorded</span>'}</td>
-        <td class="what" title="${esc([x.what, x.svc].filter(Boolean).join(' · '))}"><div class="wt">${x.what ? `<b>${esc(x.what)}</b>` : ''}<span class="muted">${esc(x.svc)}</span></div></td><td class="muted veh">${phrases(x.vehicle ? [x.vehicle.kind, vehicleText({ ...x.vehicle, kind: '' }).replace(/^, /, '') + (pixels(x.vehicle) ? `, ${pixels(x.vehicle)}` : '')] : [], ', ') || '<span class="faint">not recorded</span>'}</td>
-        <td class="r nowrap">${x.going ? `<span class="live">${mins(x.secs)}, playing</span>` : mins(x.secs)}${x.starts ? ` <span class="faint">· ${x.starts} starts</span>` : ''}</td><td class="r nowrap">${x.wait == null ? '' : `${(x.wait / 1000).toFixed(1)} s`}</td>
-        <td class="went">${wentHtml(x)}${x.ticket ? ` <button class="link" data-open="${x.ticket}">#${x.ticket}</button>` : ''}</td></tr>
-      <tr class="exp" id="sx-${i}" hidden><td colspan="7"><div class="sx">
-        ${x.parts ? `<div class="starts">${x.parts.map((p, j) => `<div class="start"><button class="srow" data-part="${i}.${j}" aria-expanded="false"><span class="nowrap">${esc(at(p))}</span><span class="nowrap">${mins(p.secs)}</span><span>${wentHtml(p)}</span></button>
-          <div class="sdet" id="sp-${i}-${j}" hidden>${sessionDetails(p, `${i}.${j}`)}</div></div>`).join('')}</div>` : sessionDetails(x, i)}</div></td></tr>`).join('') || '<tr><td colspan="7" class="muted">No session fits.</td></tr>'}</tbody></table></div>
-    <p class="faint read gap2">Kept 30 days. A session is one video, one game, or one sitting of music; a title started again on the same screen within five minutes is one session. “Rough” is more than 1% of pictures dropped that the screen could have drawn, a stall over two seconds, a reconnect, or an end by an error; for a game, a freeze over two seconds, more than five breaks in the sound, a usual delay over 100 ms, or more than 20% of its pictures lost on the way. A game’s delay leaves out the PC’s or service’s own encoding, which isn’t measured.</p>` : ''}`;
+    ${d.since || visits.length ? `<h2>Each visit</h2><div class="over"><table class="sess"><thead><tr><th class="w-when">When</th><th>Who</th><th>What</th><th>Vehicle</th><th class="r">Length</th><th class="r">Wait to start</th><th>How it went</th></tr></thead><tbody>${[...visits.map(v => ({ at: v.at, html: () => visitRow(v) + list.map((x, i) => (x.visit === v.id ? row(x, i, v) : '')).reverse().join('') })), ...list.map((x, i) => (held.has(x.visit) ? null : { at: x.at, html: () => row(x, i) })).filter(Boolean)].sort((a, b) => b.at - a.at).map(r => r.html()).join('') || '<tr><td colspan="7" class="muted">No session fits.</td></tr>'}</tbody></table></div>
+    <p class="faint read gap2">Kept 30 days. A visit is from opening TesFlix on a screen until it has been gone five minutes; one under a minute with nothing played is left out. What was played before visits were recorded stands on its own. A session is one video, one game, or one sitting of music; a title started again on the same screen within five minutes is one session. “Rough” is more than 1% of pictures dropped that the screen could have drawn, a stall over two seconds, a reconnect, or an end by an error; for a game, a freeze over two seconds, more than five breaks in the sound, a usual delay over 100 ms, or more than 20% of its pictures lost on the way. A game’s delay leaves out the PC’s or service’s own encoding, which isn’t measured.</p>` : ''}`;
   placeBars(el); widths(el);
   el._list = list;
   if (d.since && d.charts) { redraw = () => sessionCharts(d.charts); redraw(); widths(el); }
@@ -694,11 +710,18 @@ function sessionCharts(c) {
   const WD = ['Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays', 'Sundays'];
   tableView($('ss-hn'), $('ss-hl'), ['Weekday', ...Array.from({ length: 8 }, (_, k) => `${hourName(k * 3)} to ${hourName(k * 3 + 3)}`)], WD.map((w, d) => [w, ...Array.from({ length: 8 }, (_, k) => { const m = grid[d].slice(k * 3, k * 3 + 3).reduce((a, b) => a + b, 0); return m ? hm(m) : '0'; })]));
 }
+// A visit's own sessions shown or put away (each keeps to its own row: what it opens to is put away with it).
+function openVisit(tr) {
+  const b = tr.querySelector('.vis-b'); if (!b) return;
+  const on = b.getAttribute('aria-expanded') !== 'true';
+  sOpen.set(tr.dataset.visit, on); b.setAttribute('aria-expanded', String(on));
+  for (const x of $('sessions-in').querySelectorAll(`tr[data-in="${CSS.escape(tr.dataset.visit)}"]`)) x.hidden = !on || x.classList.contains('exp');
+}
 $('sessions-in').addEventListener('click', (e) => {
-  const k = e.target.closest('[data-sk]'); if (k) { sKind = k.dataset.sk; return sessions(); }
+  const k = e.target.closest('[data-sk]'); if (k) { sKind = k.dataset.sk; sOpen.clear(); return sessions(); }
   const w = e.target.closest('[data-sw]'); if (w) { sWho = w.dataset.sw; return sessions(); }
   const rg = e.target.closest('[data-sr]'); if (rg) { sRange = Number(rg.dataset.sr); return drawSessions(); }
-  if (e.target.closest('[data-rough]')) { sRough = !sRough; return sessions(); }
+  if (e.target.closest('[data-rough]')) { sRough = !sRough; sOpen.clear(); return sessions(); }
   const sp = e.target.closest('[data-part]');
   if (sp) { const [i, j] = sp.dataset.part.split('.'), d = $(`sp-${i}-${j}`); d.hidden = !d.hidden; sp.setAttribute('aria-expanded', String(!d.hidden)); return; }
   const c = e.target.closest('[data-copys]');
@@ -711,7 +734,9 @@ $('sessions-in').addEventListener('click', (e) => {
     if (navigator.clipboard) navigator.clipboard.writeText(text).catch(() => {});
     return say('Copied.');
   }
+  const vb = e.target.closest('[data-vis]'); if (vb) return openVisit(vb.closest('tr'));
   if (e.target.closest('a, button')) return;
+  const vr = e.target.closest('tr.vis'); if (vr) return openVisit(vr);
   const r = e.target.closest('tr.clk'); if (r) { const x = $(`sx-${r.dataset.x}`); x.hidden = !x.hidden; }
 });
 
