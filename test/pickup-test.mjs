@@ -165,6 +165,9 @@ else {
     const ready = async (tab, build) => { for (let i = 0; i < 80; i++) { try { if (await tab.ev(mods) && await tab.ev(`core.session.authed && core.myBuild().startsWith(${JSON.stringify(build)})`)) return true; } catch {} await wait(250); } return false; };
     const button = (tab, js) => tab.ev(`(() => { const b = document.createElement('button'); b.id = 'try-it'; b.style.cssText = 'position:fixed;left:40px;top:300px;width:200px;height:80px;z-index:99999'; b.onclick = () => { b.remove(); ${js}; }; document.body.append(b); })()`);
     const OLD = 'aaaaaa1', NEW = 'bbbbbb2', playing = 'window.pb && pb.player && pb.player.state === "playing"';
+    // Awake again with its film still held: the picture catches up with the sound through what came due meanwhile (2027-01-01).
+    const nod = await held.ev(`(async () => { const p = pb.player, s = p.stats, was = { d: s.dropped, u: s.unseen }; p.ranAt -= 20000; const end = performance.now() + 3000; while (performance.now() < end); await new Promise(r => setTimeout(r, 4000)); const n = s.drawn; await new Promise(r => setTimeout(r, 1000)); return { s: p.state, slept: s.slept, dropped: s.dropped - was.d, unseen: s.unseen - was.u, drawn: s.drawn - n }; })()`);
+    ok(nod.s === 'playing' && nod.slept > 15 && nod.unseen > 20 && nod.dropped < 12 && nod.drawn > 10, `the pictures a waking page catches up through aren’t called dropped, and those after count again (${JSON.stringify(nod)})`);
     await Promise.all([film, paused, held].map(t => t.go('healthz')));
     await stop(); await begin(OLD);
     const page = async () => {

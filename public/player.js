@@ -1053,6 +1053,7 @@ export class Player extends EventTarget {
     if (!from || now - from < ASLEEP_MS || this.destroyed || this.state === 'idle' || this.state === 'ended') return false;
     const n = (now - from) / 1000, last = s.troubles[s.troubles.length - 1];
     s.slept += n;
+    this.away = true; // (the picture catches up, as when back in view: `unseen`, not dropped)
     if (last && last[1] === 'a' && (from - s.since) / 1000 - last[0] < 2) { last[0] = Math.round((now - s.since) / 1000); last[3] = Math.round(last[3] + n); } // (still asleep, but for a turn now and then)
     else this._trouble('a', '', n);
     this._emit('asleep', { from, to: now });

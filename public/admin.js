@@ -409,7 +409,7 @@ async function people(who) {
   status(last.status);
   if (!last.people.some(p => p.who === who)) who = last.people[0].who;
   history.replaceState(null, '', `#people/${who}`);
-  el.innerHTML = `<div class="split"><div class="list"><div class="top"><h1>People</h1></div><table class="pick"><thead><tr><th>Person</th><th>Last here</th><th class="r" title="This month">Watched</th><th class="r hide-s" title="This month">Data</th><th class="r">Open problems</th></tr></thead><tbody>${last.people.map(p => `<tr class="clk" data-who="${esc(p.who)}" aria-selected="${p.who === who}"><td><button class="plain"><b>${esc(p.name)}</b></button></td>
+  el.innerHTML = `<div class="split"><div class="list"><div class="top"><h1>People</h1></div><table class="pick"><thead><tr><th>Person</th><th>Last here</th><th class="r" title="30 days">Watched</th><th class="r hide-s" title="This month">Data</th><th class="r">Open problems</th></tr></thead><tbody>${last.people.map(p => `<tr class="clk" data-who="${esc(p.who)}" aria-selected="${p.who === who}"><td><button class="plain"><b>${esc(p.name)}</b></button></td>
     <td class="nowrap">${p.connected ? '<span class="dot"></span>Now' : p.seen ? `<span class="muted">${esc(when(p.seen))}</span>` : none}</td><td class="r nowrap">${p.watched ? mins(p.watched) : none}</td><td class="r nowrap hide-s">${p.month ? size(p.month) : none}</td><td class="r">${p.problems ? `<b class="dn">${p.problems}</b>` : '<span class="faint">0</span>'}</td></tr>`).join('')}</tbody></table></div><div class="detail" id="person"></div></div>`;
   let p;
   try { p = await api(`/api/admin/person?who=${encodeURIComponent(who)}`); } catch (err) { return $('person') && fail($('person'), err); }
@@ -541,14 +541,18 @@ function drawSessions() {
         <td class="what"><div class="wt">${v.n ? `<button class="vis-b" data-vis="${esc(v.id)}" aria-expanded="${isOpen(v)}">${esc(Object.keys(KINDS).filter(k => v.kinds[k]).map(k => plural(v.kinds[k], KINDS[k], k === 'music' ? 'sittings of music' : undefined)).join(', '))}</button><span class="muted">played ${mins(v.secs)}</span>` : '<span class="faint">Nothing played</span>'}</div></td><td class="muted nowrap">${screenOf(v.vehicle)}</td>
         <td class="r nowrap">${v.here ? `<span class="live" title="Here now">${mins(Math.round((v.end - v.at) / 1000))}</span>` : mins(Math.round((v.end - v.at) / 1000))}</td><td></td><td class="went">${v.rough ? `<span class="nowrap"><span class="dot warn"></span>${v.rough} of ${v.n} rough</span>` : v.n > v.unk ? '<span class="nowrap"><span class="dot"></span>Smooth</span>' : ''}</td><td class="r"><button class="link tl-b" data-tl="${esc(v.id)}" aria-expanded="${tlOpen === v.id}">Timeline</button></td></tr>
       <tr class="exp" data-tlrow="${esc(v.id)}"${tlOpen === v.id ? '' : ' hidden'}><td colspan="8"><div class="tline"></div></td></tr>`;
-  const row = (x, i, v) => `
-      <tr class="clk${v ? ' in' : ''}" data-x="${i}"${v ? ` data-in="${esc(v.id)}"${isOpen(v) ? '' : ' hidden'}` : ''}><td class="muted nowrap">${esc(til(x, x.going))}</td><td class="nowrap">${v ? '' : (x.name ? `<b>${esc(x.name)}</b>` : none)}</td>
+  // (one that went on in a later visit is a row in each: when and how long it played in that one)
+  const row = (x, i, v) => {
+    const n = v ? x.visits.findIndex(p => p.id === v.id) : 0, k = n > 0 ? `${i}-${n}` : i, many = v && x.visits.length > 1, t = many ? x.visits[n] : x, on = x.going && (!many || n === x.visits.length - 1);
+    return `
+      <tr class="clk${v ? ' in' : ''}" data-x="${k}"${v ? ` data-in="${esc(v.id)}"${isOpen(v) ? '' : ' hidden'}` : ''}><td class="muted nowrap">${esc(til(t, on))}</td><td class="nowrap">${v ? '' : (x.name ? `<b>${esc(x.name)}</b>` : none)}</td>
         <td class="what"${v ? ' colspan="2"' : ''} title="${esc([x.what, x.svc].filter(Boolean).join(' · '))}"><div class="wt">${x.what ? `<b>${esc(x.what)}</b>` : ''}<span class="muted">${esc(x.svc)}</span></div></td>${v ? '' : `<td class="muted nowrap">${screenOf(x.vehicle)}</td>`}
-        <td class="r nowrap">${x.going ? `<span class="live" title="Playing now">${mins(x.secs)}</span>` : mins(x.secs)}${x.starts ? ` <span class="faint">×${x.starts}</span>` : ''}</td><td class="r nowrap">${x.wait == null ? '' : `${(x.wait / 1000).toFixed(1)} s`}</td>
+        <td class="r nowrap">${on ? `<span class="live" title="Playing now">${mins(t.secs)}</span>` : mins(t.secs)}${x.starts ? ` <span class="faint">×${x.starts}</span>` : ''}</td><td class="r nowrap">${x.wait == null || n > 0 ? '' : `${(x.wait / 1000).toFixed(1)} s`}</td>
         <td class="went">${wentHtml(x)}${x.ticket ? ` <button class="link" data-open="${x.ticket}">#${x.ticket}</button>` : ''}</td><td></td></tr>
-      <tr class="exp" id="sx-${i}"${v ? ` data-in="${esc(v.id)}"` : ''} hidden><td colspan="8"><div class="sx">
-        ${x.parts ? `<div class="starts">${x.parts.map((p, j) => `<div class="start"><button class="srow" data-part="${i}.${j}" aria-expanded="false"><span class="nowrap">${esc(til(p, p.going))}</span><span class="nowrap">${mins(p.secs)}</span><span>${wentHtml(p)}</span></button>
-          <div class="sdet" id="sp-${i}-${j}" hidden>${sessionDetails(p, `${i}.${j}`)}</div></div>`).join('')}</div>` : sessionDetails(x, i)}</div></td></tr>`;
+      <tr class="exp" id="sx-${k}"${v ? ` data-in="${esc(v.id)}"` : ''} hidden><td colspan="8"><div class="sx">
+        ${x.parts ? `<div class="starts">${x.parts.map((p, j) => `<div class="start"><button class="srow" data-part="${k}.${j}" aria-expanded="false"><span class="nowrap">${esc(til(p, p.going))}</span><span class="nowrap">${mins(p.secs)}</span><span>${wentHtml(p)}</span></button>
+          <div class="sdet" id="sp-${k}-${j}" hidden>${sessionDetails(p, `${k}.${j}`)}</div></div>`).join('')}</div>` : sessionDetails(x, k)}</div></td></tr>`;
+  };
   el.innerHTML = `<div class="top"><h1>Sessions</h1>
       <div class="chips" role="group" aria-label="Kind">${[['all', 'All'], ['video', 'Video'], ['music', 'Music'], ['game', 'Games']].map(([k, l]) => chip('sk', k, l, k === sKind, n[k])).join('')}</div>
       <div class="chips">${chip('rough', '1', 'Rough', sRough, n.rough)}</div>
@@ -556,7 +560,7 @@ function drawSessions() {
       ${d.since && d.charts ? `<span class="grow"></span><div class="chips range" role="group" aria-label="Range">${[7, 30].map(n => chip('sr', n, `${n} days`, n === sRange)).join('')}</div>` : ''}
     </div>${d.since || visits.length ? '' : '<p class="muted">Nothing played yet</p>'}
     ${d.since && d.charts ? sessionChartsHtml(d.charts) : ''}
-    ${d.since || visits.length ? `<div class="over"><table class="sess"><thead><tr><th>When</th><th>Who</th><th>What</th><th>Screen</th><th class="r">Length</th><th class="r">Start</th><th title="Rough: over 1% of pictures dropped, a stall over 2 s, a reconnect or an error">Result</th><th></th></tr></thead><tbody>${[...visits.map(v => ({ at: v.at, html: () => visitRow(v) + list.map((x, i) => (x.visit === v.id ? row(x, i, v) : '')).reverse().join('') })), ...list.map((x, i) => (held.has(x.visit) ? null : { at: x.at, html: () => row(x, i) })).filter(Boolean)].sort((a, b) => b.at - a.at).map(r => r.html()).join('') || '<tr><td colspan="8" class="muted">No match</td></tr>'}</tbody></table></div>` : ''}`;
+    ${d.since || visits.length ? `<div class="over"><table class="sess"><thead><tr><th>When</th><th>Who</th><th>What</th><th>Screen</th><th class="r">Length</th><th class="r">Start</th><th title="Rough: over 1% of pictures dropped, a stall over 2 s, a reconnect or an error">Result</th><th></th></tr></thead><tbody>${[...visits.map(v => ({ at: v.at, html: () => visitRow(v) + list.map((x, i) => (x.visits.some(p => p.id === v.id) ? row(x, i, v) : '')).reverse().join('') })), ...list.map((x, i) => (x.visits.some(p => held.has(p.id)) ? null : { at: x.at, html: () => row(x, i) })).filter(Boolean)].sort((a, b) => b.at - a.at).map(r => r.html()).join('') || '<tr><td colspan="8" class="muted">No match</td></tr>'}</tbody></table></div>` : ''}`;
   placeBars(el); widths(el);
   el._list = list;
   if (tlOpen) timeline().then(() => { if (!tlData && !el.querySelector(`tr[data-tlrow="${CSS.escape(tlOpen)}"]`)) say('Listed after its first minute'); });
@@ -625,7 +629,7 @@ $('sessions-in').addEventListener('click', (e) => {
   const c = e.target.closest('[data-copys]');
   if (c) {
     // What is passed on has no name and no title: the person is "the owner" or "a friend".
-    const [i, j] = String(c.dataset.copys).split('.'), row = $('sessions-in')._list[Number(i)], x = j == null ? row : row.parts[Number(j)];
+    const [i, j] = String(c.dataset.copys).split('.'), row = $('sessions-in')._list[parseInt(i, 10)], x = j == null ? row : row.parts[Number(j)];
     const text = [`TesFlix session: ${x.kind} on ${x.svc}, ${x.who === 'owner' ? 'the owner' : x.who ? 'a friend' : 'person not recorded'}${x.vehicle ? `, ${vehicleText(x.vehicle)} ${x.vehicle.screen || ''} ${x.vehicle.browser || ''}`.trimEnd() : ''}`,
       `Began ${new Date(x.at).toISOString().replace('T', ' ').slice(0, 19)} UTC   Length ${mins(x.secs)}${x.wait == null ? '' : `   Wait to start ${(x.wait / 1000).toFixed(1)} s`}`, `How it went: ${x.went}`,
       ...(x.delay ? [`Delay: ${x.delay.usual} ms usually, ${x.delay.worst} ms at worst (${x.delay.parts.map(([a, n]) => `${a.toLowerCase()} ${n}`).join(', ')})`] : []), ...x.facts.map(([a, b]) => `${a}: ${b}`), ...(x.segs.length ? [`Along it: ${x.segs.map(([s, n]) => `${SEG[s].toLowerCase()} ${mins(n)}`).join(', ')}`] : [])].join('\n');
