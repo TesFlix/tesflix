@@ -952,8 +952,11 @@ body.flat .mv-layer.dragging ~ .mv-bin.hot { background-color: var(--danger) !im
 #player.sc-on > :is(.mv-bin, .mv-undo) { bottom: calc(54px + var(--sc)); }
 /* (The ordinary player eases the picture up and down; a multi-view moves at once, its tiles' layer placed from it.) */
 #player:not(.multi) > .screen { transition: height .3s cubic-bezier(.2,.8,.2,1); }
+/* Fill (public/fill.js): the picture grows to the edges and back. Not a Short's, which is moved by a transform of its own. */
+#player:not(.multi, .shorts) > .screen { transition: height .3s cubic-bezier(.2,.8,.2,1), transform .3s cubic-bezier(.2,.8,.2,1), clip-path .3s cubic-bezier(.2,.8,.2,1); }
+.player:not(#player) > .screen { transition: transform .3s cubic-bezier(.2,.8,.2,1), clip-path .3s cubic-bezier(.2,.8,.2,1); }
 #player:not(.multi) > .controls { transition: opacity .25s, bottom .3s cubic-bezier(.2,.8,.2,1); }
-.p-tools :is(#p-sc, #p-rep).on { background: var(--fg); color: var(--bg); }
+.p-tools :is(#p-sc, #p-rep, #p-fill, [data-f="fill"]).on { background: var(--fg); color: var(--bg); }
 /* Autoplay (YouTube): a small switch, its knob a play mark when on and a pause mark when off. */
 .p-tools .cap.icon.ap-sw { width: 64px; }
 .ap-trk { position: relative; width: 40px; height: 22px; border-radius: 11px; background: rgba(255,255,255,.28); transition: background .2s; pointer-events: none; }
@@ -1100,7 +1103,7 @@ body.sc-page-on { --scp: clamp(56px, 3.6vw, 76px); }
 body.sc-page-on .dock { bottom: calc(var(--scp) + 14px); }
 body.sc-page-on :is(.mini, .pip-bin, .pip-undo) { margin-bottom: var(--scp); }
 body.sc-page-on .view { padding-bottom: calc(130px + var(--scp)); }
-@media (prefers-reduced-motion: reduce) { #player:not(.multi) > .screen { transition: none; } #player:not(.multi) > .controls { transition: opacity .25s; } .sc-page.sc-in { animation: none; } }
+@media (prefers-reduced-motion: reduce) { #player:not(.multi) > .screen, #player:not(.multi, .shorts) > .screen, .player:not(#player) > .screen { transition: none; } #player:not(.multi) > .controls { transition: opacity .25s; } .sc-page.sc-in { animation: none; } }
 @media (max-width: 640px) { #sc-strip, #p-sc { display: none !important; } } /* (never on an upright phone: public/scores.js) */
 .dim { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; z-index: 3; }
 .controls { position: absolute; inset: 0; transition: opacity .25s; z-index: 4; }
@@ -3723,7 +3726,7 @@ body:has(> .game) .toast { z-index: 61; } /* (who chose the game, over it: level
   #player .p-tools { order: 3; position: static; height: 52px; padding: 3px; gap: 0; border-radius: 26px; justify-content: space-between; overflow: auto hidden; scrollbar-width: none; }
   #player .p-tools::-webkit-scrollbar { display: none; }
   #player .p-tools .cap { flex: none; height: 44px; min-width: 44px; padding: 0 10px; font-size: 15px; }
-  #player .p-tools #p-fs { display: none; }
+  #player .p-tools :is(#p-fs, #p-fill) { display: none; } /* (Fill: no room beside Subtitles and Audio, and the picture has its own shape here; a double tap does it, and the button is there with the phone on its side) */
   #player .p-tools .cap.icon { width: 44px; padding: 0; }
   #player .p-tools #p-cc-label { display: inline; } /* (Audio: its mark alone here, for room; its menu names the track) */
   #player .p-tools #p-cc-label:empty { display: none; }

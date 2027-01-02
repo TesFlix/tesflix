@@ -1,7 +1,8 @@
 // A double tap on the picture's left or right third skips back or forward 10 s, and each further quick tap there adds
 // 10 more, as a tablet's video app does. The first tap does what it always did, at once (the view's own click: its
 // controls shown or hidden). The second, quick and on the same side, puts that back and starts the count; the seek is
-// made once, a moment after the last tap (each seek reloads the stream). The middle third is the view's own.
+// made once, a moment after the last tap (each seek reloads the stream). Two taps in the middle third fill the screen with
+// the picture, or show it whole again (fill.js).
 //
 // Shared by the player (playback.js), a following screen (follow.js) and the watch-along page (watch.js). What may skip,
 // and how, is each one's own (`h`):
@@ -11,9 +12,11 @@
 //   go(d)      skip d seconds
 //   at()       {t, d}: where it is and how long it is, for the time a count lands on (none: not said)
 //   refuse(s)  the second tap, where this screen may not skip (s: -1 or 1): the view says why
+//   mid        {can(), go()}: what a double tap in the middle does
 export const DT_STEP = 10;  // seconds a tap
 export const DT_WIN = 350;  // ms the second tap is looked for after the first
 export const DT_SETTLE = 650; // ms after the last tap before the seek
+const MID_PX = 60; // the middle's second tap is this near the first
 const TAP_PX = 10, TAP_MS = 500; // a tap moves less and is let go sooner: more is a drag or a hold, the view's own
 // Taps on these are theirs, never the picture's.
 const OWN = 'button, input, a, select, textarea, [role="slider"], [role="dialog"], [data-f], .vbright, .menu, .p-menu, .f-menu, .sheet-card, .mv-pill, .mv-layer, .sc-strip';
@@ -27,6 +30,13 @@ const fmt = (s) => {
 /** Is this element on screen (not hidden, nor inside something hidden, nor not drawn)? Its controls being faded out still counts. */
 export const there = (el) => { if (!el || el.closest('[hidden]')) return false; const cs = getComputedStyle(el); return cs.display !== 'none' && cs.visibility !== 'hidden'; }; // (hidden by visibility too: a service's advertisement)
 const say = (d) => `${d > 0 ? '+' : '−'}${Math.abs(d)} s`;
+// Where the picture is, without what Fill adds to it (its thirds are the screen's then, not those of what is cut off).
+const placeOf = (el) => {
+  const r = el.getBoundingClientRect(), k = Number(el.dataset.fill) || 1;
+  if (k === 1) return r;
+  const width = r.width / k, height = r.height / k, left = r.left + (r.width - width) / 2, top = r.top + (r.height - height) / 2;
+  return { left, top, width, height, right: left + width, bottom: top + height };
+};
 const replay = (el, cls) => { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); };
 
 export function wireDoubleTap(root, h) {
@@ -38,20 +48,23 @@ export function wireDoubleTap(root, h) {
   let down = null, last = null, run = null, eat = 0, offTimer = 0;
   // Which third of the picture: -1, 0 or 1; null outside it.
   const thirdAt = (x, y) => {
-    const p = h.pic(), r = p && p.getBoundingClientRect();
+    const p = h.pic(), r = p && placeOf(p);
     if (!r || !r.width || x < r.left || x > r.right || y < r.top || y > r.bottom) return null;
     const f = (x - r.left) / r.width;
     return f < 1 / 3 ? -1 : f > 2 / 3 ? 1 : 0;
   };
   // The layer over the picture, wherever the picture is drawn (on a phone held upright it is the top of the screen).
   const place = () => {
-    const r = h.pic().getBoundingClientRect(), o = root.getBoundingClientRect();
+    const r = placeOf(h.pic()), o = root.getBoundingClientRect();
     Object.assign(layer.style, { left: `${r.left - o.left}px`, top: `${r.top - o.top}px`, width: `${r.width}px`, height: `${r.height}px` });
   };
   root.addEventListener('pointerdown', (e) => {
     down = null;
-    if (!e.isPrimary || e.button > 0 || e.target.closest(OWN)) return;
-    down = { x: e.clientX, y: e.clientY, at: performance.now(), before: h.shown(), ok: h.can() }; // (as the first tap found it: a tap that closes a menu doesn't begin a skip)
+    if (!e.isPrimary || e.button > 0) return;
+    // (The middle's first tap may have brought the play button up under the finger: the second, at once and in the same place, is still the picture's.)
+    const under = last && last.mid && !last.before && performance.now() - last.at <= DT_WIN && Math.hypot(e.clientX - last.x, e.clientY - last.y) <= MID_PX && e.target.closest('.transport');
+    if (!under && e.target.closest(OWN)) return;
+    down = { x: e.clientX, y: e.clientY, at: performance.now(), before: h.shown(), ok: h.can(), mid: !!h.mid && h.mid.can() }; // (as the first tap found it: a tap that closes a menu doesn't begin a skip)
   }, true);
   root.addEventListener('pointerup', (e) => {
     const d = down; down = null;
@@ -71,7 +84,13 @@ export function wireDoubleTap(root, h) {
       if (!lastOk || !h.can()) { h.show(before); if (h.refuse) h.refuse(s); return; }
       return start(s, e, before);
     }
-    last = { at: now, side: s, before: d.before, ok: d.ok };
+    if (last && last.mid && !s && now - last.at <= DT_WIN && Math.hypot(e.clientX - last.x, e.clientY - last.y) <= MID_PX) {
+      const before = last.before; last = null; eat = now;
+      h.show(before); place(); ring(e);
+      h.mid.go();
+      return;
+    }
+    last = { at: now, side: s, before: d.before, ok: d.ok, mid: !s && d.mid, x: e.clientX, y: e.clientY };
   }, true);
   // The click a counted tap makes is the count's: the view doesn't also show or hide its controls.
   root.addEventListener('click', (e) => { if (eat && performance.now() - eat < 400) { eat = 0; e.stopPropagation(); e.preventDefault(); } }, true);

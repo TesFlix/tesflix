@@ -28,6 +28,7 @@ import { toggleScores } from './scores.js';
 import { epCard, epCode } from './cards.js';
 import { closeMore, initMore, moreFor, moreOpen, moreReady, openMore } from './morelike.js';
 import { there, wireDoubleTap } from './dtap.js';
+import { wireFill } from './fill.js';
 import { ICONS } from './icons.js';
 import { canStep, inShorts, isShort, markShort, playShorts, rateShort, shortAt, shortsRun, stepShorts } from './shorts.js';
 import { EP_SPEEDS, music, spotifySeek, stopMusic } from './music.js';
@@ -586,6 +587,7 @@ export async function openPlayer(sk, id, here = false, opened = false) {
   $('player').classList.toggle('multi', multi); // (its tiles' controls only: style.css #player.multi)
   renderShorts((sk === 'youtube' || sk === 'xfile') && !multi && !small && inShorts(String(id), sk), sk);
   if (small) { current.pipWanted = true; current.mini = true; if (multi) current.live = true; renderVmini(); }
+  if (fill) fill.draw();
   nfAt = null; nfWas = null; nfOff = 0; nfSaw = null; nfLine = ''; nfStill = 0; webShift = 0; webDiffs = []; showAd(null);
   // The car's play/pause button works on a video too.
   // Next: what's first in Up Next, else the next episode. Previous: back to the start of this one.
@@ -1952,7 +1954,7 @@ function renderPic() {
 function togglePic() {
   if (!current || current.sk !== 'spotify') return;
   current.audioOnly = !current.audioOnly;
-  renderPic();
+  renderPic(); fill.draw();
   api('/api/spotify/picture', { body: { on: !current.audioOnly } }).catch(() => {});
 }
 
@@ -2020,7 +2022,7 @@ export function closePlayer(silent, nextSk = '') {
   if (dtap) dtap.reset(); // (a double tap's count under way isn't made on the next title)
   const m = $('mini');
   if (m.classList.contains('vmini')) { m.classList.remove('vmini', 'pip'); pipCorner(''); m.hidden = true; m.innerHTML = ''; }
-  $('p-pic').hidden = true; $('p-poster').hidden = true;
+  $('p-pic').hidden = true; $('p-poster').hidden = true; $('p-fill').hidden = true;
   $('player').classList.remove('multi');
   if (current && current.sk === 'multi') { if (current.keep) leftMulti(); else endMulti(current.id); } // (the view ends with its player: its tiles stop on the server. Not the same view opened again)
   if (!silent) dropList(); // (closed by the person: the playlist it was in ends with it)
@@ -2072,9 +2074,17 @@ export function scrubBy(part) {
   s.value = String(Math.round(scrub * 1000)); s.dispatchEvent(new Event('input'));
 }
 export function scrubEnd() { scrubOver = false; if (scrub == null) return; scrub = null; if (player && current) $('p-seek').dispatchEvent(new Event('change')); }
-let dtap = null;
+let dtap = null, fill = null;
 export function wirePlayer() {
   const p = () => player;
+  // Fill: no black bars, the picture cut where it is too large (fill.js).
+  fill = wireFill({
+    pic: () => $('screen'), btn: () => $('p-fill'),
+    can: () => !!current && !!p() && current.sk !== 'multi' && !shortsOn && !current.audioOnly,
+    on: () => !!current && !current.mini && !!p() && p().state === 'playing',
+    key: () => (current ? `${current.sk}/${current.id}` : ''),
+  });
+  $('p-fill').onclick = (e) => { e.stopPropagation(); fill.toggle(); showControls(); };
   $('p-play').onclick = (e) => { e.stopPropagation(); unlockAudio(); if (!p()) return; const first = p().state === 'ended' && listAgain(); if (first) return openListed(first); p().state === 'playing' ? p().pause() : p().play(); };
   // Skips add up (util.js): tap +30 three times, one jump of +90 s.
   const skipBy = (d) => { if (p()) p().seek(p().currentTime + d); };
@@ -2088,6 +2098,7 @@ export function wirePlayer() {
     show: (on) => { if (on) showControls(); else hideControls(); },
     go: skipBy,
     at: () => current && p() && !current.live && p().duration ? { t: p().currentTime, d: p().duration } : null,
+    mid: { can: () => fill.can() && !current.mini && $('p-menu').hidden && !moreOpen(), go: () => fill.toggle() },
   });
   $('p-rew').onclick = (e) => { e.stopPropagation(); if (p()) { skip(e.currentTarget, -10); showControls(); } };
   $('p-fwd').onclick = (e) => { e.stopPropagation(); if (p()) { skip(e.currentTarget, 30); showControls(); } };

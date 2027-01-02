@@ -15,6 +15,7 @@
 import { FrameMeter, Player, aacPlayable, audioContext, filmShift, followPlace, movedOnFrom, setMasterVolume, soundCapable, soundLines, unlockAudio } from './player.js';
 import { CaptionLayer, SubLoader } from './captions.js';
 import { there, wireDoubleTap } from './dtap.js';
+import { wireFill } from './fill.js';
 import { $, esc, enc, clean, pretty, drawFsBtn, fsCan, fsToggle, onFsChange, queueRows, queueTo, LEVEL_NAME, closeLockCard, levelChip, lockCard, pulseChip, ringedInitial, skipTally } from './util.js';
 import { PAUSE_SVG, PLAY_SVG, fmt, pref, prefs, toast } from './core.js';
 import { closeBrowse, openBrowse } from './choose.js';
@@ -240,9 +241,9 @@ function syncClock(force) {
 const frontAt = () => followPlace(st && st.sync, serverNow());
 
 // ---- The picture ---------------------------------------------------------------------------------
-let fp = null, mv = null, retryTimer = null, hideTimer = null, subPick, subShown = null; // (mv: a multi-view's mirror, whose player is fp)
+let fill = null, fp = null, mv = null, retryTimer = null, hideTimer = null, subPick, subShown = null; // (mv: a multi-view's mirror, whose player is fp)
 const captions = new CaptionLayer($('wv-captions')), subs = new SubLoader(captions);
-function closePlayer() { clearTimeout(retryTimer); if (mv) { mv.close(); mv = null; fp = null; } if (fp) { fp.destroy(); fp = null; } meter.watch(null); }
+function closePlayer() { clearTimeout(retryTimer); if (mv) { mv.close(); mv = null; fp = null; } if (fp) { fp.destroy(); fp = null; } if (fill) fill.draw(); meter.watch(null); }
 function blank() { const c = $('wv-screen'); try { const x = c.getContext('2d', { alpha: false, desynchronized: true }); x.fillStyle = '#000'; x.fillRect(0, 0, c.width, c.height); } catch {} } // (the players' own settings: public/player.js)
 function open() {
   closePlayer();
@@ -257,6 +258,7 @@ function open() {
   const me = fp = mv ? mv.p : new Player($('wv-screen'), urlFor, { silent: true, follow: frontAt, movedOn });
   // (Its sound is in this same stream, kept undecoded until the sound is on; on from an earlier title, this one starts with it.)
   if (soundOn) me.sound(true);
+  fill.draw();
   me.addEventListener('info', () => { if (fp === me) drawSound(); });
   // (The vehicle moved to a stream this one can't carry on from, or this device fell behind what the server keeps: start again where the vehicle is.)
   me.addEventListener('state', (e) => {
@@ -362,6 +364,7 @@ $('wv').addEventListener('click', (e) => {
   const f = b.dataset.f;
   if (f === 'close') return openMenu('close');
   if (f === 'cc') return $('wv-menu').hidden || $('wv-menu').dataset.kind !== 'cc' ? openMenu('cc') : closeMenu();
+  if (f === 'fill') { fill.toggle(); return showControls(); }
   if (f === 'fs') return fullScreen();
   if (f === 'browse') return browse();
   if (f === 'bright') return; // (the slider: its own touches, below)
@@ -373,6 +376,8 @@ $('wv').addEventListener('click', (e) => {
   else if (f === 'mprev' || f === 'mtoggle' || f === 'mnext') cmd({ type: f });
   showControls();
 });
+// Fill is this device's own, at any level (fill.js).
+fill = wireFill({ pic: () => $('wv-screen'), btn: () => $('wv-fill'), can: () => !!fp && !mv, on: () => !!fp && fp.state === 'playing', key: () => (st && st.key) || '' });
 // A double tap on the picture's left or right third skips 10 s a tap, as the vehicle's player does (dtap.js); at Watch,
 // the card that says who has the controls, by the skip button of that side.
 wireDoubleTap($('wv'), {
@@ -382,6 +387,7 @@ wireDoubleTap($('wv'), {
   show: (on) => { if (on) showControls(); else hideControls(); },
   go: skipBy,
   at: () => fp && !mv && st && st.duration ? { t: fp.currentTime + filmShift(st), d: st.duration } : null,
+  mid: { can: () => fill.can() && $('wv-menu').hidden, go: () => fill.toggle() },
   refuse: (s) => { if (fp && !mv && !may()) { lockCard($('wv').querySelector(`[data-f="${s < 0 ? 'rew' : 'fwd'}"]`), `${mainName} has the controls`); showControls(true); } },
 });
 // Browse (at Choose): the vehicle's library over the picture, which plays on underneath; Picture, or a pick played now,

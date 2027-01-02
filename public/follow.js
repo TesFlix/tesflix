@@ -28,6 +28,7 @@ import { stopMusic } from './music.js';
 import { holdButton } from './settings.js';
 import { CaptionLayer, SubLoader } from './captions.js';
 import { there, wireDoubleTap } from './dtap.js';
+import { FILL_SVG, wireFill } from './fill.js';
 import { isOne, mayPlay, movedNotice } from './takeover.js';
 import { closeBrowse, openBrowse } from './choose.js';
 import { openMirror } from './mvmirror.js';
@@ -102,7 +103,7 @@ function levelSaid(was) {
 }
 
 // ---- Following --------------------------------------------------------------------------
-let lead = null, st = null, view = null, fp = null, gp = null, mv = null, shown = '', retryTimer = null, hideTimer = null; // (mv: a multi-view's mirror, whose player is fp)
+let fill = null, lead = null, st = null, view = null, fp = null, gp = null, mv = null, shown = '', retryTimer = null, hideTimer = null; // (mv: a multi-view's mirror, whose player is fp)
 let subPick, subShown = null, seeking = false; // (subPick: this screen's own choice of subtitles; undefined: the front's)
 let captions = null, subs = null;
 
@@ -139,6 +140,7 @@ function ensureView() {
         <button class="cap f-browse" data-f="browse" hidden>${BROWSE_SVG}<span>Browse</span></button>
         <button class="cap f-who" data-f="who" aria-haspopup="true"><span class="f-who-n"></span><span class="f-who-l"></span></button>
         <button class="cap" data-f="cc" aria-haspopup="true">${CC_SVG}<span class="f-cc-l">Subtitles</span></button>
+        <button class="cap icon" data-f="fill" aria-label="Fill the screen" aria-pressed="false" hidden>${FILL_SVG}</button>
         <button class="cap icon" data-f="fs" aria-label="Full screen" hidden></button>
       </div>
       <div class="transport">
@@ -209,6 +211,8 @@ function ensureView() {
   const fsb = q('[data-f="fs"]'), drawFs = () => drawFsBtn(fsb);
   onFsChange(drawFs);
   drawFs();
+  // Fill is this screen's own, at any level (fill.js).
+  fill = wireFill({ pic: () => q('.screen'), btn: () => q('[data-f="fill"]'), can: () => !!fp && !mv, on: () => !!fp && fp.state === 'playing', key: () => shown });
   // A double tap on the picture's left or right third skips 10 s a tap, as the player's does (dtap.js); at Watch, the
   // card that says who has the controls, by the skip button of that side.
   wireDoubleTap(view, {
@@ -218,6 +222,7 @@ function ensureView() {
     show: (on) => { if (on) showControls(); else hideControls(); },
     go: skipBy,
     at: () => fp && !mv && st && st.duration ? { t: fp.currentTime + filmShift(st), d: st.duration } : null,
+    mid: { can: () => fill.can() && q('.f-menu').hidden, go: () => fill.toggle() },
     refuse: (s) => { if (fp && !mv && (!can('control') || offline)) { lockCard(q(`[data-f="${s < 0 ? 'rew' : 'fwd'}"]`), `${mainName()} has the controls`); showControls(true); } },
   });
 }
@@ -239,6 +244,7 @@ function act(f) {
   if (f === 'browse') return browse();
   if (f === 'bright' || f === 'vol') return;
   if (f === 'seekbar' || f === 'mseekbar') return; // (the bar: dragged, it seeks; locked, its card comes as it is touched, below)
+  if (f === 'fill') { fill.toggle(); return showControls(); }
   if (f === 'fs') { fsToggle(() => toast('This browser didn’t allow full screen')); return showControls(); }
   if (!can('control') || offline) { lockCard(q(`[data-f="${f}"]`), `${mainName()} has the controls`, { above: f === 'seekbar' }); return showControls(true); } // (a card by it, not over the bar)
   if (f === 'mprev' || f === 'mtoggle' || f === 'mnext') { toFront({ type: f }).catch(() => {}); return showControls(); } // (music on the main screen)
@@ -505,6 +511,7 @@ function closeAll() {
   clearTimeout(retryTimer);
   if (mv) { mv.close(); mv = null; fp = null; } // (its player with it)
   if (fp) { fp.destroy(); fp = null; }
+  if (fill) fill.draw();
   meter.watch(null);
   if (gp) { const g = gp; gp = null; try { g.stop(); } catch {} } // (only this screen's watching ends: the server passes nothing of it to the game)
 }
@@ -536,6 +543,7 @@ function open() {
     mv.onChange = () => { if (mv && view) render(); };
   }
   const me = fp = mv ? mv.p : new Player(q('canvas'), urlFor, { silent: true, follow: frontAt, movedOn });
+  fill.draw();
   if (soundOn) me.sound(true); // (on from an earlier title: this one starts with it)
   me.addEventListener('info', () => { if (fp === me) drawVol(); });
   // (The front moved to a stream this one can't carry on from, or its stream isn't kept yet: start again where the front is.)
